@@ -34,4 +34,4 @@ python3 -m http.server 8000
 Dann http://localhost:8000 öffnen.
 
 ## Neue Version
-Bei jeder Änderung `CACHE` in `sw.js` und `version` in `js/config.js` hochzählen, damit Handys das Update laden.
+Bei jeder Änderung `CACHE` in `sw.js`, `version` in `js/config.js` und das `?v=` in `index.html` hochzählen, damit Browser und Handys das Update laden.

@@ -1,6 +1,6 @@
 // Service worker: caches only the app shell (code, styles, icons).
 // Financial data is never cached here. Bump CACHE on every release.
-const CACHE = 'ff-shell-v0.2.0';
+const CACHE = 'ff-shell-v0.2.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/config.js', 'js/demo-data.js', 'js/rules.js', 'js/store.js', 'js/app.js',
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

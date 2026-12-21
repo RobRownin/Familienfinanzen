@@ -1,6 +1,7 @@
 {
-  "name": "Family Finances",
-  "short_name": "Finances",
+  "name": "Familienfinanzen",
+  "short_name": "Finanzen",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

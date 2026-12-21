@@ -2,7 +2,7 @@
 // Live mode (Supabase + client-side encryption) will plug in here later,
 // so the views never talk to Supabase directly.
 window.Store = (function () {
-  const DEMO_KEY = 'ff.demo.v1';
+  const DEMO_KEY = 'ff.demo.v2'; // v2: deutsche Kategorien
   const SETTINGS_KEY = 'ff.settings.v1';
 
   const settings = Object.assign(
@@ -90,7 +90,7 @@ window.Store = (function () {
     importBackup(json) {
       const b = JSON.parse(json);
       if (b.app !== 'family-finances' || !b.data || !Array.isArray(b.data.transactions)) {
-        throw new Error('Not a Family Finances backup file.');
+        throw new Error('Das ist keine Backup-Datei der Familienfinanzen-App.');
       }
       data = b.data;
       save();

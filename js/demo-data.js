@@ -2,27 +2,27 @@
 // Generated deterministically so the demo looks the same on every device.
 (function () {
   const accounts = [
-    { id: 'acc-demo-giro', name: 'Demo Checking', type: 'bank' },
-    { id: 'acc-demo-card', name: 'Demo Credit Card', type: 'card' },
-    { id: 'acc-demo-cash', name: 'Cash', type: 'cash' }
+    { id: 'acc-demo-giro', name: 'Demo-Girokonto', type: 'bank' },
+    { id: 'acc-demo-card', name: 'Demo-Kreditkarte', type: 'card' },
+    { id: 'acc-demo-cash', name: 'Bargeld', type: 'cash' }
   ];
 
   const categories = [
-    'Groceries', 'Drugstore', 'Fuel', 'Restaurants', 'Online shopping',
-    'Housing', 'Utilities', 'Insurance', 'Mobility', 'Leisure', 'Kids',
-    'Health', 'Donations', 'Income', 'Other'
+    'Lebensmittel', 'Drogerie', 'Tanken', 'Restaurant', 'Online-Shopping',
+    'Wohnen', 'Nebenkosten', 'Versicherungen', 'Mobilität', 'Freizeit', 'Kinder',
+    'Gesundheit', 'Spenden', 'Einnahmen', 'Sonstiges'
   ];
 
   // Rules: if the raw text contains `pattern`, set merchant and category.
   const rules = [
-    { id: 'r1', pattern: 'REWE', merchant: 'Rewe', category: 'Groceries' },
-    { id: 'r2', pattern: 'EDEKA', merchant: 'Edeka', category: 'Groceries' },
-    { id: 'r3', pattern: 'DM DROGERIE', merchant: 'dm', category: 'Drugstore' },
-    { id: 'r4', pattern: 'ARAL', merchant: 'Aral', category: 'Fuel' },
-    { id: 'r5', pattern: 'DEMO STADTWERKE', merchant: 'Demo Utilities', category: 'Utilities' },
-    { id: 'r6', pattern: 'DEMO WOHNBAU', merchant: 'Demo Landlord', category: 'Housing' },
-    { id: 'r7', pattern: 'DEMO ARBEITGEBER', merchant: 'Demo Employer', category: 'Income' },
-    { id: 'r8', pattern: 'PIZZERIA DEMO', merchant: 'Pizzeria Demo', category: 'Restaurants' }
+    { id: 'r1', pattern: 'REWE', merchant: 'Rewe', category: 'Lebensmittel' },
+    { id: 'r2', pattern: 'EDEKA', merchant: 'Edeka', category: 'Lebensmittel' },
+    { id: 'r3', pattern: 'DM DROGERIE', merchant: 'dm', category: 'Drogerie' },
+    { id: 'r4', pattern: 'ARAL', merchant: 'Aral', category: 'Tanken' },
+    { id: 'r5', pattern: 'DEMO STADTWERKE', merchant: 'Demo-Stadtwerke', category: 'Nebenkosten' },
+    { id: 'r6', pattern: 'DEMO WOHNBAU', merchant: 'Demo-Vermieter', category: 'Wohnen' },
+    { id: 'r7', pattern: 'DEMO ARBEITGEBER', merchant: 'Demo-Arbeitgeber', category: 'Einnahmen' },
+    { id: 'r8', pattern: 'PIZZERIA DEMO', merchant: 'Pizzeria Demo', category: 'Restaurant' }
   ];
 
   // Raw texts as they might appear in bank / card CSVs (fictional).

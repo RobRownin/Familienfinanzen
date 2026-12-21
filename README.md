@@ -1,6 +1,6 @@
 # Family Finances
 
-Private Web-App (PWA) für die Familienfinanzen. Läuft auf GitHub Pages, am PC und am Handy.
+Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft auf GitHub Pages, am PC und am Handy.
 
 ## Wichtig: Datenschutz
 - Dieses Repo ist **öffentlich**. Hier stehen nur Code und Platzhalter.
@@ -8,7 +8,7 @@ Private Web-App (PWA) für die Familienfinanzen. Läuft auf GitHub Pages, am PC 
 - Supabase-URL und Key werden in der App unter **Settings** eingegeben und nur im Browser gespeichert.
 - Später: Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.1.0)
+## Stand (v0.2.0)
 - Demo-Modus mit erfundenen Beispieldaten (nur im Browser gespeichert)
 - Übersicht, Umsätze (Suche, Bargeld erfassen), Prüfen (Regel per Klick), Auswertung je Kategorie/Händler, CSV-Export
 - Backup als JSON (Export/Import)

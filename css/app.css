@@ -112,3 +112,7 @@ label.radio input { width: auto; min-height: 0; }
 .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 16px); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 10; }
+
+.code { font: 600 18px/1.7 ui-monospace, monospace; text-align: center; padding: 12px; margin: 8px 0; border: 1px dashed var(--muted); border-radius: 10px; }
+.btn:disabled { opacity: .5; cursor: default; }
+@media print { body * { visibility: hidden; } .code, .code * { visibility: visible; } .code { position: fixed; top: 20mm; left: 10mm; right: 10mm; color: #000; } }

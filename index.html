@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Die App darf nur mit sich selbst und mit Supabase sprechen. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#1f6f5c">
   <title>Familienfinanzen</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css?v=0.2.0">
+  <link rel="stylesheet" href="css/app.css?v=0.3.0">
 </head>
 <body>
   <header class="topbar">
@@ -31,10 +34,12 @@
     <a href="#/settings" data-route="settings"><span class="ico">&#9881;</span>Einstellungen</a>
   </nav>
 
-  <script src="js/config.js?v=0.2.0"></script>
-  <script src="js/demo-data.js?v=0.2.0"></script>
-  <script src="js/rules.js?v=0.2.0"></script>
-  <script src="js/store.js?v=0.2.0"></script>
-  <script src="js/app.js?v=0.2.0"></script>
+  <script src="js/config.js?v=0.3.0"></script>
+  <script src="js/demo-data.js?v=0.3.0"></script>
+  <script src="js/rules.js?v=0.3.0"></script>
+  <script src="js/tresor.js?v=0.3.0"></script>
+  <script src="js/supabase.js?v=0.3.0"></script>
+  <script src="js/store.js?v=0.3.0"></script>
+  <script src="js/app.js?v=0.3.0"></script>
 </body>
 </html>

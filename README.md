@@ -5,14 +5,16 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 ## Wichtig: Datenschutz
 - Dieses Repo ist **öffentlich**. Hier stehen nur Code und Platzhalter.
 - **Keine** echten Umsätze, Kontonummern, Keys oder Passwörter committen.
-- Supabase-URL und Key werden in der App unter **Settings** eingegeben und nur im Browser gespeichert.
-- Später: Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
+- Supabase-URL und Key werden in der App unter **Einstellungen** eingegeben und nur im Browser gespeichert.
+- Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.2.0)
+## Stand (v0.3.0)
 - Demo-Modus mit erfundenen Beispieldaten (nur im Browser gespeichert)
 - Übersicht, Umsätze (Suche, Bargeld erfassen), Prüfen (Regel per Klick), Auswertung je Kategorie/Händler, CSV-Export
 - Backup als JSON (Export/Import)
-- Noch **keine** Datenbank-Tabellen, kein Login, kein CSV-Import
+- Modus „Echt“: Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup
+- Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
+- Noch **kein** CSV-Import
 
 ## Aufbau
 ```
@@ -21,9 +23,12 @@ css/app.css           Layout (hell/dunkel, Handy zuerst)
 js/config.js          Platzhalter, keine echten Keys
 js/demo-data.js       Erfundene Demo-Daten
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
-js/store.js           Datenschicht (Demo jetzt, Supabase später)
+js/tresor.js          Verschlüsselung im Browser
+js/supabase.js        Login und Tabellenzugriff per fetch
+js/store.js           Datenschicht (Demo und Echt)
 js/app.js             Ansichten und Navigation
 sw.js                 Offline-Cache nur für den App-Code
+sql/                  Nummerierte Migrations-Skripte, von Hand ausführen
 manifest.webmanifest  Installierbar als App
 ```
 

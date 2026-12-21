@@ -1,0 +1,74 @@
+// Demo data: ENTIRELY FICTIONAL. No real transactions, accounts or persons.
+// Generated deterministically so the demo looks the same on every device.
+(function () {
+  const accounts = [
+    { id: 'acc-demo-giro', name: 'Demo Checking', type: 'bank' },
+    { id: 'acc-demo-card', name: 'Demo Credit Card', type: 'card' },
+    { id: 'acc-demo-cash', name: 'Cash', type: 'cash' }
+  ];
+
+  const categories = [
+    'Groceries', 'Drugstore', 'Fuel', 'Restaurants', 'Online shopping',
+    'Housing', 'Utilities', 'Insurance', 'Mobility', 'Leisure', 'Kids',
+    'Health', 'Donations', 'Income', 'Other'
+  ];
+
+  // Rules: if the raw text contains `pattern`, set merchant and category.
+  const rules = [
+    { id: 'r1', pattern: 'REWE', merchant: 'Rewe', category: 'Groceries' },
+    { id: 'r2', pattern: 'EDEKA', merchant: 'Edeka', category: 'Groceries' },
+    { id: 'r3', pattern: 'DM DROGERIE', merchant: 'dm', category: 'Drugstore' },
+    { id: 'r4', pattern: 'ARAL', merchant: 'Aral', category: 'Fuel' },
+    { id: 'r5', pattern: 'DEMO STADTWERKE', merchant: 'Demo Utilities', category: 'Utilities' },
+    { id: 'r6', pattern: 'DEMO WOHNBAU', merchant: 'Demo Landlord', category: 'Housing' },
+    { id: 'r7', pattern: 'DEMO ARBEITGEBER', merchant: 'Demo Employer', category: 'Income' },
+    { id: 'r8', pattern: 'PIZZERIA DEMO', merchant: 'Pizzeria Demo', category: 'Restaurants' }
+  ];
+
+  // Raw texts as they might appear in bank / card CSVs (fictional).
+  const templates = [
+    { raw: 'REWE SAGT DANKE 4711', acc: 'acc-demo-giro', min: 18, max: 95, perMonth: 4 },
+    { raw: 'VISA REWE MARKT', acc: 'acc-demo-card', min: 12, max: 60, perMonth: 2 },
+    { raw: 'EDEKA DEMO FILIALE', acc: 'acc-demo-giro', min: 8, max: 45, perMonth: 2 },
+    { raw: 'DM DROGERIE MARKT SAGT DANKE', acc: 'acc-demo-giro', min: 6, max: 38, perMonth: 2 },
+    { raw: 'ARAL STATION 0815', acc: 'acc-demo-card', min: 45, max: 85, perMonth: 2 },
+    { raw: 'PIZZERIA DEMO', acc: 'acc-demo-card', min: 25, max: 70, perMonth: 1 },
+    { raw: 'ONLINESHOP DEMO GMBH', acc: 'acc-demo-card', min: 15, max: 120, perMonth: 1 },
+    { raw: 'BAECKEREI MUSTERMANN', acc: 'acc-demo-cash', min: 3, max: 12, perMonth: 3 },
+    { raw: 'KINDERTURNEN DEMOVEREIN', acc: 'acc-demo-giro', min: 15, max: 15, perMonth: 1 }
+  ];
+  const fixed = [
+    { raw: 'DEMO WOHNBAU MIETE', acc: 'acc-demo-giro', amount: -1150, day: 1 },
+    { raw: 'DEMO STADTWERKE ABSCHLAG', acc: 'acc-demo-giro', amount: -142, day: 5 },
+    { raw: 'DEMO ARBEITGEBER GEHALT', acc: 'acc-demo-giro', amount: 3900, day: 28 }
+  ];
+
+  // Tiny deterministic PRNG so demo data is stable.
+  let seed = 20261221;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const transactions = [];
+  let n = 0;
+  const today = new Date();
+  for (let m = 5; m >= 0; m--) {
+    const d = new Date(today.getFullYear(), today.getMonth() - m, 1);
+    const y = d.getFullYear(), mo = d.getMonth() + 1;
+    const lastDay = new Date(y, mo, 0).getDate();
+    const maxDay = m === 0 ? Math.min(today.getDate(), lastDay) : lastDay;
+    for (const f of fixed) {
+      if (f.day > maxDay) continue;
+      transactions.push({ id: 'demo-' + (++n), date: `${y}-${pad(mo)}-${pad(f.day)}`, accountId: f.acc, raw: f.raw, amount: f.amount });
+    }
+    for (const t of templates) {
+      for (let i = 0; i < t.perMonth; i++) {
+        const day = 1 + Math.floor(rand() * maxDay);
+        const amount = -Math.round((t.min + rand() * (t.max - t.min)) * 100) / 100;
+        transactions.push({ id: 'demo-' + (++n), date: `${y}-${pad(mo)}-${pad(day)}`, accountId: t.acc, raw: t.raw, amount });
+      }
+    }
+  }
+  transactions.sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  window.DEMO_DATA = { accounts, categories, rules, transactions };
+})();

@@ -116,3 +116,4 @@ label.radio input { width: auto; min-height: 0; }
 .code { font: 600 18px/1.7 ui-monospace, monospace; text-align: center; padding: 12px; margin: 8px 0; border: 1px dashed var(--muted); border-radius: 10px; }
 .btn:disabled { opacity: .5; cursor: default; }
 @media print { body * { visibility: hidden; } .code, .code * { visibility: visible; } .code { position: fixed; top: 20mm; left: 10mm; right: 10mm; color: #000; } }
+.demo-banner .link { color: inherit; text-decoration: underline; font-weight: 700; }

@@ -3,12 +3,12 @@
 Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft auf GitHub Pages, am PC und am Handy.
 
 ## Wichtig: Datenschutz
-- Dieses Repo ist **öffentlich**. Hier stehen nur Code und Platzhalter.
+- Dieses Repo ist **öffentlich**. Hier stehen nur Code und die öffentlichen Verbindungsdaten.
 - **Keine** echten Umsätze, Kontonummern, Keys oder Passwörter committen.
-- Supabase-URL und Key werden in der App unter **Einstellungen** eingegeben und nur im Browser gespeichert.
+- Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.3.0)
+## Stand (v0.3.1)
 - Demo-Modus mit erfundenen Beispieldaten (nur im Browser gespeichert)
 - Übersicht, Umsätze (Suche, Bargeld erfassen), Prüfen (Regel per Klick), Auswertung je Kategorie/Händler, CSV-Export
 - Backup als JSON (Export/Import)
@@ -20,7 +20,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 ```
 index.html            App-Seite
 css/app.css           Layout (hell/dunkel, Handy zuerst)
-js/config.js          Platzhalter, keine echten Keys
+js/config.js          Projekt-URL und Publishable-Key, nie geheime Keys
 js/demo-data.js       Erfundene Demo-Daten
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/tresor.js          Verschlüsselung im Browser

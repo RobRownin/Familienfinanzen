@@ -3,7 +3,7 @@
 //   Echt: Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
 //         Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
 window.Store = (function () {
-  const DEMO_KEY = 'ff.demo.v4'; // v4: Kategorien aus js/kategorien.js
+  const DEMO_KEY = 'ff.demo.v5'; // v5: mit Rückerstattung
   const SETTINGS_KEY = 'ff.settings.v1';
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;

@@ -13,7 +13,8 @@
   const monthKey = (d) => d.slice(0, 7);
   const monthLabel = (k) => new Date(k + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short', year: 'numeric' });
   const dateDE = (d) => d.split('-').reverse().join('.');
-  const sum = (arr) => arr.reduce((a, t) => a + t.amount, 0);
+  // Auf Cent gerundet, ohne „-0“, wenn sich Kauf und Rückerstattung aufheben.
+  const sum = (arr) => Math.round(arr.reduce((a, t) => a + t.amount, 0) * 100) / 100 + 0;
 
   function groupBy(arr, keyFn) {
     const m = new Map();
@@ -54,9 +55,10 @@
       const cur = months[0];
       if (!cur) return emptyState();
       const curTx = txs.filter((t) => monthKey(t.date) === cur && K.zaehlt(t));
-      const income = sum(curTx.filter((t) => t.amount > 0));
-      const spend = sum(curTx.filter((t) => t.amount < 0));
-      const byCat = [...groupBy(curTx.filter((t) => t.amount < 0), (t) => t.category || K.OHNE)]
+      const ausgaben = curTx.filter((t) => K.istAusgabe(t));
+      const income = sum(curTx.filter((t) => !K.istAusgabe(t)));
+      const spend = sum(ausgaben);
+      const byCat = [...groupBy(ausgaben, (t) => t.category || K.OHNE)]
         .map(([k, v]) => [k, sum(v)]).sort((a, b) => a[1] - b[1]);
       const open = txs.filter((t) => !t.category).length;
       return `
@@ -120,7 +122,7 @@
     },
 
     reports() {
-      const txs = S.transactions().filter((t) => t.amount < 0 && K.zaehlt(t));
+      const txs = S.transactions().filter((t) => K.istAusgabe(t));
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
       const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
       const keyOf = (t) => (dim === 'merchant' ? t.merchant || t.raw : t.category || K.OHNE);
@@ -141,7 +143,7 @@
           </table>
         </div>
         <button class="btn" id="export-csv">CSV exportieren</button>
-        <p class="muted small">Umbuchungen zählen nicht mit. Diagramme und Jahresansicht folgen.</p>`;
+        <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen. Diagramme und Jahresansicht folgen.</p>`;
     },
 
     settings() {
@@ -172,7 +174,8 @@
         </section>
         <section class="card">
           <h2>Kategorien (${S.categories().length})</h2>
-          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b></span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
           <button class="btn" id="add-cat">+ Kategorie</button>`}
         </section>
         <section class="card">
@@ -381,7 +384,7 @@
 
   async function renameCategory(c) {
     const n = nutzung(c);
-    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}`, 'Speichern');
+    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}${K.istEinnahme(c) ? '<p class="muted small">Der Name muss mit „Einnahme“ beginnen, sonst zählen die Geldeingänge als Rückerstattung.</p>' : ''}`, 'Speichern');
     if (fd) tun(null, async () => { await S.kategorieUmbenennen(c, fd.get('name').trim()); toast('Kategorie umbenannt.'); });
   }
 

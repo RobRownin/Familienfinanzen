@@ -10,6 +10,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 
 ## Stand (v0.18.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
+- Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um

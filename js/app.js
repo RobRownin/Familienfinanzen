@@ -44,6 +44,7 @@
     </button></li>`;
   }
 
+  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen' oder 'ausgaben', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
@@ -107,34 +108,43 @@
       if (!cur) return emptyState();
       const curTx = txs.filter((t) => monthKey(t.date) === cur && K.zaehlt(t));
       const ausgaben = curTx.filter((t) => K.istAusgabe(t));
-      const income = sum(curTx.filter((t) => !K.istAusgabe(t)));
+      const einnahmen = curTx.filter((t) => !K.istAusgabe(t));
+      const income = sum(einnahmen);
       const spend = sum(ausgaben);
-      const byCat = [...groupBy(ausgaben, (t) => t.category || K.OHNE)]
-        .map(([k, v]) => [k, sum(v)]).sort((a, b) => a[1] - b[1]);
+      const zeigtEinnahmen = artFilter === 'einnahmen';
+      const art = zeigtEinnahmen ? 'Einnahmen' : 'Ausgaben';
+      const auswahl = zeigtEinnahmen ? einnahmen : ausgaben;
+      const byCat = [...groupBy(auswahl, (t) => t.category || K.OHNE)]
+        .map(([k, v]) => [k, sum(v)]).sort((a, b) => (zeigtEinnahmen ? b[1] - a[1] : a[1] - b[1]));
       const open = txs.filter((t) => !t.category).length;
       if (!byCat.some(([k]) => k === katFilter)) katFilter = ''; // z. B. nach dem Umbuchen des letzten Eintrags
-      // Dieselben Umsätze, aus denen die Summe der Kategorie besteht
-      const liste = katFilter ? ausgaben.filter((t) => (t.category || K.OHNE) === katFilter) : txs.slice(0, 5);
+      // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
+      const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : txs.slice(0, 5);
+      const gefiltert = katFilter || (artFilter && art);
+      const kachel = (name, wert, farbe) => {
+        const an = artFilter === name.toLowerCase();
+        return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${name}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
+      };
       return `
         <h1>${esc(monthLabel(cur))}</h1>
         <div class="kpis">
-          <div class="kpi"><div class="kpi-label">Einnahmen</div><div class="kpi-value pos">${money0(income)}</div></div>
-          <div class="kpi"><div class="kpi-label">Ausgaben</div><div class="kpi-value neg">${money0(spend)}</div></div>
+          ${kachel('Einnahmen', income, 'pos')}
+          ${kachel('Ausgaben', spend, 'neg')}
           <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
         </div>
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
-        <h2>Ausgaben nach Kategorie</h2>
-        <p class="muted small">Kategorie antippen, um nur ihre Umsätze zu sehen.</p>
-        <table class="table">
+        <h2>${art} nach Kategorie</h2>
+        <p class="muted small">${byCat.length ? 'Kachel oder Kategorie antippen, um nur ihre Umsätze zu sehen.' : `Keine ${art} in diesem Monat.`}</p>
+        <table class="table" ${byCat.length ? '' : 'hidden'}>
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>
         <div class="liste-kopf" id="liste-kopf">
-          <h2>${katFilter ? `${esc(katFilter)} · ${esc(monthLabel(cur))} (${liste.length})` : 'Neueste Umsätze'}</h2>
-          ${katFilter ? '<button class="link link-edit" type="button" data-kat="">Filter aufheben</button>' : ''}
+          <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : 'Neueste Umsätze'}</h2>
+          ${gefiltert ? '<button class="link link-edit" type="button" data-filter-weg>Filter aufheben</button>' : ''}
         </div>
-        <ul class="tx-list">${liste.map(txRow).join('')}</ul>`;
+        ${liste.length ? `<ul class="tx-list">${liste.map(txRow).join('')}</ul>` : ''}`;
     },
 
     transactions() {
@@ -281,7 +291,10 @@
     if (el) editTx(el.dataset.tx);
     if (e.target.closest('[data-umstellen]')) umstellen();
     const kat = e.target.closest('[data-kat]');
-    if (kat) filtereKategorie(kat.dataset.kat);
+    if (kat) filtern(artFilter, kat.dataset.kat === katFilter ? '' : kat.dataset.kat, `[data-kat="${CSS.escape(kat.dataset.kat)}"] button`);
+    const kachel = e.target.closest('[data-art]');
+    if (kachel) filtern(kachel.dataset.art === artFilter ? '' : kachel.dataset.art, '', `[data-art="${kachel.dataset.art}"]`);
+    if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
   });
@@ -300,14 +313,14 @@
     window.scrollBy(0, neu.getBoundingClientRect().top - oben);
   }
 
-  // Nochmal antippen hebt den Filter auf.
-  function filtereKategorie(k) {
-    const vorher = katFilter;
+  // Filter der Übersicht setzen. Nochmal antippen hebt ihn auf. fokus: Selektor des angetippten Knopfs.
+  function filtern(art, kat, fokus) {
     const y = window.scrollY;
-    katFilter = k === vorher ? '' : k;
+    artFilter = art;
+    katFilter = kat;
     render();
-    const zeile = [...$view.querySelectorAll('tr[data-kat]')].find((tr) => tr.dataset.kat === (k || vorher));
-    if (zeile) zeile.querySelector('button').focus({ preventScroll: true });
+    const knopf = $view.querySelector(fokus);
+    if (knopf) knopf.focus({ preventScroll: true });
     stehenBleiben(y);
   }
 
@@ -712,7 +725,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { suche = regelSuche = katFilter = ''; pruefOffen = null; }
+    if (zu) { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -722,7 +735,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = katFilter = ''; pruefOffen = null; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

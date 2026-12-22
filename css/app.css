@@ -142,6 +142,6 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .kat-knopf { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .kat-zeile.active td { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 @media (hover: hover) { .kat-zeile:not(.active):hover td { background: var(--bg); } }
-.liste-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 24px 0 8px; scroll-margin-top: calc(72px + env(safe-area-inset-top)); }
+.liste-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 24px 0 8px; }
 .liste-kopf h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .liste-kopf .link { flex: none; }

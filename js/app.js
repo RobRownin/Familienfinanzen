@@ -215,13 +215,14 @@
   // Nochmal antippen hebt den Filter auf.
   function filtereKategorie(k) {
     const vorher = katFilter;
+    const y = window.scrollY;
     katFilter = k === vorher ? '' : k;
     render();
     const zeile = [...$view.querySelectorAll('tr[data-kat]')].find((tr) => tr.dataset.kat === (k || vorher));
     if (zeile) zeile.querySelector('button').focus({ preventScroll: true });
-    // Liegt die Liste unterhalb des Bildschirms, dorthin rollen.
-    const kopf = document.getElementById('liste-kopf');
-    if (katFilter && kopf.getBoundingClientRect().top > window.innerHeight * 0.6) kopf.scrollIntoView({ block: 'start' });
+    // Die Seite bleibt stehen, auch wenn die neue Liste kürzer ist als die alte.
+    $view.style.minHeight = y > 0 ? `${Math.ceil(y + window.innerHeight - $view.offsetTop - parseFloat(getComputedStyle(document.body).paddingBottom))}px` : '';
+    window.scrollTo(0, y);
   }
 
   function bind(route) {
@@ -600,7 +601,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = katFilter = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = katFilter = ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

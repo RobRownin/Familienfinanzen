@@ -8,14 +8,13 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.7.0)
-- Demo-Modus mit erfundenen Beispieldaten (nur im Browser gespeichert)
+## Stand (v0.9.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um
 - Kategorie „Umbuchung“ (z. B. Überträge, Geldautomat) zählt nicht als Einnahme oder Ausgabe
 - Backup als JSON (Export/Import)
-- Modus „Echt“: Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup
+- Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 
@@ -25,12 +24,11 @@ index.html            App-Seite
 css/app.css           Layout (hell/dunkel, Handy zuerst)
 js/config.js          Projekt-URL und Publishable-Key, nie geheime Keys
 js/kategorien.js      Kategorienliste und Umstellung früherer Namen
-js/demo-data.js       Erfundene Demo-Daten
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
 js/tresor.js          Verschlüsselung im Browser
 js/supabase.js        Login und Tabellenzugriff per fetch
-js/store.js           Datenschicht (Demo und Echt)
+js/store.js           Datenschicht
 js/app.js             Ansichten und Navigation
 sw.js                 Offline-Cache nur für den App-Code
 sql/                  Nummerierte Migrations-Skripte, von Hand ausführen
@@ -41,7 +39,7 @@ manifest.webmanifest  Installierbar als App
 ```
 python3 -m http.server 8000
 ```
-Dann http://localhost:8000 öffnen.
+Dann http://localhost:8000 öffnen. Achtung: Nach dem Anmelden sind das die echten Daten, es gibt keinen Demo-Modus mehr.
 
 ## Neue Version
 Bei jeder Änderung `CACHE` in `sw.js`, `version` in `js/config.js` und das `?v=` in `index.html` hochzählen, damit Browser und Handys das Update laden.

@@ -38,10 +38,6 @@ body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); font
   .topbar-back { padding: 0 10px; margin-right: 16px; }
   .topbar-back-text { display: inline; }
 }
-.badge { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; }
-.badge-demo { background: var(--warn-soft); color: var(--warn); }
-.badge-live { background: var(--accent-soft); color: var(--accent); }
-.demo-banner { background: var(--warn-soft); color: var(--warn); font-size: 13px; padding: 6px 16px; text-align: center; }
 
 .view { max-width: 960px; margin: 0 auto; padding: 16px; outline: none; }
 h1 { font-size: 24px; margin: 4px 0 16px; }
@@ -90,8 +86,6 @@ li:last-child > .tx-btn { border-bottom: 0; }
 input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 44px; }
 label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0; }
 label > input, label > select { margin-top: 4px; color: var(--text); }
-label.radio { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 15px; }
-label.radio input { width: auto; min-height: 0; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; margin: 4px 4px 4px 0; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -135,7 +129,6 @@ label.radio input { width: auto; min-height: 0; }
 .code { font: 600 18px/1.7 ui-monospace, monospace; text-align: center; padding: 12px; margin: 8px 0; border: 1px dashed var(--muted); border-radius: 10px; }
 .btn:disabled { opacity: .5; cursor: default; }
 @media print { body * { visibility: hidden; } .code, .code * { visibility: visible; } .code { position: fixed; top: 20mm; left: 10mm; right: 10mm; color: #000; } }
-.demo-banner .link { color: inherit; text-decoration: underline; font-weight: 700; }
 
 .toolbar { flex-wrap: wrap; }
 .toolbar input[type=search] { flex: 1 1 220px; }

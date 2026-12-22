@@ -1,20 +1,14 @@
 // Datenschicht. Die Ansichten sprechen nur mit dem Store, nie direkt mit Supabase.
-//   Demo: erfundene Daten, nur in diesem Browser.
-//   Echt: Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
-//         Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
+// Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
+// Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
 window.Store = (function () {
-  const DEMO_KEY = 'ff.demo.v4'; // v4: Kategorien aus js/kategorien.js
-  const SETTINGS_KEY = 'ff.settings.v1';
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
   const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions' };
 
-  const settings = { mode: JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}').mode || 'live' };
-
   const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [] });
   let data = leer();
 
-  // Nur im Modus "Echt":
   let key = null;        // Datenschlüssel, nicht auslesbar
   let tresor = null;     // Hüllen und Version aus der Datenbank
   let zustand = 'start'; // start | login | gesperrt-konto | einrichten | passwort | offen
@@ -22,9 +16,6 @@ window.Store = (function () {
   let versionen = new Map(); // id -> Version in der Datenbank
   let katIds = new Map();    // Kategorie -> ids in der Datenbank (doppelt, wenn zwei Geräte sie anlegen)
 
-  const freshDemo = () => JSON.parse(JSON.stringify(window.DEMO_DATA));
-  const saveDemo = () => localStorage.setItem(DEMO_KEY, JSON.stringify(data));
-  const istDemo = () => settings.mode === 'demo';
   const sortieren = () => {
     data.transactions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     data.rules.sort((a, b) => (b.erstellt || 0) - (a.erstellt || 0)); // neueste Regel zuerst
@@ -35,12 +26,7 @@ window.Store = (function () {
     key = null; tresor = null; unlesbar = 0; versionen = new Map(); katIds = new Map();
     zustand = 'start';
     data = leer();
-    if (istDemo()) {
-      const saved = localStorage.getItem(DEMO_KEY);
-      data = saved ? JSON.parse(saved) : freshDemo();
-    } else {
-      window.Supa.verbinden(window.APP_CONFIG.supabaseUrl, window.APP_CONFIG.supabaseKey);
-    }
+    window.Supa.verbinden(window.APP_CONFIG.supabaseUrl, window.APP_CONFIG.supabaseKey);
   }
 
   function uebernehmen(objekte) {
@@ -84,17 +70,12 @@ window.Store = (function () {
   const kategorieObjekte = (namen) => namen.map((name) => ({ art: 'kategorie', id: crypto.randomUUID(), name }));
   const verschluesseln = (objekte, k = key) => Promise.all(objekte.map((o) => window.Tresor.verschluesseln(k, o.id, o)));
 
-  async function anlegen(art, obj, vorsatz) {
-    if (istDemo()) {
-      obj.id = vorsatz + Date.now();
-    } else {
-      obj.id = crypto.randomUUID();
-      await window.Supa.einfuegen(await verschluesseln([{ art, ...obj }]));
-      versionen.set(obj.id, 1);
-    }
+  async function anlegen(art, obj) {
+    obj.id = crypto.randomUUID();
+    await window.Supa.einfuegen(await verschluesseln([{ art, ...obj }]));
+    versionen.set(obj.id, 1);
     data[ARTEN[art]].unshift(obj);
     sortieren();
-    if (istDemo()) saveDemo();
     return obj;
   }
 
@@ -112,16 +93,13 @@ window.Store = (function () {
   async function aendern(art, id, werte) {
     const liste = ARTEN[art];
     const neu = { ...data[liste].find((o) => o.id === id), ...werte };
-    if (!istDemo()) {
-      const k = key;
-      const [zeile] = await verschluesseln([{ art, ...neu }]);
-      const version = await mitKonflikt(() => window.Supa.aendern(zeile, versionen.get(id)));
-      if (key !== k) return; // inzwischen gesperrt
-      versionen.set(id, version);
-    }
+    const k = key;
+    const [zeile] = await verschluesseln([{ art, ...neu }]);
+    const version = await mitKonflikt(() => window.Supa.aendern(zeile, versionen.get(id)));
+    if (key !== k) return; // inzwischen gesperrt
+    versionen.set(id, version);
     data[liste] = data[liste].map((o) => (o.id === id ? neu : o));
     sortieren();
-    if (istDemo()) saveDemo();
   }
 
   // Legt neue Kategorien an, stellt Regeln und Umsätze um und löscht zuletzt die alten:
@@ -130,10 +108,10 @@ window.Store = (function () {
   async function kategorienWechsel(planen, stand) {
     const k = key;
     const offen = () => { if (key !== k) throw new Error('Die App wurde gesperrt. Bitte öffnen und nochmal versuchen.'); };
-    if (!istDemo()) await laden();
+    await laden();
     offen();
     const { neu, weg, neuerName } = planen();
-    if (!istDemo() && neu.length) await window.Supa.einfuegen(await verschluesseln(kategorieObjekte(neu), k));
+    if (neu.length) await window.Supa.einfuegen(await verschluesseln(kategorieObjekte(neu), k));
     for (const [art, liste] of [['regel', data.rules], ['umsatz', data.transactions]]) {
       for (const o of liste.filter((x) => x.category && neuerName(x.category) !== x.category)) {
         offen();
@@ -141,17 +119,10 @@ window.Store = (function () {
       }
     }
     offen();
-    if (istDemo()) {
-      data.categories = [...data.categories.filter((c) => !weg.includes(c)), ...neu];
-      if (stand) data.kategorienStand = stand;
-      sortieren();
-      saveDemo();
-    } else {
-      await window.Supa.loeschen(weg.flatMap((c) => katIds.get(c) || []));
-      if (stand) await window.Supa.einfuegen(await verschluesseln([standObjekt()], k));
-      offen();
-      await laden();
-    }
+    await window.Supa.loeschen(weg.flatMap((c) => katIds.get(c) || []));
+    if (stand) await window.Supa.einfuegen(await verschluesseln([standObjekt()], k));
+    offen();
+    await laden();
   }
 
   const kategorienPlan = () => (data.kategorienStand ? null : window.Kategorien.plan(data));
@@ -174,12 +145,13 @@ window.Store = (function () {
     if (!data.categories.includes(name)) throw new Error('Diese Kategorie gibt es nicht mehr. Hier ist der aktuelle Stand.');
   }
 
+  // Reste des früheren Demo-Modus auf diesem Gerät entfernen.
+  Object.keys(localStorage).filter((n) => /^ff\.(demo|settings)\./.test(n)).forEach((n) => localStorage.removeItem(n));
+
   load();
 
   return {
-    settings,
-    get isDemo() { return istDemo(); },
-    get zustand() { return istDemo() ? 'offen' : zustand; },
+    get zustand() { return zustand; },
     get unlesbar() { return unlesbar; },
     get email() { return window.Supa.email; },
 
@@ -218,54 +190,38 @@ window.Store = (function () {
     // Ohne Regeln, also nur das, was wirklich gespeichert ist.
     transaction: (id) => data.transactions.find((t) => t.id === id),
 
-    addRule: (rule) => anlegen('regel', { ...rule, erstellt: Date.now() }, 'r'),
-    addTransaction: (tx) => anlegen('umsatz', { ...tx }, 'tx'),
+    addRule: (rule) => anlegen('regel', { ...rule, erstellt: Date.now() }),
+    addTransaction: (tx) => anlegen('umsatz', { ...tx }),
 
     // Bankumsätze in einem Rutsch anlegen. konto: { id } oder ein neues { name, kennung }.
     async importieren(konto, umsaetze) {
-      const neuId = (i) => (istDemo() ? `imp${Date.now()}-${i}` : crypto.randomUUID());
-      const neuesKonto = konto.id ? null : { id: neuId('k'), name: konto.name, type: 'bank', kennung: konto.kennung };
+      const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung };
       const accountId = konto.id || neuesKonto.id;
-      const txs = umsaetze.map((t, i) => ({ ...t, id: neuId(i), accountId }));
-      if (!istDemo()) {
-        const k = key;
-        const zeilen = await verschluesseln([...(neuesKonto ? [{ art: 'konto', ...neuesKonto }] : []), ...txs.map((t) => ({ art: 'umsatz', ...t }))]);
-        try { await window.Supa.einfuegen(zeilen); } catch (e) {
-          if (key === k) await laden().catch(() => {}); // ein Teil kann schon gespeichert sein
-          e.message += ' Bitte die Datei nochmal importieren, schon gespeicherte Umsätze werden erkannt.';
-          throw e;
-        }
-        if (key !== k) return; // inzwischen gesperrt
-        zeilen.forEach((z) => versionen.set(z.id, 1));
+      const txs = umsaetze.map((t) => ({ ...t, id: crypto.randomUUID(), accountId }));
+      const k = key;
+      const zeilen = await verschluesseln([...(neuesKonto ? [{ art: 'konto', ...neuesKonto }] : []), ...txs.map((t) => ({ art: 'umsatz', ...t }))]);
+      try { await window.Supa.einfuegen(zeilen); } catch (e) {
+        if (key === k) await laden().catch(() => {}); // ein Teil kann schon gespeichert sein
+        e.message += ' Bitte die Datei nochmal importieren, schon gespeicherte Umsätze werden erkannt.';
+        throw e;
       }
+      if (key !== k) return; // inzwischen gesperrt
+      zeilen.forEach((z) => versionen.set(z.id, 1));
       if (neuesKonto) data.accounts.push(neuesKonto);
       data.transactions.unshift(...txs);
       sortieren();
-      if (istDemo()) saveDemo();
     },
 
     updateRule: (id, werte) => aendern('regel', id, werte),
     updateTransaction: (id, werte) => aendern('umsatz', id, werte),
     async deleteTransaction(id) {
-      if (!istDemo()) await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.transactions = data.transactions.filter((t) => t.id !== id);
-      if (istDemo()) saveDemo();
     },
 
     async deleteRule(id) {
-      if (!istDemo()) await window.Supa.loeschen([id]);
+      await window.Supa.loeschen([id]);
       data.rules = data.rules.filter((r) => r.id !== id);
-      if (istDemo()) saveDemo();
-    },
-
-    setMode(mode) {
-      settings.mode = mode;
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-      load();
-    },
-    resetDemo() {
-      localStorage.removeItem(DEMO_KEY);
-      load();
     },
 
     // ---------- Anmelden, Einrichten, Öffnen ----------
@@ -290,7 +246,7 @@ window.Store = (function () {
       zustand = 'login';
     },
     sperren() {
-      if (istDemo() || !key) return;
+      if (!key) return;
       const t = tresor;
       load();
       tresor = t;
@@ -329,17 +285,16 @@ window.Store = (function () {
 
     // ---------- Backup ----------
     get backupFaellig() {
-      if (istDemo() || !data.transactions.length) return false;
+      if (!data.transactions.length) return false;
       const t = Number(localStorage.getItem(BACKUP_KEY) || 0);
       return Date.now() - t > BACKUP_TAGE * 86400000;
     },
     async exportBackup() {
-      const kopf = { app: 'family-finances', exportedAt: new Date().toISOString(), mode: settings.mode };
-      if (istDemo()) return JSON.stringify({ ...kopf, format: 1, data }, null, 2);
+      const kopf = { app: 'family-finances', exportedAt: new Date().toISOString() };
       const [t, zeilen] = [await window.Supa.tresor(), await window.Supa.alleEintraege()];
       return JSON.stringify({ ...kopf, format: 2, huellen: t.huellen, eintraege: zeilen.map(({ id, iv, daten }) => ({ id, iv, daten })) });
     },
-    backupErledigt() { if (!istDemo()) localStorage.setItem(BACKUP_KEY, String(Date.now())); },
+    backupErledigt() { localStorage.setItem(BACKUP_KEY, String(Date.now())); },
 
     // Prüft eine Backup-Datei, ändert noch nichts. Danach einspielen() mit dem Ergebnis.
     // geheim(art) fragt nach dem Passwort des Backups, falls der Schlüssel ein anderer ist.
@@ -347,13 +302,6 @@ window.Store = (function () {
       let b;
       try { b = JSON.parse(json); } catch (e) { b = null; }
       if (!b || b.app !== 'family-finances') throw new Error('Das ist keine Backup-Datei der Familienfinanzen-App.');
-      if ((b.mode === 'demo') !== istDemo()) {
-        throw new Error(istDemo() ? 'Das ist ein Backup mit echten Daten. Bitte zuerst in den Modus „Echt“ wechseln.' : 'Das ist ein Demo-Backup. Es passt nicht zu den echten Daten.');
-      }
-      if (istDemo()) {
-        if (!b.data || !Array.isArray(b.data.transactions)) throw new Error('Die Backup-Datei ist unvollständig.');
-        return { data: b.data, anzahl: b.data.transactions.length, vom: b.exportedAt };
-      }
       if (b.format !== 2 || !b.huellen || !Array.isArray(b.eintraege) || !b.eintraege.length) throw new Error('Die Backup-Datei ist unvollständig oder leer.');
       let k = key;
       try { await window.Tresor.entschluesseln(k, b.eintraege[0]); } catch (e) {
@@ -370,7 +318,6 @@ window.Store = (function () {
     // Stellt genau den Stand des Backups her. Erst schreiben, dann Überzähliges löschen:
     // Bricht es ab, fehlt nichts, und ein zweiter Versuch führt es zu Ende.
     async einspielen(p) {
-      if (istDemo()) { data = p.data; saveDemo(); return; }
       const da = new Map((await window.Supa.alleEintraege()).map((z) => [z.id, z]));
       await window.Supa.einfuegen(await verschluesseln(p.objekte.filter((o) => !da.has(o.id))));
       for (const o of p.objekte.filter((x) => da.has(x.id))) {

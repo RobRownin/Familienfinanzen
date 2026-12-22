@@ -39,6 +39,7 @@
     { raw: 'DEMO WOHNBAU MIETE', acc: 'acc-demo-giro', amount: -1150, day: 1 },
     { raw: 'DEMO STADTWERKE ABSCHLAG', acc: 'acc-demo-giro', amount: -142, day: 5 },
     { raw: 'STREAMING DEMO ABO', acc: 'acc-demo-card', amount: -12.99, day: 3 },
+    { raw: 'DM DROGERIE RETOURE DEMO', acc: 'acc-demo-giro', amount: 12.5, day: 4 },
     { raw: 'GELDAUTOMAT DEMO', acc: 'acc-demo-giro', amount: -100, day: 2 },
     { raw: 'DEMO ARBEITGEBER GEHALT', acc: 'acc-demo-giro', amount: 3900, day: 28 }
   ];

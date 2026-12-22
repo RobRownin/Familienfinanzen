@@ -12,10 +12,14 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css?v=0.3.1">
+  <link rel="stylesheet" href="css/app.css?v=0.4.1">
 </head>
 <body>
   <header class="topbar">
+    <a id="to-dashboard" class="topbar-back" aria-label="Zurück zum Dashboard" title="Zurück zum Dashboard" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg>
+      <span class="topbar-back-text">Zurück zum Dashboard</span>
+    </a>
     <span class="brand">Familienfinanzen</span>
     <span id="mode-badge" class="badge"></span>
   </header>
@@ -35,12 +39,12 @@
     <a href="#/settings" data-route="settings"><span class="ico">&#9881;</span>Einstellungen</a>
   </nav>
 
-  <script src="js/config.js?v=0.3.1"></script>
-  <script src="js/demo-data.js?v=0.3.1"></script>
-  <script src="js/rules.js?v=0.3.1"></script>
-  <script src="js/tresor.js?v=0.3.1"></script>
-  <script src="js/supabase.js?v=0.3.1"></script>
-  <script src="js/store.js?v=0.3.1"></script>
-  <script src="js/app.js?v=0.3.1"></script>
+  <script src="js/config.js?v=0.4.1"></script>
+  <script src="js/demo-data.js?v=0.4.1"></script>
+  <script src="js/rules.js?v=0.4.1"></script>
+  <script src="js/tresor.js?v=0.4.1"></script>
+  <script src="js/supabase.js?v=0.4.1"></script>
+  <script src="js/store.js?v=0.4.1"></script>
+  <script src="js/app.js?v=0.4.1"></script>
 </body>
 </html>

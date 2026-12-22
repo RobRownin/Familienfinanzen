@@ -440,6 +440,12 @@
   window.addEventListener('hashchange', () => { render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
+  if (cfg.dashboardUrl) {
+    const zurueck = document.getElementById('to-dashboard');
+    zurueck.href = cfg.dashboardUrl;
+    zurueck.hidden = false;
+  }
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

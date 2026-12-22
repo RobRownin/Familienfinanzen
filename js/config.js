@@ -4,7 +4,9 @@
 // NIE hier eintragen: geheime Keys (sb_secret_…, service_role) oder Passwörter. Dieses Repo ist öffentlich.
 window.APP_CONFIG = {
   appName: 'Familienfinanzen',
-  version: '0.3.1',
+  version: '0.4.1',
+  // Adresse des Family Dashboards für den Knopf oben links. Leer = Knopf ausgeblendet.
+  dashboardUrl: '',
   supabaseUrl: 'https://lerxaffdxthrwhamszfd.supabase.co',
   supabaseKey: 'sb_publishable_yDqMDfzVz_MO6cgPIAj4vA_T4bS1Xp-',
   currency: 'EUR',

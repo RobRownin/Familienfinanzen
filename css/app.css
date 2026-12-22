@@ -59,6 +59,7 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 .kpi-value { font-size: clamp(14px, 4vw, 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 
 .notice { display: block; margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); text-decoration: none; font-weight: 600; }
+.notice-btn { width: 100%; border: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
 .table { width: 100%; border-collapse: collapse; background: var(--surface); }
@@ -142,3 +143,4 @@ label.radio input { width: auto; min-height: 0; }
 .import-list { list-style: none; margin: 8px 0; padding: 0; max-height: 40vh; overflow-y: auto; font-size: 14px; }
 .import-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .import-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.review-item summary { padding: 10px 0; cursor: pointer; font-weight: 600; }

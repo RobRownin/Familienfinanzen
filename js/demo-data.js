@@ -7,22 +7,20 @@
     { id: 'acc-demo-cash', name: 'Bargeld', type: 'cash' }
   ];
 
-  const categories = [
-    'Lebensmittel', 'Drogerie', 'Tanken', 'Restaurant', 'Online-Shopping',
-    'Wohnen', 'Nebenkosten', 'Versicherungen', 'Mobilität', 'Freizeit', 'Kinder',
-    'Gesundheit', 'Spenden', 'Einnahmen', 'Sonstiges'
-  ];
+  const categories = [...window.Kategorien.LISTE];
 
   // Rules: if the raw text contains `pattern`, set merchant and category.
   const rules = [
-    { id: 'r1', pattern: 'REWE', merchant: 'Rewe', category: 'Lebensmittel' },
-    { id: 'r2', pattern: 'EDEKA', merchant: 'Edeka', category: 'Lebensmittel' },
-    { id: 'r3', pattern: 'DM DROGERIE', merchant: 'dm', category: 'Drogerie' },
-    { id: 'r4', pattern: 'ARAL', merchant: 'Aral', category: 'Tanken' },
+    { id: 'r1', pattern: 'REWE', merchant: 'Rewe', category: 'Supermarkt' },
+    { id: 'r2', pattern: 'EDEKA', merchant: 'Edeka', category: 'Supermarkt' },
+    { id: 'r3', pattern: 'DM DROGERIE', merchant: 'dm', category: 'Drogerie / Haushalt' },
+    { id: 'r4', pattern: 'ARAL', merchant: 'Aral', category: 'Auto / Mobilität' },
     { id: 'r5', pattern: 'DEMO STADTWERKE', merchant: 'Demo-Stadtwerke', category: 'Nebenkosten' },
-    { id: 'r6', pattern: 'DEMO WOHNBAU', merchant: 'Demo-Vermieter', category: 'Wohnen' },
-    { id: 'r7', pattern: 'DEMO ARBEITGEBER', merchant: 'Demo-Arbeitgeber', category: 'Einnahmen' },
-    { id: 'r8', pattern: 'PIZZERIA DEMO', merchant: 'Pizzeria Demo', category: 'Restaurant' }
+    { id: 'r6', pattern: 'DEMO WOHNBAU', merchant: 'Demo-Vermieter', category: 'Nebenkosten' },
+    { id: 'r7', pattern: 'DEMO ARBEITGEBER', merchant: 'Demo-Arbeitgeber', category: 'Einnahmen (fix)' },
+    { id: 'r8', pattern: 'PIZZERIA DEMO', merchant: 'Pizzeria Demo', category: 'Essen / Trinken auswärts' },
+    { id: 'r9', pattern: 'STREAMING DEMO', merchant: 'Streaming Demo', category: 'Abos / Medien' },
+    { id: 'r10', pattern: 'GELDAUTOMAT', merchant: 'Geldautomat', category: 'Umbuchung' }
   ];
 
   // Raw texts as they might appear in bank / card CSVs (fictional).
@@ -40,6 +38,8 @@
   const fixed = [
     { raw: 'DEMO WOHNBAU MIETE', acc: 'acc-demo-giro', amount: -1150, day: 1 },
     { raw: 'DEMO STADTWERKE ABSCHLAG', acc: 'acc-demo-giro', amount: -142, day: 5 },
+    { raw: 'STREAMING DEMO ABO', acc: 'acc-demo-card', amount: -12.99, day: 3 },
+    { raw: 'GELDAUTOMAT DEMO', acc: 'acc-demo-giro', amount: -100, day: 2 },
     { raw: 'DEMO ARBEITGEBER GEHALT', acc: 'acc-demo-giro', amount: 3900, day: 28 }
   ];
 
@@ -89,5 +89,5 @@
     ].join('\r\n');
   };
 
-  window.DEMO_DATA = { accounts, categories, rules, transactions };
+  window.DEMO_DATA = { kategorienStand: window.Kategorien.STAND, accounts, categories, rules, transactions };
 })();

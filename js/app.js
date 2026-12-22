@@ -1,6 +1,7 @@
 (function () {
   const cfg = window.APP_CONFIG;
   const S = window.Store;
+  const K = window.Kategorien;
   const SPERRE_MIN = 15;
   const $view = document.getElementById('view');
 
@@ -33,7 +34,7 @@
       </span>
       <span class="tx-sub">
         <span>${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
-        <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || 'Ohne Kategorie')}</span>
+        <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
       ${t.merchant ? `<span class="tx-raw">${esc(t.raw)}</span>` : ''}
     </button></li>`;
@@ -52,10 +53,10 @@
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort().reverse();
       const cur = months[0];
       if (!cur) return emptyState();
-      const curTx = txs.filter((t) => monthKey(t.date) === cur);
+      const curTx = txs.filter((t) => monthKey(t.date) === cur && K.zaehlt(t));
       const income = sum(curTx.filter((t) => t.amount > 0));
       const spend = sum(curTx.filter((t) => t.amount < 0));
-      const byCat = [...groupBy(curTx.filter((t) => t.amount < 0), (t) => t.category || 'Ohne Kategorie')]
+      const byCat = [...groupBy(curTx.filter((t) => t.amount < 0), (t) => t.category || K.OHNE)]
         .map(([k, v]) => [k, sum(v)]).sort((a, b) => a[1] - b[1]);
       const open = txs.filter((t) => !t.category).length;
       return `
@@ -65,6 +66,7 @@
           <div class="kpi"><div class="kpi-label">Ausgaben</div><div class="kpi-value neg">${money0(spend)}</div></div>
           <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
         </div>
+        ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>Ausgaben nach Kategorie</h2>
@@ -92,32 +94,36 @@
     review() {
       const all = S.transactions().filter((t) => !t.category);
       // One entry per distinct raw text, with count and total.
-      const open = [...groupBy(all, (t) => t.raw)].map(([raw, v]) => ({ raw, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
+      const open = [...groupBy(all, (t) => `${t.raw}\n${t.ruleId || ''}`)].map(([, v]) => ({ raw: v[0].raw, regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
       if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
       const cats = S.categories();
       return `
         <h1>Prüfen</h1>
         <p class="muted">Unbekannte Umsätze. Lege einmal eine Regel an, dann werden alle passenden Umsätze zugeordnet.</p>
-        <ul class="tx-list">${open.map((t) => `
+        <ul class="tx-list">${open.map((t) => {
+          const muster = t.regel ? t.regel.pattern : window.Rules.suggestPattern(t.raw);
+          return `
           <li class="tx review-item">
             <div class="tx-main"><span class="tx-merchant">${esc(t.raw)}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></div>
             ${t.zweck ? `<span class="tx-raw">${esc(t.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${t.count}× · zuletzt ${esc(dateDE(t.date))}</span>${t.count === 1 ? `<button class="link link-edit" type="button" data-tx="${esc(t.id)}">Bearbeiten</button>` : ''}</div>
-            <form class="rule-form" data-raw="${esc(t.raw)}">
-              <label>Text enthält<input name="pattern" value="${esc(window.Rules.suggestPattern(t.raw))}" required></label>
-              <label>Händler<input name="merchant" value="${esc(titleCase(window.Rules.suggestPattern(t.raw)))}" required></label>
+            ${t.count > 1 ? `<details><summary>Einzeln zuordnen</summary><ul class="tx-list">${t.umsaetze.map(txRow).join('')}</ul></details>` : ''}
+            <form class="rule-form" data-raw="${esc(t.raw)}" data-rule="${esc(t.regel ? t.regel.id : '')}">
+              <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
+              <label>Händler<input name="merchant" value="${esc(t.regel ? t.regel.merchant : titleCase(muster))}" required></label>
               <label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${cats.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-              <button class="btn btn-primary">Regel anlegen</button>
+              <button class="btn btn-primary">${t.regel ? 'Regel speichern' : 'Regel anlegen'}</button>
             </form>
-          </li>`).join('')}
+          </li>`;
+        }).join('')}
         </ul>`;
     },
 
     reports() {
-      const txs = S.transactions().filter((t) => t.amount < 0);
+      const txs = S.transactions().filter((t) => t.amount < 0 && K.zaehlt(t));
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
       const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
-      const keyOf = (t) => (dim === 'merchant' ? t.merchant || t.raw : t.category || 'Ohne Kategorie');
+      const keyOf = (t) => (dim === 'merchant' ? t.merchant || t.raw : t.category || K.OHNE);
       const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
         const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
         return { k, perMonth, total: sum(v) };
@@ -135,7 +141,7 @@
           </table>
         </div>
         <button class="btn" id="export-csv">CSV exportieren</button>
-        <p class="muted small">Diagramme und Jahresansicht folgen.</p>`;
+        <p class="muted small">Umbuchungen zählen nicht mit. Diagramme und Jahresansicht folgen.</p>`;
     },
 
     settings() {
@@ -165,15 +171,22 @@
           ${S.isDemo ? '<button class="btn btn-ghost" id="reset-demo">Demo-Daten zurücksetzen</button>' : ''}
         </section>
         <section class="card">
+          <h2>Kategorien (${S.categories().length})</h2>
+          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b></span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          <button class="btn" id="add-cat">+ Kategorie</button>`}
+        </section>
+        <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
-          <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category)}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
+          <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
         </section>` : ''}
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
   };
 
+  const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
+
   function emptyState() {
-    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
+    return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
   }
 
   function titleCase(s) {
@@ -192,6 +205,7 @@
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
     if (el) editTx(el.dataset.tx);
+    if (e.target.closest('[data-umstellen]')) umstellen();
   });
 
   function bind(route) {
@@ -214,7 +228,8 @@
       document.querySelectorAll('.rule-form').forEach((f) => f.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(f);
-        tun(f, () => S.addRule({ pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') }));
+        const werte = { pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') };
+        tun(f, () => (f.dataset.rule ? S.updateRule(f.dataset.rule, werte) : S.addRule(werte)));
       }));
     }
     if (route === 'reports') {
@@ -250,6 +265,10 @@
       });
       const reset = document.getElementById('reset-demo');
       if (reset) reset.addEventListener('click', () => { S.resetDemo(); toast('Demo-Daten zurückgesetzt.'); render(); });
+      const neueKat = document.getElementById('add-cat');
+      if (neueKat) neueKat.addEventListener('click', addCategory);
+      document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
+      document.querySelectorAll('[data-del-cat]').forEach((b) => b.addEventListener('click', () => deleteCategory(b.dataset.delCat)));
       document.querySelectorAll('[data-edit-rule]').forEach((b) => b.addEventListener('click', () => editRule(b.dataset.editRule)));
       document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => tun(b, () => S.deleteRule(b.dataset.delRule))));
     }
@@ -269,7 +288,7 @@
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
-      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category || K.OHNE} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
   }
   function txWerte(fd, vorzeichen) {
     const w = { category: fd.get('category') || null };
@@ -331,16 +350,60 @@
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 
+  // Zeigt, was sich ändert, und stellt erst nach Bestätigung um.
+  async function umstellen() {
+    const p = S.kategorienPlan();
+    if (!p) return;
+    const paare = Object.entries(K.UMBENANNT).filter(([a]) => p.weg.includes(a) || [...p.regeln, ...p.umsaetze].some((x) => x.category === a));
+    const n = (anzahl, eins, viele) => `${anzahl} ${anzahl === 1 ? eins : viele}`;
+    const ok = await dialog('Neue Kategorien übernehmen?', `
+      <ul class="import-list">${paare.map(([a, b]) => `<li><span>${esc(a)} → <b>${esc(b)}</b></span></li>`).join('')}</ul>
+      <p>Angepasst werden ${n(p.regeln.length, 'Regel', 'Regeln')} und ${n(p.umsaetze.length, 'Umsatz', 'Umsätze')} mit fester Kategorie. Es geht kein Eintrag verloren.</p>
+      ${p.bleibt.length ? `<p class="muted small">Noch in Benutzung und deshalb weiter da: ${esc(p.bleibt.join(', '))}.</p>` : ''}
+      ${S.isDemo ? '' : '<p class="muted small">Gilt für euch beide. Am besten vorher unter Einstellungen ein Backup exportieren.</p>'}`, 'Übernehmen');
+    if (ok) tun(null, async () => { await S.kategorienUmstellen(); toast('Neue Kategorien übernommen.'); });
+  }
+
+  const katFeld = (wert) => `<label>Name<input name="name" value="${esc(wert)}" maxlength="40" required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"></label>`;
+  // Regeln und Umsätze (auch per Regel zugeordnete) mit dieser Kategorie
+  function nutzung(c) {
+    const r = S.rules().filter((x) => x.category === c).length;
+    const t = S.transactions().filter((x) => x.category === c).length;
+    // Von Hand zugeordnete, für die sonst eine Regel mit anderer Kategorie gilt
+    const andere = S.transactions().filter((x) => x.category === c && (S.rule(x.ruleId) || {}).category && S.rule(x.ruleId).category !== c).length;
+    return { andere, benutzt: r + t > 0, text: `${r} ${r === 1 ? 'Regel' : 'Regeln'} und ${t} ${t === 1 ? 'Umsatz' : 'Umsätze'}` };
+  }
+
+  async function addCategory() {
+    const fd = await dialog('Neue Kategorie', katFeld(''), 'Anlegen');
+    if (fd) tun(null, async () => { await S.kategorieAnlegen(fd.get('name').trim()); toast('Kategorie angelegt.'); });
+  }
+
+  async function renameCategory(c) {
+    const n = nutzung(c);
+    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}`, 'Speichern');
+    if (fd) tun(null, async () => { await S.kategorieUmbenennen(c, fd.get('name').trim()); toast('Kategorie umbenannt.'); });
+  }
+
+  async function deleteCategory(c) {
+    const n = nutzung(c);
+    const fd = await dialog(`„${c}“ löschen?`, n.benutzt
+      ? `<p>Sie wird noch benutzt: ${n.text}.</p><label>Stattdessen zuordnen zu<select name="ersatz" required><option value="${K.OHNE}">${K.OHNE} (einzeln neu zuordnen)</option>${S.categories().filter((x) => x !== c).map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+        <p class="muted small">Bei „${K.OHNE}“ stehen die Umsätze danach unter „Prüfen“.${n.andere ? ` Ausnahme: Für ${n.andere} von Hand zugeordnete gilt dann die Kategorie ihrer Regel.` : ''}</p>`
+      : '<p>Sie wird nirgends benutzt.</p>', 'Löschen');
+    if (fd) tun(null, async () => { await S.kategorieLoeschen(c, fd.get('ersatz')); toast('Kategorie gelöscht.'); });
+  }
+
   async function editRule(id) {
     const r = S.rule(id);
     if (!r) return;
     const cats = S.categories();
-    const liste = cats.includes(r.category) ? cats : [r.category, ...cats];
+    const liste = !r.category || cats.includes(r.category) ? cats : [r.category, ...cats];
     const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
     const fd = await dialog('Regel bearbeiten', `
       <label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
       <label>Händler<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
-      <label>Kategorie<select name="category" required>${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <p class="muted small">Gilt auch für vorhandene Umsätze. Von Hand geänderte Händler und Kategorien bleiben.</p>`, 'Speichern');
     if (!fd) return;
     tun(null, async () => {

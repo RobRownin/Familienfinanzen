@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.12.0)
+## Stand (v0.14.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
@@ -16,7 +16,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Kategorie „Umbuchung“ (z. B. Überträge, Geldautomat) zählt nicht als Einnahme oder Ausgabe
 - Rückerstattungen (Geldeingang in einer Ausgaben-Kategorie) mindern die Ausgaben. Einnahme-Kategorien beginnen mit „Einnahme“
 - Backup als JSON (Export/Import)
-- Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup
+- Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre nach 15 Minuten ohne Eingabe (Neuladen geht ohne Passwort), verschlüsseltes Backup
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)
@@ -30,6 +30,7 @@ js/kategorien.js      Kategorienliste und Umstellung früherer Namen
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
 js/tresor.js          Verschlüsselung im Browser
+js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)
 js/supabase.js        Login und Tabellenzugriff per fetch
 js/store.js           Datenschicht
 js/app.js             Ansichten und Navigation

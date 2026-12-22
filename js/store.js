@@ -1,6 +1,7 @@
 // Datenschicht. Die Ansichten sprechen nur mit dem Store, nie direkt mit Supabase.
 // Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
-// Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
+// Arbeitsspeicher, nie in localStorage oder im Offline-Cache. Den Schlüssel für
+// ein Neuladen der Seite verwahrt offenhalten.js.
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
@@ -237,11 +238,13 @@ window.Store = (function () {
       }
     },
     async anmelden(email, passwort) {
+      await window.Offenhalten.vergessen();
       await window.Supa.anmelden(email, passwort);
       await this.pruefen();
     },
     async abmelden() {
       load();
+      await window.Offenhalten.vergessen();
       await window.Supa.abmelden();
       zustand = 'login';
     },
@@ -251,6 +254,7 @@ window.Store = (function () {
       load();
       tresor = t;
       zustand = 'passwort';
+      return window.Offenhalten.vergessen();
     },
     async einrichten(passwort, code) {
       const neu = await window.Tresor.anlegen(passwort, code);
@@ -263,11 +267,22 @@ window.Store = (function () {
       }
       key = neu.key;
       try { await laden(); } catch (e) { key = null; zustand = 'passwort'; throw e; }
+      await window.Offenhalten.merken(neu.roh, tresor.version);
       zustand = 'offen';
     },
     async oeffnen(passwort) {
       tresor = await window.Supa.tresor(); // falls das Passwort woanders geändert wurde
-      key = await window.Tresor.oeffnen(tresor.huellen, 'passwort', passwort);
+      const auf = await window.Tresor.oeffnen(tresor.huellen, 'passwort', passwort);
+      key = auf.key;
+      try { await laden(); } catch (e) { key = null; throw e; }
+      await window.Offenhalten.merken(auf.roh, tresor.version);
+      zustand = 'offen';
+    },
+    // Nach dem Neuladen der Seite, ohne Passwort, solange die Sperre nicht fällig war.
+    async wiederOeffnen() {
+      if (zustand !== 'passwort') return;
+      key = await window.Offenhalten.holen(tresor.version);
+      if (!key) return;
       try { await laden(); } catch (e) { key = null; throw e; }
       zustand = 'offen';
     },
@@ -276,9 +291,14 @@ window.Store = (function () {
       const akt = await window.Supa.tresor();
       const neu = await window.Tresor.neuVerpacken(akt.huellen, artAlt, textAlt, artNeu, textNeu);
       tresor = await window.Supa.tresorAendern(neu.huellen, akt.version);
-      if (zustand === 'offen') return;
+      if (zustand === 'offen') {
+        await window.Offenhalten.merken(neu.roh, tresor.version);
+        if (zustand !== 'offen') await window.Offenhalten.vergessen(); // inzwischen gesperrt
+        return;
+      }
       key = neu.key;
       try { await laden(); } catch (e) { key = null; throw e; }
+      await window.Offenhalten.merken(neu.roh, tresor.version);
       zustand = 'offen';
     },
     aktualisieren: laden,
@@ -307,7 +327,7 @@ window.Store = (function () {
       try { await window.Tresor.entschluesseln(k, b.eintraege[0]); } catch (e) {
         const passwort = await geheim();
         if (!passwort) return null;
-        k = await window.Tresor.oeffnen(b.huellen, 'passwort', passwort);
+        k = (await window.Tresor.oeffnen(b.huellen, 'passwort', passwort)).key;
       }
       let objekte;
       try { objekte = await Promise.all(b.eintraege.map((z) => window.Tresor.entschluesseln(k, z))); } catch (e) {

@@ -1,6 +1,7 @@
 (function () {
   const cfg = window.APP_CONFIG;
   const S = window.Store;
+  const SPERRE_MIN = 15;
   const $view = document.getElementById('view');
 
   const fmt = new Intl.NumberFormat(cfg.locale, { style: 'currency', currency: cfg.currency });
@@ -58,6 +59,7 @@
           <div class="kpi"><div class="kpi-label">Ausgaben</div><div class="kpi-value neg">${money0(spend)}</div></div>
           <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
         </div>
+        ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>Ausgaben nach Kategorie</h2>
         <table class="table">
@@ -129,23 +131,34 @@
 
     settings() {
       const st = S.settings;
+      const offen = S.zustand === 'offen';
       return `
         <h1>Einstellungen</h1>
         <section class="card">
           <h2>Modus</h2>
           <label class="radio"><input type="radio" name="mode" value="demo" ${st.mode === 'demo' ? 'checked' : ''}> Demo (erfundene Daten, nur dieser Browser)</label>
-          <label class="radio"><input type="radio" name="mode" value="live" ${st.mode === 'live' ? 'checked' : ''}> Echt (Supabase, folgt bald)</label>
+          <label class="radio"><input type="radio" name="mode" value="live" ${st.mode === 'live' ? 'checked' : ''}> Echt (verschlüsselt in Supabase)</label>
         </section>
         <section class="card">
           <h2>Supabase-Verbindung</h2>
-          <p class="muted small">Wird nur auf diesem Gerät gespeichert. Schlüssel nie in den Code oder in Chats.</p>
+          <p class="muted small">Wird nur auf diesem Gerät gespeichert. Nie den geheimen Key (sb_secret_…) eintragen.</p>
           <label>Projekt-URL<input id="sb-url" type="url" placeholder="https://xxxx.supabase.co" value="${esc(st.supabaseUrl)}" autocomplete="off"></label>
-          <label>Anon- / Publishable-Key<input id="sb-key" type="password" placeholder="Key hier einfügen" value="${esc(st.supabaseAnonKey)}" autocomplete="off"></label>
+          <label>Publishable-Key<input id="sb-key" type="text" spellcheck="false" placeholder="sb_publishable_…" value="${esc(st.supabaseAnonKey)}" autocomplete="off"></label>
           <button class="btn btn-primary" id="save-sb">Speichern</button>
           <span class="muted small">${S.isConfigured ? 'Verbindungsdaten gespeichert.' : 'Nicht eingerichtet.'}</span>
         </section>
-        <section class="card">
+        ${!S.isDemo && offen ? `<section class="card">
+          <h2>Sicherheit</h2>
+          <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe.</p>
+          <button class="btn" id="lock">Jetzt sperren</button>
+          <button class="btn" id="reload">Daten aktualisieren</button>
+          <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
+          <button class="btn" id="new-code">Neuer Notfall-Code</button>
+          <button class="btn btn-ghost" id="logout">Abmelden</button>
+        </section>` : ''}
+        ${offen ? `<section class="card">
           <h2>Backup</h2>
+          ${S.isDemo ? '' : '<p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>'}
           <button class="btn" id="backup-export">JSON exportieren</button>
           <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
           ${S.isDemo ? '<button class="btn btn-ghost" id="reset-demo">Demo-Daten zurücksetzen</button>' : ''}
@@ -153,13 +166,13 @@
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
           <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category)}</span><button class="link" data-del-rule="${esc(r.id)}">Löschen</button></li>`).join('')}</ul>
-        </section>
+        </section>` : ''}
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
   };
 
   function emptyState() {
-    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. Wechsle in den Einstellungen in den Demo-Modus, um die App auszuprobieren.</p>`;
+    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du Bargeld erfassen. Der CSV-Import folgt.'}</p>`;
   }
 
   function titleCase(s) {
@@ -189,8 +202,7 @@
       document.querySelectorAll('.rule-form').forEach((f) => f.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(f);
-        S.addRule({ pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') });
-        render();
+        tun(f, () => S.addRule({ pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') }));
       }));
     }
     if (route === 'reports') {
@@ -202,21 +214,38 @@
       });
     }
     if (route === 'settings') {
-      document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { S.setSettings({ mode: r.value }); render(); }));
+      document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { S.setMode(r.value); start(); }));
       document.getElementById('save-sb').addEventListener('click', () => {
-        S.setSettings({ supabaseUrl: document.getElementById('sb-url').value.trim(), supabaseAnonKey: document.getElementById('sb-key').value.trim() });
-        render();
+        try {
+          S.setConnection(document.getElementById('sb-url').value, document.getElementById('sb-key').value);
+          toast('Verbindung gespeichert.');
+          start();
+        } catch (err) { toast(err.message); }
       });
-      document.getElementById('backup-export').addEventListener('click', () =>
-        download(`family-finances-backup-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.json`, S.exportBackup(), 'application/json'));
+      if (S.zustand !== 'offen') return;
+      if (!S.isDemo) bindSicherheit();
+      document.getElementById('backup-export').addEventListener('click', (e) => tun(e.target, async () => {
+        download(`familienfinanzen-backup-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.json`, await S.exportBackup(), 'application/json');
+        S.backupErledigt();
+      }));
       document.getElementById('backup-import').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        try { S.importBackup(await file.text()); toast('Backup importiert.'); render(); } catch (err) { toast(err.message); }
+        await tun(null, async () => {
+          const p = await S.pruefeBackup(await file.text(), async () => {
+            const r = await dialog('Passwort des Backups', '<p class="muted small">Dieses Backup stammt aus einem anderen Tresor.</p><label>Finanz-Passwort beim Export<input name="pw" type="password" autocomplete="off" required></label>', 'Weiter');
+            return r && r.get('pw');
+          });
+          if (!p) return;
+          const vom = p.vom ? new Date(p.vom).toLocaleDateString('de-DE') : 'unbekannt';
+          if (!await dialog('Backup einspielen?', `<p>Backup vom ${esc(vom)} mit ${p.anzahl} Umsätzen. Es ersetzt den aktuellen Stand${S.isDemo ? '' : ' für euch beide'}. Neuere Einträge gehen verloren.</p>`, 'Ersetzen')) return;
+          await S.einspielen(p);
+          toast('Backup eingespielt.');
+        });
       });
       const reset = document.getElementById('reset-demo');
       if (reset) reset.addEventListener('click', () => { S.resetDemo(); toast('Demo-Daten zurückgesetzt.'); render(); });
-      document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => { S.deleteRule(b.dataset.delRule); render(); }));
+      document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => tun(b, () => S.deleteRule(b.dataset.delRule))));
     }
   }
 
@@ -236,8 +265,8 @@
     dlg.addEventListener('close', () => {
       if (dlg.returnValue === 'ok') {
         const fd = new FormData(dlg.querySelector('form'));
-        S.addTransaction({ date: fd.get('date'), accountId: 'acc-demo-cash', raw: fd.get('raw'), amount: -Math.abs(parseFloat(fd.get('amount'))), category: fd.get('category') || null });
-        render();
+        const konto = S.cashAccount();
+        tun(null, () => S.addTransaction({ date: fd.get('date'), accountId: konto ? konto.id : null, raw: fd.get('raw'), amount: -Math.abs(parseFloat(fd.get('amount'))), category: fd.get('category') || null }));
       }
       dlg.remove();
     });
@@ -245,19 +274,173 @@
   }
 
   function toast(msg) {
+    document.querySelectorAll('.toast').forEach((x) => x.remove());
     const t = document.createElement('div');
     t.className = 'toast';
     t.textContent = msg;
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 2500);
+    setTimeout(() => t.remove(), Math.max(2500, msg.length * 70));
   }
+
+  // Führt eine Aktion aus, sperrt solange den Knopf und zeigt Fehler verständlich an.
+  async function tun(el, fn) {
+    const knopf = el && (el.matches('form') ? el.querySelector('button:not([type=button])') : el);
+    if (knopf && knopf.disabled) return;
+    if (knopf) knopf.disabled = true;
+    try { await fn(); render(); } catch (err) {
+      if (err.code === 'login' && S.zustand === 'offen' && !S.isDemo) { await S.abmelden(); render(); }
+      if (knopf) knopf.disabled = false;
+      toast(err.message);
+    }
+  }
+
+  // Dialog mit Formularfeldern. Liefert FormData oder null bei Abbruch.
+  function dialog(titel, inhalt, ok) {
+    return new Promise((fertig) => {
+      const dlg = document.createElement('dialog');
+      dlg.className = 'dialog';
+      dlg.innerHTML = `<form method="dialog" class="stack"><h2>${esc(titel)}</h2>${inhalt}
+        <div class="row"><button class="btn" type="button" data-cancel>Abbrechen</button><button class="btn btn-primary" value="ok">${esc(ok)}</button></div></form>`;
+      document.body.appendChild(dlg);
+      dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close(''));
+      dlg.addEventListener('close', () => {
+        const fd = dlg.returnValue === 'ok' ? new FormData(dlg.querySelector('form')) : null;
+        dlg.remove();
+        fertig(fd);
+      });
+      dlg.showModal();
+    });
+  }
+
+  // ---------- Zugang im Modus "Echt" ----------
+  let startFehler = '';
+  let codeNeu = '';        // nur im Speicher, bis der Tresor angelegt ist
+  let mitCode = false;     // Öffnen mit Notfall-Code statt Passwort
+
+  const pwFelder = `
+    <label>Neues Finanz-Passwort (mindestens ${window.Tresor.MIN_PASSWORT} Zeichen)<input name="pw1" type="password" minlength="${window.Tresor.MIN_PASSWORT}" autocomplete="off" required></label>
+    <label>Finanz-Passwort wiederholen<input name="pw2" type="password" autocomplete="off" required></label>`;
+  function neuesPasswort(fd) {
+    if (fd.get('pw1').length < window.Tresor.MIN_PASSWORT) throw new Error(`Das Finanz-Passwort braucht mindestens ${window.Tresor.MIN_PASSWORT} Zeichen.`);
+    if (fd.get('pw1') !== fd.get('pw2')) throw new Error('Die beiden Passwörter sind verschieden.');
+    return fd.get('pw1');
+  }
+  const codeKasten = (code) => `<div class="code" id="code">${esc(code)}</div>
+    <p class="muted small">Ausdrucken oder abschreiben und sicher weglegen, nicht als Foto oder in der Cloud. Er wird nur jetzt angezeigt.</p>
+    <button class="btn" type="button" id="print-code">Drucken</button>
+    <label>Zur Kontrolle: den ganzen Code vom Papier eintippen<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`;
+
+  const zugang = {
+    start: () => startFehler
+      ? `<h1>Keine Verbindung</h1><p>${esc(startFehler)}</p><button class="btn btn-primary" id="retry">Nochmal versuchen</button><button class="btn btn-ghost" id="logout">Abmelden</button>`
+      : '<p class="muted">Verbinde…</p>',
+    verbindung: () => '<h1>Verbindung fehlt</h1><p>Trage zuerst Projekt-URL und Publishable-Key ein.</p><a class="btn btn-primary" href="#/settings">Zu den Einstellungen</a>',
+    login: () => `<h1>Anmelden</h1><form class="card" id="gate">
+      <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Login-Passwort<input name="pw" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">Anmelden</button></form>`,
+    'gesperrt-konto': () => `<h1>Noch nicht freigeschaltet</h1><p>${esc(S.email)} steht nicht in der Mitgliederliste. Bitte in Supabase das Skript „mitglieder_eintragen“ ausführen.</p>
+      <button class="btn btn-primary" id="retry">Nochmal prüfen</button><button class="btn btn-ghost" id="logout">Abmelden</button>`,
+    einrichten: () => (codeNeu
+      ? `<h1>Notfall-Code sichern</h1><form class="card" id="gate"><p>Ohne Finanz-Passwort und ohne diesen Code sind die Daten verloren. Niemand kann sie wiederherstellen.</p>${codeKasten(codeNeu)}
+        <button class="btn btn-primary">Fertig einrichten</button><button class="btn btn-ghost" type="button" id="back">Zurück</button></form>`
+      : `<h1>Finanz-Passwort festlegen</h1><form class="card" id="gate"><p>Einmalig für euch beide. Am besten vier oder mehr zufällige Wörter und nicht eines der Login-Passwörter.</p>${pwFelder}
+        <button class="btn btn-primary">Weiter</button><button class="btn btn-ghost" type="button" id="logout">Abmelden</button></form>`),
+    passwort: () => (mitCode
+      ? `<h1>Mit Notfall-Code öffnen</h1><form class="card" id="gate"><label>Notfall-Code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>${pwFelder}
+        <button class="btn btn-primary">Öffnen und Passwort ändern</button><button class="btn btn-ghost" type="button" id="toggle-code">Zurück</button></form>`
+      : `<h1>Tresor öffnen</h1><form class="card" id="gate"><label>Finanz-Passwort<input name="pw" type="password" autocomplete="off" required></label>
+        <button class="btn btn-primary">Öffnen</button><button class="btn btn-ghost" type="button" id="toggle-code">Passwort vergessen</button><button class="btn btn-ghost" type="button" id="logout">Abmelden</button></form>`)
+  };
+  const zugangArt = () => (S.isConfigured ? S.zustand : 'verbindung');
+
+  let pwNeu = '';
+  function bindZugang() {
+    const klick = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => fn(el)); };
+    klick('retry', start);
+    klick('logout', (el) => tun(el, abmelden));
+    klick('back', () => { codeNeu = pwNeu = ''; render(); });
+    klick('toggle-code', () => { mitCode = !mitCode; render(); });
+    klick('print-code', () => window.print());
+    const f = document.getElementById('gate');
+    if (!f) return;
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      tun(f, async () => {
+        if (S.zustand === 'login') return S.anmelden(fd.get('email').trim(), fd.get('pw'));
+        if (S.zustand === 'einrichten') {
+          if (!codeNeu) { pwNeu = neuesPasswort(fd); codeNeu = window.Tresor.neuerCode(); return; }
+          if (!window.Tresor.gleicherCode(fd.get('code'), codeNeu)) throw new Error('Der eingetippte Code stimmt nicht überein.');
+          try { await S.einrichten(pwNeu, codeNeu); } finally { if (S.zustand !== 'einrichten') { codeNeu = pwNeu = ''; render(); } }
+          return;
+        }
+        if (mitCode) { await S.neuVerpacken('notfall', fd.get('code'), 'passwort', neuesPasswort(fd)); mitCode = false; } else await S.oeffnen(fd.get('pw'));
+        if (S.unlesbar) toast(`${S.unlesbar} Einträge ließen sich nicht entschlüsseln.`);
+      });
+    });
+    const erstes = f.querySelector('input');
+    if (erstes) erstes.focus({ preventScroll: true });
+  }
+
+  async function abmelden() {
+    codeNeu = pwNeu = startFehler = ''; mitCode = false;
+    await S.abmelden();
+  }
+
+  function bindSicherheit() {
+    const klick = (id, fn) => document.getElementById(id).addEventListener('click', (e) => tun(e.target, fn));
+    klick('lock', () => S.sperren());
+    klick('logout', abmelden);
+    klick('reload', async () => { await S.aktualisieren(); toast('Daten aktualisiert.'); });
+    klick('change-pw', async () => {
+      const fd = await dialog('Finanz-Passwort ändern', `<label>Bisheriges Finanz-Passwort<input name="alt" type="password" autocomplete="off" required></label>${pwFelder}`, 'Ändern');
+      if (!fd) return;
+      await S.neuVerpacken('passwort', fd.get('alt'), 'passwort', neuesPasswort(fd));
+      toast('Finanz-Passwort geändert. Es gilt ab sofort für euch beide.');
+    });
+    klick('new-code', async () => {
+      const code = window.Tresor.neuerCode();
+      const antwort = dialog('Neuer Notfall-Code', `${codeKasten(code)}<label>Finanz-Passwort<input name="pw" type="password" autocomplete="off" required></label>`, 'Übernehmen');
+      document.getElementById('print-code').addEventListener('click', () => window.print());
+      const fd = await antwort;
+      if (!fd) return;
+      if (!window.Tresor.gleicherCode(fd.get('code'), code)) throw new Error('Der eingetippte Code stimmt nicht überein. Der alte Code gilt weiter.');
+      await S.neuVerpacken('passwort', fd.get('pw'), 'notfall', code);
+      toast('Neuer Notfall-Code gilt. Den alten bitte vernichten.');
+    });
+  }
+
+  // Beim Öffnen der App und nach einem Moduswechsel.
+  async function start() {
+    startFehler = ''; codeNeu = pwNeu = ''; mitCode = false;
+    render();
+    if (S.isDemo || !S.isConfigured) return;
+    try { await S.pruefen(); } catch (err) { if (S.zustand === 'start') startFehler = err.message; else toast(err.message); }
+    render();
+  }
+
+  // Automatische Sperre
+  let zuletzt = Date.now();
+  ['pointerdown', 'keydown', 'scroll'].forEach((ev) => window.addEventListener(ev, () => { if (!abgelaufen()) zuletzt = Date.now(); }, { passive: true, capture: true }));
+  const abgelaufen = () => Date.now() - zuletzt > SPERRE_MIN * 60000;
+  function sperrePruefen() {
+    if (!abgelaufen()) return;
+    zuletzt = Date.now();
+    if (S.isDemo || S.zustand !== 'offen') return;
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    S.sperren();
+    render();
+  }
+  setInterval(sperrePruefen, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sperrePruefen(); });
 
   // ---------- Router ----------
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
-    const view = views[route] || views.dashboard;
-    $view.innerHTML = view();
-    bind(route);
+    const zu = zugangArt() !== 'offen' && !S.isDemo && route !== 'settings';
+    $view.innerHTML = zu ? zugang[zugangArt()]() : (views[route] || views.dashboard)();
+    if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     document.getElementById('demo-banner').hidden = !S.isDemo;
     document.getElementById('mode-badge').textContent = S.isDemo ? 'DEMO' : 'ECHT';
@@ -269,7 +452,7 @@
   }
 
   window.addEventListener('hashchange', () => { render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
-  render();
+  start();
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

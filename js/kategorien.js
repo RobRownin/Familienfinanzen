@@ -3,6 +3,8 @@
 window.Kategorien = {
   // Zählt weder als Einnahme noch als Ausgabe, z. B. Überträge zwischen eigenen Konten.
   UMBUCHUNG: 'Umbuchung',
+  // Anzeige für Umsätze ohne Kategorie, sie stehen unter „Prüfen“. Selbst keine Kategorie.
+  OHNE: 'Ohne Kategorie',
 
   STAND: 2, // Version der Startliste, siehe Store.kategorienPlan
 

@@ -166,7 +166,7 @@ window.Store = (function () {
   function pruefeKategorie(name, alt) {
     const gleich = (a) => a.toLowerCase() === name.toLowerCase();
     if (!name) throw new Error('Bitte einen Namen eingeben.');
-    if (gleich('Ohne Kategorie')) throw new Error('Dieser Name ist schon vergeben.');
+    if (gleich(window.Kategorien.OHNE)) throw new Error('Dieser Name ist schon vergeben.');
     if (data.categories.some((c) => c !== alt && gleich(c))) throw new Error('Diese Kategorie gibt es schon.');
   }
   function pruefeVorhanden(name) {
@@ -197,11 +197,13 @@ window.Store = (function () {
       return alt === name ? { neu: [], weg: [], neuerName: (c) => c } : { neu: [name], weg: [alt], neuerName: (c) => (c === alt ? name : c) };
     }),
     // ersatz: Kategorie für Regeln und Umsätze, die bisher die gelöschte nutzen.
+    // Mit OHNE bleiben die Regeln für den Händlernamen, ihre Umsätze stehen unter „Prüfen“.
     kategorieLoeschen: (alt, ersatz) => kategorienWechsel(() => {
       pruefeVorhanden(alt);
+      const ohne = ersatz === window.Kategorien.OHNE;
       const benutzt = [...data.rules, ...data.transactions].some((x) => x.category === alt);
-      if (benutzt && (ersatz === alt || !data.categories.includes(ersatz))) throw new Error('Die Kategorie wird noch benutzt. Bitte eine andere als Ersatz wählen.');
-      return { neu: [], weg: [alt], neuerName: (c) => (c === alt ? ersatz : c) };
+      if (benutzt && !ohne && (ersatz === alt || !data.categories.includes(ersatz))) throw new Error('Die Kategorie wird noch benutzt. Bitte eine andere als Ersatz wählen.');
+      return { neu: [], weg: [alt], neuerName: (c) => (c === alt ? (ohne ? null : ersatz) : c) };
     }),
     rules: () => data.rules,
     rule: (id) => data.rules.find((r) => r.id === id),

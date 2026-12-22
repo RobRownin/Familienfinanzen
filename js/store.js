@@ -9,10 +9,7 @@ window.Store = (function () {
   const BACKUP_TAGE = 30;
   const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions' };
 
-  const settings = Object.assign(
-    { mode: 'demo', supabaseUrl: '', supabaseAnonKey: '' },
-    JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')
-  );
+  const settings = { mode: JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}').mode || 'live' };
 
   const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [] });
   let data = leer();
@@ -40,7 +37,7 @@ window.Store = (function () {
       const saved = localStorage.getItem(DEMO_KEY);
       data = saved ? JSON.parse(saved) : freshDemo();
     } else {
-      window.Supa.verbinden(settings.supabaseUrl, settings.supabaseAnonKey);
+      window.Supa.verbinden(window.APP_CONFIG.supabaseUrl, window.APP_CONFIG.supabaseKey);
     }
   }
 
@@ -93,9 +90,6 @@ window.Store = (function () {
   return {
     settings,
     get isDemo() { return istDemo(); },
-    get isConfigured() {
-      return /^https:\/\/.+/.test(settings.supabaseUrl) && settings.supabaseAnonKey.length > 20;
-    },
     get zustand() { return istDemo() ? 'offen' : zustand; },
     get unlesbar() { return unlesbar; },
     get email() { return window.Supa.email; },
@@ -125,14 +119,6 @@ window.Store = (function () {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       load();
     },
-    setConnection(url, k) {
-      const neu = { supabaseUrl: window.Supa.pruefeUrl(url), supabaseAnonKey: window.Supa.pruefeKey(k) };
-      if (neu.supabaseUrl !== settings.supabaseUrl) window.Supa.vergessen();
-      Object.assign(settings, neu);
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-      load();
-    },
-
     resetDemo() {
       localStorage.removeItem(DEMO_KEY);
       load();

@@ -11,28 +11,6 @@ window.Supa = (function () {
     constructor(msg, code) { super(msg); this.code = code; }
   }
 
-  // Aus der eingefügten Adresse nur https://xxxx.supabase.co übernehmen.
-  function pruefeUrl(text) {
-    let u;
-    try { u = new URL(text.trim()); } catch (e) { throw new Fehler('Die Projekt-URL ist ungültig.'); }
-    if (u.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/.test(u.hostname)) {
-      throw new Fehler('Die Projekt-URL muss so aussehen: https://xxxx.supabase.co');
-    }
-    return u.origin;
-  }
-
-  // Geheime Schlüssel umgehen den Zugriffsschutz und gehören nie in den Browser.
-  function pruefeKey(text) {
-    const k = text.trim();
-    let rolle = '';
-    try { rolle = JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch (e) { /* kein JWT */ }
-    if (k.startsWith('sb_secret_') || rolle === 'service_role') {
-      throw new Fehler('Das ist der geheime Schlüssel. Bitte den Publishable-Key (sb_publishable_…) verwenden.');
-    }
-    if (!k.startsWith('sb_publishable_') && rolle !== 'anon') throw new Fehler('Das ist kein Publishable- oder Anon-Key.');
-    return k;
-  }
-
   async function senden(pfad, opt) {
     let res;
     try {
@@ -90,7 +68,6 @@ window.Supa = (function () {
   const zurueck = { Prefer: 'return=representation' };
 
   return {
-    pruefeUrl, pruefeKey,
     verbinden(u, k) { url = u; key = k; },
     get angemeldet() { return !!gespeichert(); },
     get email() { return (gespeichert() || {}).email || ''; },

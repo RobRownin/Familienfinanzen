@@ -1,12 +1,12 @@
 // App configuration.
-// IMPORTANT: Never commit real keys here. This repository is public.
-// The Supabase URL and anon key are entered in the app under Settings
-// and stored only in the browser (localStorage) of each device.
+// Projekt-URL und Publishable-Key sind für öffentliche Apps gedacht und dürfen hier stehen.
+// Die Daten schützen Login, Row Level Security und die Verschlüsselung im Browser.
+// NIE hier eintragen: geheime Keys (sb_secret_…, service_role) oder Passwörter. Dieses Repo ist öffentlich.
 window.APP_CONFIG = {
   appName: 'Familienfinanzen',
-  version: '0.3.0',
-  supabaseUrl: 'YOUR_SUPABASE_URL',          // placeholder, set in Settings
-  supabaseAnonKey: 'YOUR_SUPABASE_ANON_KEY', // placeholder, set in Settings
+  version: '0.3.1',
+  supabaseUrl: 'https://lerxaffdxthrwhamszfd.supabase.co',
+  supabaseKey: 'sb_publishable_yDqMDfzVz_MO6cgPIAj4vA_T4bS1Xp-',
   currency: 'EUR',
   locale: 'de-DE'
 };

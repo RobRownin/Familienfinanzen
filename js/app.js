@@ -139,14 +139,6 @@
           <label class="radio"><input type="radio" name="mode" value="demo" ${st.mode === 'demo' ? 'checked' : ''}> Demo (erfundene Daten, nur dieser Browser)</label>
           <label class="radio"><input type="radio" name="mode" value="live" ${st.mode === 'live' ? 'checked' : ''}> Echt (verschlüsselt in Supabase)</label>
         </section>
-        <section class="card">
-          <h2>Supabase-Verbindung</h2>
-          <p class="muted small">Wird nur auf diesem Gerät gespeichert. Nie den geheimen Key (sb_secret_…) eintragen.</p>
-          <label>Projekt-URL<input id="sb-url" type="url" placeholder="https://xxxx.supabase.co" value="${esc(st.supabaseUrl)}" autocomplete="off"></label>
-          <label>Publishable-Key<input id="sb-key" type="text" spellcheck="false" placeholder="sb_publishable_…" value="${esc(st.supabaseAnonKey)}" autocomplete="off"></label>
-          <button class="btn btn-primary" id="save-sb">Speichern</button>
-          <span class="muted small">${S.isConfigured ? 'Verbindungsdaten gespeichert.' : 'Nicht eingerichtet.'}</span>
-        </section>
         ${!S.isDemo && offen ? `<section class="card">
           <h2>Sicherheit</h2>
           <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe.</p>
@@ -215,13 +207,6 @@
     }
     if (route === 'settings') {
       document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { S.setMode(r.value); start(); }));
-      document.getElementById('save-sb').addEventListener('click', () => {
-        try {
-          S.setConnection(document.getElementById('sb-url').value, document.getElementById('sb-key').value);
-          toast('Verbindung gespeichert.');
-          start();
-        } catch (err) { toast(err.message); }
-      });
       if (S.zustand !== 'offen') return;
       if (!S.isDemo) bindSicherheit();
       document.getElementById('backup-export').addEventListener('click', (e) => tun(e.target, async () => {
@@ -334,11 +319,10 @@
     start: () => startFehler
       ? `<h1>Keine Verbindung</h1><p>${esc(startFehler)}</p><button class="btn btn-primary" id="retry">Nochmal versuchen</button><button class="btn btn-ghost" id="logout">Abmelden</button>`
       : '<p class="muted">Verbinde…</p>',
-    verbindung: () => '<h1>Verbindung fehlt</h1><p>Trage zuerst Projekt-URL und Publishable-Key ein.</p><a class="btn btn-primary" href="#/settings">Zu den Einstellungen</a>',
     login: () => `<h1>Anmelden</h1><form class="card" id="gate">
       <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
       <label>Login-Passwort<input name="pw" type="password" autocomplete="current-password" required></label>
-      <button class="btn btn-primary">Anmelden</button></form>`,
+      <button class="btn btn-primary">Anmelden</button><button class="btn btn-ghost" type="button" id="to-demo">Demo ansehen</button></form>`,
     'gesperrt-konto': () => `<h1>Noch nicht freigeschaltet</h1><p>${esc(S.email)} steht nicht in der Mitgliederliste. Bitte in Supabase das Skript „mitglieder_eintragen“ ausführen.</p>
       <button class="btn btn-primary" id="retry">Nochmal prüfen</button><button class="btn btn-ghost" id="logout">Abmelden</button>`,
     einrichten: () => (codeNeu
@@ -352,12 +336,12 @@
       : `<h1>Tresor öffnen</h1><form class="card" id="gate"><label>Finanz-Passwort<input name="pw" type="password" autocomplete="off" required></label>
         <button class="btn btn-primary">Öffnen</button><button class="btn btn-ghost" type="button" id="toggle-code">Passwort vergessen</button><button class="btn btn-ghost" type="button" id="logout">Abmelden</button></form>`)
   };
-  const zugangArt = () => (S.isConfigured ? S.zustand : 'verbindung');
 
   let pwNeu = '';
   function bindZugang() {
     const klick = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => fn(el)); };
     klick('retry', start);
+    klick('to-demo', () => { S.setMode('demo'); start(); });
     klick('logout', (el) => tun(el, abmelden));
     klick('back', () => { codeNeu = pwNeu = ''; render(); });
     klick('toggle-code', () => { mitCode = !mitCode; render(); });
@@ -415,10 +399,12 @@
   async function start() {
     startFehler = ''; codeNeu = pwNeu = ''; mitCode = false;
     render();
-    if (S.isDemo || !S.isConfigured) return;
+    if (S.isDemo) return;
     try { await S.pruefen(); } catch (err) { if (S.zustand === 'start') startFehler = err.message; else toast(err.message); }
     render();
   }
+
+  document.getElementById('to-login').addEventListener('click', () => { S.setMode('live'); location.hash = '#/dashboard'; start(); });
 
   // Automatische Sperre
   let zuletzt = Date.now();
@@ -438,8 +424,8 @@
   // ---------- Router ----------
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
-    const zu = zugangArt() !== 'offen' && !S.isDemo && route !== 'settings';
-    $view.innerHTML = zu ? zugang[zugangArt()]() : (views[route] || views.dashboard)();
+    const zu = S.zustand !== 'offen' && route !== 'settings';
+    $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     document.getElementById('demo-banner').hidden = !S.isDemo;

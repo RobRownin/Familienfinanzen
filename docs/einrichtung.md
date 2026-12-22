@@ -12,10 +12,8 @@ Dauert einmalig etwa 15 Minuten, am besten am PC. Keys, Passwörter und E-Mail-A
 2. Inhalt von [`sql/mitglieder_eintragen.sql`](../sql/mitglieder_eintragen.sql) einfügen, die beiden Beispiel-Adressen durch eure echten ersetzen (Roberts Adresse kommt zweimal vor, Nadjas einmal), **Run** klicken.
 3. Das Ergebnis muss genau zwei Zeilen zeigen: Nadja und Robert.
 
-## 3. App verbinden (auf jedem Gerät)
-1. In Supabase oben auf **Connect**: Projekt-URL und Publishable-Key (`sb_publishable_…`) kopieren. Alle Keys stehen auch unter **Settings → API Keys**. Den geheimen Key (`sb_secret_…`) nie verwenden.
-2. In der App unter **Einstellungen** den Modus **Echt** wählen, beides eintragen, **Speichern**.
-3. Auf **Übersicht** wechseln und anmelden.
+## 3. Anmelden (auf jedem Gerät)
+App öffnen und mit E-Mail und Login-Passwort anmelden. Verbindungsdaten sind schon in der App. Steht oben „Demo-Modus“, dort auf **Zur Anmeldung** tippen.
 
 ## 4. Finanz-Passwort festlegen (nur einmal, auf einem Gerät)
 1. Gemeinsames Finanz-Passwort wählen, am besten vier oder mehr zufällige Wörter.

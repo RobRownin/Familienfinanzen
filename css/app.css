@@ -107,6 +107,7 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .rule-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .rule-actions { display: flex; flex: none; gap: 4px; }
 .rule-actions .link { min-height: 40px; }
+#rule-q { margin: 12px 0 4px; }
 
 .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
 .seg a { padding: 8px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }

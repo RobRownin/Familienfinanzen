@@ -70,5 +70,24 @@
   }
   transactions.sort((a, b) => (a.date < b.date ? 1 : -1));
 
+  // Erfundene Bankdatei im Format der ING, zum Ausprobieren des Imports.
+  window.DEMO_ING_CSV = () => {
+    const tag = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+    const buchungen = [
+      [1, 'PayPal Europe S.a.r.l. et Cie S.C.A', 'Lastschrift', '. Spielzeug Demo GmbH, Ihr Einkauf b ei Spielzeug Demo GmbH/ABBUCHUNG VO M PAYPAL-KONTO', 'DEMO0001', '-24,99'],
+      [2, 'VISA REWE DEMOSTADT', 'Lastschrift', 'KARTENZAHLUNG DEMO', 'DEMO0002', '-48,37'],
+      [3, 'Bäckerei Übung', 'Lastschrift', 'KARTENZAHLUNG DEMO', 'DEMO0003', '-6,40'],
+      [3, 'Bäckerei Übung', 'Lastschrift', 'KARTENZAHLUNG DEMO', 'DEMO0004', '-3,20'],
+      [5, 'Demo Arbeitgeber AG', 'Gehalt/Rente', 'GEHALT DEMO', 'DEMO0005', '1.234,56'],
+      [6, 'PayPal Europe S.a.r.l. et Cie S.C.A', 'Gutschrift', '. Spielzeug Demo GmbH, Ihr Einkauf b ei Spielzeug Demo GmbH/ABBUCHUNG VO M PAYPAL-KONTO', 'DEMO0006', '9,99']
+    ];
+    return [
+      'Umsatzanzeige;Datei erstellt am: ' + tag(0), '', 'IBAN;', 'Kontoname;Demo-Konto', 'Bank;ING', 'Kunde;Erika Mustermann', '',
+      'Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung',
+      ...buchungen.map(([n, wer, art, zweck, ref, betrag]) => [tag(n), tag(n), wer, art, zweck, ref, '1.000,00', 'EUR', betrag, 'EUR'].join(';')),
+      ';;;;;;;;;'
+    ].join('\r\n');
+  };
+
   window.DEMO_DATA = { accounts, categories, rules, transactions };
 })();

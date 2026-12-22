@@ -141,6 +141,29 @@ window.Store = (function () {
     addRule: (rule) => anlegen('regel', { ...rule, erstellt: Date.now() }, 'r'),
     addTransaction: (tx) => anlegen('umsatz', { ...tx }, 'tx'),
 
+    // Bankumsätze in einem Rutsch anlegen. konto: { id } oder ein neues { name, kennung }.
+    async importieren(konto, umsaetze) {
+      const neuId = (i) => (istDemo() ? `imp${Date.now()}-${i}` : crypto.randomUUID());
+      const neuesKonto = konto.id ? null : { id: neuId('k'), name: konto.name, type: 'bank', kennung: konto.kennung };
+      const accountId = konto.id || neuesKonto.id;
+      const txs = umsaetze.map((t, i) => ({ ...t, id: neuId(i), accountId }));
+      if (!istDemo()) {
+        const k = key;
+        const zeilen = await verschluesseln([...(neuesKonto ? [{ art: 'konto', ...neuesKonto }] : []), ...txs.map((t) => ({ art: 'umsatz', ...t }))]);
+        try { await window.Supa.einfuegen(zeilen); } catch (e) {
+          if (key === k) await laden().catch(() => {}); // ein Teil kann schon gespeichert sein
+          e.message += ' Bitte die Datei nochmal importieren, schon gespeicherte Umsätze werden erkannt.';
+          throw e;
+        }
+        if (key !== k) return; // inzwischen gesperrt
+        zeilen.forEach((z) => versionen.set(z.id, 1));
+      }
+      if (neuesKonto) data.accounts.push(neuesKonto);
+      data.transactions.unshift(...txs);
+      sortieren();
+      if (istDemo()) saveDemo();
+    },
+
     updateRule: (id, werte) => aendern('regel', id, werte),
     updateTransaction: (id, werte) => aendern('umsatz', id, werte),
     async deleteTransaction(id) {

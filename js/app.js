@@ -42,7 +42,7 @@
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function gefunden() {
     const s = suche.toLowerCase();
-    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category].some((x) => (x || '').toLowerCase().includes(s)));
+    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category, t.zweck].some((x) => (x || '').toLowerCase().includes(s)));
   }
 
   // ---------- Views ----------
@@ -81,16 +81,18 @@
         <div class="toolbar">
           <input id="q" type="search" value="${esc(suche)}" placeholder="Händler, Text oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
+          <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
+        ${S.isDemo ? '<p class="muted small">Import testen: <button class="link link-edit" type="button" id="csv-demo">Erfundene ING-Datei laden</button></p>' : ''}
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
         <ul class="tx-list" id="tx-list">${gefunden().map(txRow).join('')}</ul>
-        <p class="muted small">Der CSV-Import kommt als Nächstes, sobald die Bankformate feststehen.</p>`;
+        <p class="muted small">Der CSV-Import liest bisher das Girokonto der ING.</p>`;
     },
 
     review() {
       const all = S.transactions().filter((t) => !t.category);
       // One entry per distinct raw text, with count and total.
-      const open = [...groupBy(all, (t) => t.raw)].map(([raw, v]) => ({ raw, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id }));
+      const open = [...groupBy(all, (t) => t.raw)].map(([raw, v]) => ({ raw, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
       if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
       const cats = S.categories();
       return `
@@ -98,7 +100,8 @@
         <p class="muted">Unbekannte Umsätze. Lege einmal eine Regel an, dann werden alle passenden Umsätze zugeordnet.</p>
         <ul class="tx-list">${open.map((t) => `
           <li class="tx review-item">
-            <div class="tx-main"><span class="tx-merchant">${esc(t.raw)}</span><span class="tx-amount neg">${money(t.amount)}</span></div>
+            <div class="tx-main"><span class="tx-merchant">${esc(t.raw)}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></div>
+            ${t.zweck ? `<span class="tx-raw">${esc(t.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${t.count}× · zuletzt ${esc(dateDE(t.date))}</span>${t.count === 1 ? `<button class="link link-edit" type="button" data-tx="${esc(t.id)}">Bearbeiten</button>` : ''}</div>
             <form class="rule-form" data-raw="${esc(t.raw)}">
               <label>Text enthält<input name="pattern" value="${esc(window.Rules.suggestPattern(t.raw))}" required></label>
@@ -170,11 +173,11 @@
   };
 
   function emptyState() {
-    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du Bargeld erfassen. Der CSV-Import folgt.'}</p>`;
+    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
   }
 
   function titleCase(s) {
-    return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+    return s.toLowerCase().replace(/(?<![\p{L}\p{N}])\p{L}/gu, (c) => c.toUpperCase());
   }
 
   function download(name, text, type) {
@@ -199,6 +202,13 @@
         document.getElementById('tx-list').innerHTML = gefunden().map(txRow).join('');
       });
       document.getElementById('add-cash').addEventListener('click', addCash);
+      document.getElementById('csv-import').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) tun(null, async () => importCsv(window.BankCsv.dekodieren(await file.arrayBuffer())));
+        e.target.value = ''; // dieselbe Datei lässt sich danach nochmal wählen
+      });
+      const probe = document.getElementById('csv-demo');
+      if (probe) probe.addEventListener('click', () => tun(probe, () => importCsv(window.DEMO_ING_CSV())));
     }
     if (route === 'review') {
       document.querySelectorAll('.rule-form').forEach((f) => f.addEventListener('submit', (e) => {
@@ -209,8 +219,8 @@
     }
     if (route === 'reports') {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Händler', 'Kategorie', 'Betrag', 'Buchungstext']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw]));
+        const rows = [['Datum', 'Konto', 'Händler', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -254,7 +264,7 @@
     const cats = S.categories();
     const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
     return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
-      <p class="tx-raw">${esc(t.raw)}</p>
+      <p class="tx-raw">${esc([...new Set([t.raw, t.partner, t.buchungsart, t.zweck])].filter(Boolean).join(' · '))}</p>
       <label>Händler<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
@@ -273,6 +283,39 @@
     const neu = { date: new Date().toISOString().slice(0, 10), accountId: konto ? konto.id : null, raw: '' };
     const fd = await dialog('Barausgabe erfassen', txFelder(neu), 'Speichern');
     if (fd) tun(null, () => S.addTransaction({ ...neu, ...txWerte(fd, -1) }));
+  }
+
+  // Zeigt erst, was in der Datei neu ist, und speichert nach Bestätigung.
+  async function importCsv(text) {
+    const { konto, umsaetze, unlesbar } = window.BankCsv.lesen(text);
+    if (!S.isDemo) await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
+    const konten = S.accounts().filter((a) => a.type === 'bank');
+    const bekannt = konten.find((a) => a.kennung === konto.kennung);
+    const anzahl = (n) => `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}`;
+    const neueFuer = (id) => window.BankCsv.neue(umsaetze, id ? S.transactions().filter((t) => t.accountId === id) : []);
+    const vorschau = (id) => {
+      const neu = neueFuer(id).map((t) => window.Rules.apply(t, S.rules()));
+      const offen = neu.filter((t) => !t.category).length;
+      return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
+        ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
+        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${esc(t.merchant || t.raw)}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
+    };
+    const wahl = dialog('CSV importieren', `
+      <label>Konto<select name="konto">${konten.map((a) => `<option value="${esc(a.id)}" ${a === bekannt ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}${bekannt ? '' : `<option value="" selected>Neu anlegen: ${esc(konto.name)}</option>`}</select></label>
+      <div id="import-vorschau">${vorschau(bekannt && bekannt.id)}</div>`, 'Importieren');
+    const auswahl = document.querySelector('dialog select[name=konto]');
+    const zeigen = () => {
+      document.getElementById('import-vorschau').innerHTML = vorschau(auswahl.value);
+      auswahl.form.querySelector('[value=ok]').disabled = !neueFuer(auswahl.value).length;
+    };
+    auswahl.addEventListener('change', zeigen);
+    zeigen();
+    const fd = await wahl;
+    if (!fd) return;
+    const id = fd.get('konto');
+    const neu = neueFuer(id);
+    await S.importieren(id ? { id } : konto, neu);
+    toast(`${anzahl(neu.length)} importiert.`);
   }
 
   async function editTx(id) {

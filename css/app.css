@@ -30,7 +30,14 @@ body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); font
   position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; }
+.brand { font-weight: 700; margin-right: auto; }
+.topbar-back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; margin: -6px 8px -6px -10px; border-radius: 10px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.topbar-back[hidden] { display: none; }
+.topbar-back-text { display: none; }
+@media (min-width: 640px) {
+  .topbar-back { padding: 0 10px; margin-right: 16px; }
+  .topbar-back-text { display: inline; }
+}
 .badge { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; }
 .badge-demo { background: var(--warn-soft); color: var(--warn); }
 .badge-live { background: var(--accent-soft); color: var(--accent); }

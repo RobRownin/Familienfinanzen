@@ -115,6 +115,11 @@ window.Rules = {
     return /^\d+\/PP\.\d+\.PP\/?[.,]*$/.test(this.ohneLeer(raw));
   },
 
+  // Was it paid with PayPal? The raw text usually names the merchant, so the bank's partner counts too.
+  istPaypal(tx) {
+    return [tx.partner, tx.raw].some((x) => this.ohneLeer(x).includes('PAYPAL')) || this.ohneHaendler(tx.raw);
+  },
+
   // Suggest a pattern from a raw text: drop card prefixes and trailing numbers.
   suggestPattern(raw) {
     const text = this.normalise(raw);

@@ -8,11 +8,12 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.9.2)
+## Stand (v0.11.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um
 - Kategorie „Umbuchung“ (z. B. Überträge, Geldautomat) zählt nicht als Einnahme oder Ausgabe
+- Rückerstattungen (Geldeingang in einer Ausgaben-Kategorie) mindern die Ausgaben. Einnahme-Kategorien beginnen mit „Einnahme“
 - Backup als JSON (Export/Import)
 - Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)

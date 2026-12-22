@@ -46,5 +46,14 @@ window.Kategorien = {
     };
   },
 
-  zaehlt(t) { return t.category !== this.UMBUCHUNG; }
+  zaehlt(t) { return t.category !== this.UMBUCHUNG; },
+
+  // Einnahme-Kategorien erkennt die App am Namen, z. B. „Einnahmen (fix)“.
+  istEinnahme(name) { return /^einnahme/i.test(name || ''); },
+
+  // Gehört der Umsatz zu den Ausgaben? Geldeingänge in einer Ausgaben-Kategorie sind
+  // Rückerstattungen und mindern sie. Ohne Kategorie zählt ein Geldeingang als Einnahme.
+  istAusgabe(t) {
+    return this.zaehlt(t) && (t.amount < 0 || (!!t.category && !this.istEinnahme(t.category)));
+  }
 };

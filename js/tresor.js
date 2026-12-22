@@ -56,20 +56,22 @@ window.Tresor = (function () {
     gleicherCode: (a, b) => codeNormal(a) === codeNormal(b),
 
     // Neuer Tresor: liefert die Hüllen für die Datenbank und den Schlüssel zum Arbeiten.
+    // roh ist derselbe Schlüssel als Bytes, nur für Offenhalten.merken().
     async anlegen(passwort, code) {
       const roh = zufall(32);
       const huellen = { passwort: await verpacken('passwort', passwort, roh), notfall: await verpacken('notfall', code, roh) };
-      return { huellen, key: await schluessel(roh) };
+      return { huellen, key: await schluessel(roh), roh };
     },
 
     async oeffnen(huellen, art, text) {
-      return schluessel(await auspacken(art, text, huellen[art]));
+      const roh = await auspacken(art, text, huellen[art]);
+      return { key: await schluessel(roh), roh };
     },
 
     // Neues Passwort oder neuer Code. Die Einträge bleiben dabei unverändert.
     async neuVerpacken(huellen, artAlt, textAlt, artNeu, textNeu) {
       const roh = await auspacken(artAlt, textAlt, huellen[artAlt]);
-      return { huellen: { ...huellen, [artNeu]: await verpacken(artNeu, textNeu, roh) }, key: await schluessel(roh) };
+      return { huellen: { ...huellen, [artNeu]: await verpacken(artNeu, textNeu, roh) }, key: await schluessel(roh), roh };
     },
 
     // Die id ist mitgesichert: Ein vertauschter Eintrag lässt sich nicht entschlüsseln.

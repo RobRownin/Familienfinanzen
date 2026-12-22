@@ -2,7 +2,7 @@
   const cfg = window.APP_CONFIG;
   const S = window.Store;
   const K = window.Kategorien;
-  const SPERRE_MIN = 15;
+  const SPERRE_MIN = window.Offenhalten.MINUTEN;
   const $view = document.getElementById('view');
 
   const fmt = new Intl.NumberFormat(cfg.locale, { style: 'currency', currency: cfg.currency });
@@ -158,7 +158,7 @@
         <h1>Einstellungen</h1>
         <section class="card">
           <h2>Sicherheit</h2>
-          <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe.</p>
+          <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe und beim Schließen des Tabs. Neuladen geht ohne Passwort.</p>
           <button class="btn" id="lock">Jetzt sperren</button>
           <button class="btn" id="reload">Daten aktualisieren</button>
           <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
@@ -568,13 +568,17 @@
   async function start() {
     startFehler = ''; codeNeu = pwNeu = ''; mitCode = false;
     render();
-    try { await S.pruefen(); } catch (err) { if (S.zustand === 'start') startFehler = err.message; else toast(err.message); }
+    try { await S.pruefen(); await S.wiederOeffnen(); } catch (err) { if (S.zustand === 'start') startFehler = err.message; else toast(err.message); }
     render();
   }
 
   // Automatische Sperre
   let zuletzt = Date.now();
-  ['pointerdown', 'keydown', 'scroll'].forEach((ev) => window.addEventListener(ev, () => { if (!abgelaufen()) zuletzt = Date.now(); }, { passive: true, capture: true }));
+  ['pointerdown', 'keydown', 'scroll'].forEach((ev) => window.addEventListener(ev, () => {
+    if (abgelaufen()) return;
+    zuletzt = Date.now();
+    if (S.zustand === 'offen') window.Offenhalten.aktiv();
+  }, { passive: true, capture: true }));
   const abgelaufen = () => Date.now() - zuletzt > SPERRE_MIN * 60000;
   function sperrePruefen() {
     if (!abgelaufen()) return;

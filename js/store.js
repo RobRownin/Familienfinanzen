@@ -3,7 +3,7 @@
 //   Echt: Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
 //         Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
 window.Store = (function () {
-  const DEMO_KEY = 'ff.demo.v3'; // v3: Kategorien aus js/kategorien.js
+  const DEMO_KEY = 'ff.demo.v4'; // v4: Kategorien aus js/kategorien.js
   const SETTINGS_KEY = 'ff.settings.v1';
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
@@ -28,7 +28,7 @@ window.Store = (function () {
   const sortieren = () => {
     data.transactions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     data.rules.sort((a, b) => (b.erstellt || 0) - (a.erstellt || 0)); // neueste Regel zuerst
-    if (!istDemo()) data.categories.sort((a, b) => a.localeCompare(b, 'de'));
+    data.categories.sort((a, b) => a.localeCompare(b, 'de'));
   };
 
   function load() {
@@ -52,6 +52,7 @@ window.Store = (function () {
         if (!katIds.has(rest.name)) { katIds.set(rest.name, []); data.categories.push(rest.name); }
         katIds.get(rest.name).push(rest.id);
       }
+      else if (art === 'stand') data.kategorienStand = rest.kategorien;
       else if (ARTEN[art]) data[ARTEN[art]].push(rest);
     }
     sortieren();
@@ -75,8 +76,11 @@ window.Store = (function () {
   // Beim ersten Einrichten: ein Bargeld-Konto und die Kategorien.
   const startObjekte = () => [
     { art: 'konto', id: crypto.randomUUID(), name: 'Bargeld', type: 'cash' },
-    ...kategorieObjekte(window.Kategorien.LISTE)
+    ...kategorieObjekte(window.Kategorien.LISTE),
+    standObjekt()
   ];
+  // Merkt sich, dass die Kategorien schon umgestellt sind. Danach sind alle Namen frei wählbar.
+  const standObjekt = () => ({ art: 'stand', id: crypto.randomUUID(), kategorien: window.Kategorien.STAND });
   const kategorieObjekte = (namen) => namen.map((name) => ({ art: 'kategorie', id: crypto.randomUUID(), name }));
   const verschluesseln = (objekte, k = key) => Promise.all(objekte.map((o) => window.Tresor.verschluesseln(k, o.id, o)));
 
@@ -120,31 +124,54 @@ window.Store = (function () {
     if (istDemo()) saveDemo();
   }
 
-  // Stellt frühere Kategorien um. Erst Neues anlegen, dann Regeln und Umsätze ändern,
-  // zuletzt Altes löschen: Bricht es ab, fehlt nichts, und ein zweiter Versuch führt es zu Ende.
-  async function kategorienUmstellen() {
+  // Legt neue Kategorien an, stellt Regeln und Umsätze um und löscht zuletzt die alten:
+  // Bricht es ab, fehlt nichts, und ein zweiter Versuch führt es zu Ende.
+  // planen() läuft nach dem Laden, vielleicht hat ein anderes Gerät schon etwas geändert.
+  async function kategorienWechsel(planen, stand) {
     const k = key;
-    if (!istDemo()) await laden(); // vielleicht hat ein anderes Gerät schon umgestellt
-    const plan = window.Kategorien.plan(data);
-    if (!plan) return;
-    const offen = () => { if (key !== k) throw new Error('Die App wurde gesperrt. Bitte öffnen und die Umstellung nochmal starten.'); };
+    const offen = () => { if (key !== k) throw new Error('Die App wurde gesperrt. Bitte öffnen und nochmal versuchen.'); };
+    if (!istDemo()) await laden();
     offen();
-    if (!istDemo()) await window.Supa.einfuegen(await verschluesseln(kategorieObjekte(plan.neu), k));
-    for (const [art, liste] of [['regel', plan.regeln], ['umsatz', plan.umsaetze]]) {
-      for (const o of liste) {
+    const { neu, weg, neuerName } = planen();
+    if (!istDemo() && neu.length) await window.Supa.einfuegen(await verschluesseln(kategorieObjekte(neu), k));
+    for (const [art, liste] of [['regel', data.rules], ['umsatz', data.transactions]]) {
+      for (const o of liste.filter((x) => x.category && neuerName(x.category) !== x.category)) {
         offen();
-        await aendern(art, o.id, { category: window.Kategorien.neuerName(o.category) });
+        await aendern(art, o.id, { category: neuerName(o.category) });
       }
     }
     offen();
     if (istDemo()) {
-      data.categories = [...data.categories.filter((c) => !plan.weg.includes(c)), ...plan.neu];
+      data.categories = [...data.categories.filter((c) => !weg.includes(c)), ...neu];
+      if (stand) data.kategorienStand = stand;
+      sortieren();
       saveDemo();
     } else {
-      await window.Supa.loeschen(plan.weg.flatMap((c) => katIds.get(c) || []));
+      await window.Supa.loeschen(weg.flatMap((c) => katIds.get(c) || []));
+      if (stand) await window.Supa.einfuegen(await verschluesseln([standObjekt()], k));
       offen();
       await laden();
     }
+  }
+
+  const kategorienPlan = () => (data.kategorienStand ? null : window.Kategorien.plan(data));
+  async function kategorienUmstellen() {
+    await kategorienWechsel(() => {
+      const p = kategorienPlan();
+      return p ? { ...p, neuerName: (c) => window.Kategorien.neuerName(c) } : { neu: [], weg: [], neuerName: (c) => c };
+    }, window.Kategorien.STAND);
+  }
+
+  // Prüft einen neuen Namen. alt: bisheriger Name beim Umbenennen.
+  function pruefeKategorie(name, alt) {
+    const gleich = (a) => a.toLowerCase() === name.toLowerCase();
+    if (!name) throw new Error('Bitte einen Namen eingeben.');
+    if (gleich('Ohne Kategorie')) throw new Error('Dieser Name ist schon vergeben.');
+    if (data.categories.some((c) => c !== alt && gleich(c))) throw new Error('Diese Kategorie gibt es schon.');
+  }
+  function pruefeVorhanden(name) {
+    if (name === window.Kategorien.UMBUCHUNG) throw new Error('„Umbuchung“ ist fest eingebaut.');
+    if (!data.categories.includes(name)) throw new Error('Diese Kategorie gibt es nicht mehr. Hier ist der aktuelle Stand.');
   }
 
   load();
@@ -158,8 +185,24 @@ window.Store = (function () {
 
     accounts: () => data.accounts,
     categories: () => data.categories,
-    kategorienPlan: () => window.Kategorien.plan(data),
+    kategorienPlan,
     kategorienUmstellen,
+    kategorieAnlegen: (name) => kategorienWechsel(() => {
+      pruefeKategorie(name);
+      return { neu: [name], weg: [], neuerName: (c) => c };
+    }),
+    kategorieUmbenennen: (alt, name) => kategorienWechsel(() => {
+      pruefeVorhanden(alt);
+      pruefeKategorie(name, alt);
+      return alt === name ? { neu: [], weg: [], neuerName: (c) => c } : { neu: [name], weg: [alt], neuerName: (c) => (c === alt ? name : c) };
+    }),
+    // ersatz: Kategorie für Regeln und Umsätze, die bisher die gelöschte nutzen.
+    kategorieLoeschen: (alt, ersatz) => kategorienWechsel(() => {
+      pruefeVorhanden(alt);
+      const benutzt = [...data.rules, ...data.transactions].some((x) => x.category === alt);
+      if (benutzt && (ersatz === alt || !data.categories.includes(ersatz))) throw new Error('Die Kategorie wird noch benutzt. Bitte eine andere als Ersatz wählen.');
+      return { neu: [], weg: [alt], neuerName: (c) => (c === alt ? ersatz : c) };
+    }),
     rules: () => data.rules,
     rule: (id) => data.rules.find((r) => r.id === id),
     account: (id) => data.accounts.find((a) => a.id === id),

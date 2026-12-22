@@ -1,8 +1,10 @@
-// Kategorien der App und die Umstellung der früheren Start-Kategorien.
+// Start-Kategorien der App (in den Einstellungen änderbar) und die Umstellung der früheren Start-Kategorien.
 // Einträge und Regeln merken sich ihre Kategorie per Name.
 window.Kategorien = {
   // Zählt weder als Einnahme noch als Ausgabe, z. B. Überträge zwischen eigenen Konten.
   UMBUCHUNG: 'Umbuchung',
+
+  STAND: 2, // Version der Startliste, siehe Store.kategorienPlan
 
   LISTE: [
     'Abos / Medien', 'Auto / Mobilität', 'Baumarkt / Mobiliar', 'Drogerie / Haushalt', 'Einnahmen (fix)',
@@ -28,12 +30,11 @@ window.Kategorien = {
     return Object.hasOwn(this.UMBENANNT, name) ? this.UMBENANNT[name] : name;
   },
 
-  // Was die Umstellung ändern würde, oder null, wenn kein früherer Name mehr vorkommt.
+  // Was die Umstellung ändern würde.
   plan({ categories, rules, transactions }) {
     const alt = (name) => !!name && this.neuerName(name) !== name;
     const regeln = rules.filter((r) => alt(r.category));
     const umsaetze = transactions.filter((t) => alt(t.category));
-    if (!categories.some(alt) && !regeln.length && !umsaetze.length) return null;
     const benutzt = new Set([...rules, ...transactions].map((x) => x.category));
     return {
       regeln, umsaetze,

@@ -12,6 +12,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Demo-Modus mit erfundenen Beispieldaten (nur im Browser gespeichert)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
+- Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um
 - Kategorie „Umbuchung“ (z. B. Überträge, Geldautomat) zählt nicht als Einnahme oder Ausgabe
 - Backup als JSON (Export/Import)
 - Modus „Echt“: Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre, verschlüsseltes Backup

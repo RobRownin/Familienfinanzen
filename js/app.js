@@ -167,6 +167,11 @@
           ${S.isDemo ? '<button class="btn btn-ghost" id="reset-demo">Demo-Daten zurücksetzen</button>' : ''}
         </section>
         <section class="card">
+          <h2>Kategorien (${S.categories().length})</h2>
+          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b></span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          <button class="btn" id="add-cat">+ Kategorie</button>`}
+        </section>
+        <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
           <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category)}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
         </section>` : ''}
@@ -255,6 +260,10 @@
       });
       const reset = document.getElementById('reset-demo');
       if (reset) reset.addEventListener('click', () => { S.resetDemo(); toast('Demo-Daten zurückgesetzt.'); render(); });
+      const neueKat = document.getElementById('add-cat');
+      if (neueKat) neueKat.addEventListener('click', addCategory);
+      document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
+      document.querySelectorAll('[data-del-cat]').forEach((b) => b.addEventListener('click', () => deleteCategory(b.dataset.delCat)));
       document.querySelectorAll('[data-edit-rule]').forEach((b) => b.addEventListener('click', () => editRule(b.dataset.editRule)));
       document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => tun(b, () => S.deleteRule(b.dataset.delRule))));
     }
@@ -348,6 +357,33 @@
       ${p.bleibt.length ? `<p class="muted small">Noch in Benutzung und deshalb weiter da: ${esc(p.bleibt.join(', '))}.</p>` : ''}
       ${S.isDemo ? '' : '<p class="muted small">Gilt für euch beide. Am besten vorher unter Einstellungen ein Backup exportieren.</p>'}`, 'Übernehmen');
     if (ok) tun(null, async () => { await S.kategorienUmstellen(); toast('Neue Kategorien übernommen.'); });
+  }
+
+  const katFeld = (wert) => `<label>Name<input name="name" value="${esc(wert)}" maxlength="40" required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"></label>`;
+  // Regeln und Umsätze (auch per Regel zugeordnete) mit dieser Kategorie
+  function nutzung(c) {
+    const r = S.rules().filter((x) => x.category === c).length;
+    const t = S.transactions().filter((x) => x.category === c).length;
+    return { benutzt: r + t > 0, text: `${r} ${r === 1 ? 'Regel' : 'Regeln'} und ${t} ${t === 1 ? 'Umsatz' : 'Umsätze'}` };
+  }
+
+  async function addCategory() {
+    const fd = await dialog('Neue Kategorie', katFeld(''), 'Anlegen');
+    if (fd) tun(null, async () => { await S.kategorieAnlegen(fd.get('name').trim()); toast('Kategorie angelegt.'); });
+  }
+
+  async function renameCategory(c) {
+    const n = nutzung(c);
+    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}`, 'Speichern');
+    if (fd) tun(null, async () => { await S.kategorieUmbenennen(c, fd.get('name').trim()); toast('Kategorie umbenannt.'); });
+  }
+
+  async function deleteCategory(c) {
+    const n = nutzung(c);
+    const fd = await dialog(`„${c}“ löschen?`, n.benutzt
+      ? `<p>Sie wird noch benutzt: ${n.text}.</p><label>Stattdessen zuordnen zu<select name="ersatz" required><option value="">Bitte wählen…</option>${S.categories().filter((x) => x !== c).map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>`
+      : '<p>Sie wird nirgends benutzt.</p>', 'Löschen');
+    if (fd) tun(null, async () => { await S.kategorieLoeschen(c, fd.get('ersatz')); toast('Kategorie gelöscht.'); });
   }
 
   async function editRule(id) {

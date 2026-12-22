@@ -89,5 +89,5 @@
     ].join('\r\n');
   };
 
-  window.DEMO_DATA = { accounts, categories, rules, transactions };
+  window.DEMO_DATA = { kategorienStand: window.Kategorien.STAND, accounts, categories, rules, transactions };
 })();

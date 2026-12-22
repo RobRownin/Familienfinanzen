@@ -112,6 +112,11 @@ window.Supa = (function () {
       if (!r.length) throw new Fehler('Der Eintrag wurde gerade auf einem anderen Gerät geändert. Bitte aktualisieren.', 'konflikt');
       return r[0].version;
     },
+    // Löscht nur, wenn der Eintrag noch die bekannte Version hat.
+    async loeschenGeprueft(id, version) {
+      const r = await rest(`eintraege?id=eq.${id}&version=eq.${version}&select=id`, { method: 'DELETE', headers: zurueck });
+      if (!r.length) throw new Fehler('Der Eintrag wurde gerade auf einem anderen Gerät geändert.', 'konflikt');
+    },
     async loeschen(ids) {
       for (let i = 0; i < ids.length; i += 100) {
         await rest(`eintraege?id=in.(${ids.slice(i, i + 100).join(',')})`, { method: 'DELETE' });

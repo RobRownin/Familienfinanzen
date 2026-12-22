@@ -45,7 +45,7 @@
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function gefunden() {
     const s = suche.toLowerCase();
-    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category, t.zweck].some((x) => (x || '').toLowerCase().includes(s)));
+    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category, t.zweck].some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s)));
   }
 
   // ---------- Views ----------
@@ -102,8 +102,8 @@
 
     review() {
       const all = S.transactions().filter((t) => !t.category);
-      // One entry per distinct raw text, with count and total.
-      const open = [...groupBy(all, (t) => `${t.raw}\n${t.ruleId || ''}`)].map(([, v]) => ({ raw: v[0].raw, regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
+      // One entry per distinct raw text (ignoring spaces), with count and total.
+      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}`)].map(([, v]) => ({ raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
       if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
       const cats = S.categories();
       return `
@@ -132,10 +132,11 @@
       const txs = S.transactions().filter((t) => K.istAusgabe(t));
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
       const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
-      const keyOf = (t) => (dim === 'merchant' ? t.merchant || t.raw : t.category || K.OHNE);
+      const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(t.raw) : t.category || K.OHNE);
+      const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => t.raw)));
       const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
         const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
-        return { k, perMonth, total: sum(v) };
+        return { k: name(k, v), perMonth, total: sum(v) };
       }).sort((a, b) => a.total - b.total);
       return `
         <h1>Auswertung</h1>

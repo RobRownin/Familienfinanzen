@@ -49,8 +49,8 @@ window.BankCsv = (function () {
     const vorn = m[1].replace(/^(?:.*\s)?\.\s+/, '').trim();
     const hinten = m[2];
     if (!hinten) return vorn || null;
-    // Der Name steht zweimal da. Die Fassung mit weniger Leerzeichen ist die ohne Umbruch.
-    if (ohneLeer(vorn) === ohneLeer(hinten)) return vorn.length <= hinten.length ? vorn : hinten;
+    // Der Name steht zweimal da. Leerzeichen, die nur in einer Fassung stehen, sind Umbrüche.
+    if (ohneLeer(vorn) === ohneLeer(hinten)) return window.Rules.ohneUmbruch([vorn, hinten]);
     // Vorn stehen sonst noch Nummern, oder hinten ist der Name abgeschnitten.
     return m[1] !== vorn && ohneLeer(vorn).startsWith(ohneLeer(hinten)) ? vorn : hinten;
   }

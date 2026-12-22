@@ -8,18 +8,66 @@ window.Rules = {
     return String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
   },
 
+  // Banks insert spaces mid-word ("DOMI NOS"). This drops all of them for comparing.
+  ohneLeer(text) {
+    return this.normalise(text).replace(/ /g, '');
+  },
+
+  // Does the text contain the pattern if misplaced spaces are ignored? The hit has to start
+  // at a word, short patterns also have to end at one: "ARAL" is not in "KLARA LANG".
+  enthaeltLocker(text, pattern) {
+    const p = this.ohneLeer(pattern);
+    if (!p) return false;
+    const norm = this.normalise(text);
+    const eng = norm.replace(/ /g, '');
+    const grenzen = new Set([0, eng.length]); // positions in eng where a word starts or ends
+    let pos = 0;
+    for (const c of norm) {
+      if (c === ' ') { grenzen.add(pos); continue; }
+      const zeichen = !/[\p{L}\p{N}]/u.test(c);
+      if (zeichen) grenzen.add(pos);
+      pos += c.length;
+      if (zeichen) grenzen.add(pos);
+    }
+    for (let i = eng.indexOf(p); i >= 0; i = eng.indexOf(p, i + 1)) {
+      if (grenzen.has(i) && (p.length > 4 || grenzen.has(i + p.length))) return true;
+    }
+    return false;
+  },
+
+  // Several spellings of the same text that differ only in spaces: a space missing in
+  // one of them was a line break, so only spaces present in all of them stay.
+  ohneUmbruch(texte) {
+    return texte.reduce((a, b) => {
+      if (this.ohneLeer(a) !== this.ohneLeer(b)) return a;
+      const luecken = (s) => {
+        const set = new Set();
+        let n = 0;
+        for (const c of s.trim()) { if (/\s/.test(c)) set.add(n); else n++; }
+        return set;
+      };
+      const inB = luecken(b);
+      let n = 0, neu = '';
+      for (const c of a.trim()) {
+        if (!/\s/.test(c)) { neu += c; n++; } else if (inB.has(n) && !neu.endsWith(' ')) neu += ' ';
+      }
+      return neu;
+    });
+  },
+
   match(tx, rules) {
     const raw = this.normalise(tx.raw);
     const aktiv = rules.filter((r) => r.pattern);
-    const treffer = aktiv.find((r) => raw.includes(this.normalise(r.pattern)));
+    // An exact hit beats one that ignores spaces, whatever the order of the rules.
+    const treffer = aktiv.find((r) => raw.includes(this.normalise(r.pattern)))
+      || aktiv.find((r) => this.enthaeltLocker(raw, r.pattern));
     if (treffer || !tx.zweck) return treffer || null;
-    // Banks break long references mid-word ("Einkau f"), so longer patterns ignore spaces.
+    // References are long and often broken, so longer patterns may also start mid-word.
     const zweck = this.normalise(tx.zweck);
-    const eng = zweck.replace(/ /g, '');
+    const eng = this.ohneLeer(zweck);
     return aktiv.find((r) => {
-      const p = this.normalise(r.pattern);
-      const pEng = p.replace(/ /g, '');
-      return zweck.includes(p) || (pEng.length > 4 && eng.includes(pEng));
+      const pEng = this.ohneLeer(r.pattern);
+      return zweck.includes(this.normalise(r.pattern)) || (pEng.length > 4 && eng.includes(pEng)) || this.enthaeltLocker(zweck, r.pattern);
     }) || null;
   },
 
@@ -42,7 +90,10 @@ window.Rules = {
       .replace(/\b\d+\b/g, ' ')
       .replace(/\s+/g, ' ').trim().split(' ');
     // Dropping a word in the middle can leave a pattern that no longer matches.
-    const zwei = woerter.slice(0, 2).join(' ');
-    return (text.includes(zwei) ? zwei : woerter[0]) || text;
+    // Two words, or more if they are only fragments ("DO MI NOS").
+    let n = 2;
+    while (n < woerter.length && woerter.slice(0, n).join('').length < 5) n++;
+    const anfang = [n, 2].map((x) => woerter.slice(0, x).join(' ')).find((x) => text.includes(x));
+    return anfang || woerter[0] || text;
   }
 };

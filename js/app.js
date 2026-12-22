@@ -51,6 +51,7 @@
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
+  let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   function passt(text, felder) {
     const s = text.toLowerCase();
@@ -178,14 +179,19 @@
     },
 
     review() {
-      const all = S.transactions().filter((t) => !t.category);
+      const offen = S.transactions().filter((t) => !t.category);
+      const paypal = offen.filter((t) => window.Rules.istPaypal(t));
+      const all = nurPaypal ? paypal : offen;
       // One entry per distinct raw text (ignoring spaces), with count and total.
       const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
-      if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
+      if (!offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
+      const filter = (an, text, n) => `<button type="button" class="${an === nurPaypal ? 'active' : ''}" data-paypal="${an ? 1 : 0}" aria-pressed="${an === nurPaypal}">${text} (${n})</button>`;
       return `
         <h1>Prüfen</h1>
         <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
-        <ul class="tx-list">${open.map((g) => {
+        ${paypal.length || nurPaypal ? `<div class="seg" role="group" aria-label="Umsätze filtern">${filter(false, 'Alle', offen.length)}${filter(true, 'PayPal', paypal.length)}</div>` : ''}
+        ${open.length ? '' : '<p class="ok">Alle PayPal-Umsätze haben eine Kategorie.</p>'}
+        <ul class="tx-list" ${open.length ? '' : 'hidden'}>${open.map((g) => {
           const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
@@ -316,6 +322,14 @@
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
+    const pp = e.target.closest('[data-paypal]');
+    if (pp) {
+      nurPaypal = pp.dataset.paypal === '1';
+      pruefOffen = null;
+      render();
+      // Ohne offene PayPal-Umsätze verschwinden die Knöpfe beim Zurückschalten.
+      ($view.querySelector(`[data-paypal="${pp.dataset.paypal}"]`) || $view).focus({ preventScroll: true });
+    }
   });
 
   // Unterdialog auf- oder zuklappen. Es ist immer höchstens einer offen, und der
@@ -743,7 +757,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; }
+    if (zu) { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; nurPaypal = false; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -753,7 +767,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

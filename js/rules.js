@@ -1,7 +1,9 @@
 // Merchant normalisation and categorisation.
 // A rule matches when the transaction's raw text contains the pattern
 // (case-insensitive). First matching rule wins. Only if no rule fits the raw
-// text, the bank's payment reference (zweck) is searched as well. Manual overrides on a
+// text, the bank's payment reference (zweck) is searched as well. Rules with a second
+// text (pattern2) need both, each in the raw text or the reference, and go before all
+// others because they are more specific. Manual overrides on a
 // transaction (merchant/category set by hand) always win over rules.
 window.Rules = {
   normalise(text) {
@@ -55,26 +57,34 @@ window.Rules = {
     });
   },
 
-  // Rules with the same pattern, ignoring case and spaces. exceptId: the rule being edited.
-  gleiche(pattern, rules, exceptId) {
+  // Same key = same rule texts, ignoring case, spaces and the order of the two texts.
+  schluessel(rule) {
+    return [...new Set([rule.pattern, rule.pattern2].map((p) => this.ohneLeer(p)))].filter(Boolean).sort().join('\n');
+  },
+
+  // Rules with the same texts as { pattern, pattern2 }. exceptId: the rule being edited.
+  gleiche(texte, rules, exceptId) {
+    const k = this.schluessel(texte);
+    return k ? rules.filter((r) => r.id !== exceptId && this.schluessel(r) === k) : [];
+  },
+
+  // References are long and often broken, so longer patterns may also start mid-word.
+  imZweck(zweck, pattern) {
     const p = this.ohneLeer(pattern);
-    return p ? rules.filter((r) => r.id !== exceptId && this.ohneLeer(r.pattern) === p) : [];
+    return this.normalise(zweck).includes(this.normalise(pattern)) || (p.length > 4 && this.ohneLeer(zweck).includes(p)) || this.enthaeltLocker(zweck, pattern);
   },
 
   match(tx, rules) {
     const raw = this.normalise(tx.raw);
-    const aktiv = rules.filter((r) => r.pattern);
+    const irgendwo = (p) => raw.includes(this.normalise(p)) || this.enthaeltLocker(raw, p) || (!!tx.zweck && this.imZweck(tx.zweck, p));
+    const genau = rules.find((r) => r.pattern && r.pattern2 && irgendwo(r.pattern) && irgendwo(r.pattern2));
+    if (genau) return genau;
+    const aktiv = rules.filter((r) => r.pattern && !r.pattern2);
     // An exact hit beats one that ignores spaces, whatever the order of the rules.
     const treffer = aktiv.find((r) => raw.includes(this.normalise(r.pattern)))
       || aktiv.find((r) => this.enthaeltLocker(raw, r.pattern));
     if (treffer || !tx.zweck) return treffer || null;
-    // References are long and often broken, so longer patterns may also start mid-word.
-    const zweck = this.normalise(tx.zweck);
-    const eng = this.ohneLeer(zweck);
-    return aktiv.find((r) => {
-      const pEng = this.ohneLeer(r.pattern);
-      return zweck.includes(this.normalise(r.pattern)) || (pEng.length > 4 && eng.includes(pEng)) || this.enthaeltLocker(zweck, r.pattern);
-    }) || null;
+    return aktiv.find((r) => this.imZweck(tx.zweck, r.pattern)) || null;
   },
 
   apply(tx, rules) {

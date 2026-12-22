@@ -19,6 +19,7 @@ window.Store = (function () {
   let tresor = null;     // Hüllen und Version aus der Datenbank
   let zustand = 'start'; // start | login | gesperrt-konto | einrichten | passwort | offen
   let unlesbar = 0;
+  let versionen = new Map(); // id -> Version in der Datenbank
 
   const freshDemo = () => JSON.parse(JSON.stringify(window.DEMO_DATA));
   const saveDemo = () => localStorage.setItem(DEMO_KEY, JSON.stringify(data));
@@ -30,7 +31,7 @@ window.Store = (function () {
   };
 
   function load() {
-    key = null; tresor = null; unlesbar = 0;
+    key = null; tresor = null; unlesbar = 0; versionen = new Map();
     zustand = 'start';
     data = leer();
     if (istDemo()) {
@@ -62,6 +63,7 @@ window.Store = (function () {
     const objekte = await Promise.all(zeilen.map((z) => window.Tresor.entschluesseln(k, z).catch(() => { fehler++; return null; })));
     if (key !== k) return; // inzwischen gesperrt
     unlesbar = fehler;
+    versionen = new Map(zeilen.map((z) => [z.id, z.version || 1]));
     uebernehmen(objekte.filter(Boolean));
   }
 
@@ -78,11 +80,23 @@ window.Store = (function () {
     } else {
       obj.id = crypto.randomUUID();
       await window.Supa.einfuegen(await verschluesseln([{ art, ...obj }]));
+      versionen.set(obj.id, 1);
     }
     data[ARTEN[art]].unshift(obj);
     sortieren();
     if (istDemo()) saveDemo();
     return obj;
+  }
+
+  // Hat ein anderes Gerät den Eintrag inzwischen geändert, wird nichts überschrieben,
+  // sondern der neue Stand geladen.
+  async function mitKonflikt(fn) {
+    try { return await fn(); } catch (e) {
+      if (e.code !== 'konflikt') throw e;
+      await laden();
+      e.message = 'Der Eintrag wurde inzwischen auf einem anderen Gerät geändert oder gelöscht. Hier ist der aktuelle Stand.';
+      throw e;
+    }
   }
 
   load();
@@ -105,8 +119,30 @@ window.Store = (function () {
       return data.transactions.map((t) => window.Rules.apply(t, data.rules));
     },
 
+    // Ohne Regeln, also nur das, was wirklich gespeichert ist.
+    transaction: (id) => data.transactions.find((t) => t.id === id),
+
     addRule: (rule) => anlegen('regel', { ...rule, erstellt: Date.now() }, 'r'),
     addTransaction: (tx) => anlegen('umsatz', { ...tx }, 'tx'),
+
+    async updateTransaction(id, werte) {
+      const neu = { ...this.transaction(id), ...werte };
+      if (!istDemo()) {
+        const k = key;
+        const [zeile] = await verschluesseln([{ art: 'umsatz', ...neu }]);
+        const version = await mitKonflikt(() => window.Supa.aendern(zeile, versionen.get(id)));
+        if (key !== k) return; // inzwischen gesperrt
+        versionen.set(id, version);
+      }
+      data.transactions = data.transactions.map((t) => (t.id === id ? neu : t));
+      sortieren();
+      if (istDemo()) saveDemo();
+    },
+    async deleteTransaction(id) {
+      if (!istDemo()) await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.transactions = data.transactions.filter((t) => t.id !== id);
+      if (istDemo()) saveDemo();
+    },
 
     async deleteRule(id) {
       if (!istDemo()) await window.Supa.loeschen([id]);

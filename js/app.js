@@ -26,17 +26,23 @@
 
   function txRow(t) {
     const acc = S.account(t.accountId);
-    return `<li class="tx">
-      <div class="tx-main">
+    return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
+      <span class="tx-main">
         <span class="tx-merchant">${esc(t.merchant || t.raw)}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
-      </div>
-      <div class="tx-sub">
+      </span>
+      <span class="tx-sub">
         <span>${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || 'Ohne Kategorie')}</span>
-      </div>
-      ${t.merchant ? `<div class="tx-raw">${esc(t.raw)}</div>` : ''}
-    </li>`;
+      </span>
+      ${t.merchant ? `<span class="tx-raw">${esc(t.raw)}</span>` : ''}
+    </button></li>`;
+  }
+
+  let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  function gefunden() {
+    const s = suche.toLowerCase();
+    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category].some((x) => (x || '').toLowerCase().includes(s)));
   }
 
   // ---------- Views ----------
@@ -70,21 +76,21 @@
     },
 
     transactions() {
-      const txs = S.transactions();
       return `
         <h1>Umsätze</h1>
         <div class="toolbar">
-          <input id="q" type="search" placeholder="Händler, Text oder Kategorie suchen" autocomplete="off">
+          <input id="q" type="search" value="${esc(suche)}" placeholder="Händler, Text oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
         </div>
-        <ul class="tx-list" id="tx-list">${txs.map(txRow).join('')}</ul>
+        <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
+        <ul class="tx-list" id="tx-list">${gefunden().map(txRow).join('')}</ul>
         <p class="muted small">Der CSV-Import kommt als Nächstes, sobald die Bankformate feststehen.</p>`;
     },
 
     review() {
       const all = S.transactions().filter((t) => !t.category);
       // One entry per distinct raw text, with count and total.
-      const open = [...groupBy(all, (t) => t.raw)].map(([raw, v]) => ({ raw, amount: sum(v), count: v.length, date: v[0].date }));
+      const open = [...groupBy(all, (t) => t.raw)].map(([raw, v]) => ({ raw, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id }));
       if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
       const cats = S.categories();
       return `
@@ -93,7 +99,7 @@
         <ul class="tx-list">${open.map((t) => `
           <li class="tx review-item">
             <div class="tx-main"><span class="tx-merchant">${esc(t.raw)}</span><span class="tx-amount neg">${money(t.amount)}</span></div>
-            <div class="tx-sub"><span>${t.count}× · zuletzt ${esc(dateDE(t.date))}</span></div>
+            <div class="tx-sub"><span>${t.count}× · zuletzt ${esc(dateDE(t.date))}</span>${t.count === 1 ? `<button class="link link-edit" type="button" data-tx="${esc(t.id)}">Bearbeiten</button>` : ''}</div>
             <form class="rule-form" data-raw="${esc(t.raw)}">
               <label>Text enthält<input name="pattern" value="${esc(window.Rules.suggestPattern(t.raw))}" required></label>
               <label>Händler<input name="merchant" value="${esc(titleCase(window.Rules.suggestPattern(t.raw)))}" required></label>
@@ -180,13 +186,17 @@
   }
 
   // ---------- Events ----------
+  $view.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-tx]');
+    if (el) editTx(el.dataset.tx);
+  });
+
   function bind(route) {
     if (route === 'transactions') {
       const q = document.getElementById('q');
       q.addEventListener('input', () => {
-        const s = q.value.toLowerCase();
-        const list = S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category].some((x) => (x || '').toLowerCase().includes(s)));
-        document.getElementById('tx-list').innerHTML = list.map(txRow).join('');
+        suche = q.value;
+        document.getElementById('tx-list').innerHTML = gefunden().map(txRow).join('');
       });
       document.getElementById('add-cash').addEventListener('click', addCash);
     }
@@ -234,28 +244,47 @@
     }
   }
 
-  function addCash() {
-    const dlg = document.createElement('dialog');
-    dlg.className = 'dialog';
-    const today = new Date().toISOString().slice(0, 10);
-    dlg.innerHTML = `<form method="dialog" class="stack">
-      <h2>Barausgabe erfassen</h2>
-      <label>Datum<input name="date" type="date" value="${today}" required></label>
-      <label>Beschreibung<input name="raw" required placeholder="z. B. Bäckerei"></label>
-      <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
-      <label>Kategorie<select name="category"><option value="">(per Regel)</option>${S.categories().map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-      <div class="row"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn btn-primary" value="ok">Speichern</button></div>
-    </form>`;
-    document.body.appendChild(dlg);
-    dlg.addEventListener('close', () => {
-      if (dlg.returnValue === 'ok') {
-        const fd = new FormData(dlg.querySelector('form'));
-        const konto = S.cashAccount();
-        tun(null, () => S.addTransaction({ date: fd.get('date'), accountId: konto ? konto.id : null, raw: fd.get('raw'), amount: -Math.abs(parseFloat(fd.get('amount'))), category: fd.get('category') || null }));
-      }
-      dlg.remove();
-    });
-    dlg.showModal();
+  // Formular für neue und vorhandene Umsätze. Bei Bank- und Kartenumsätzen bleiben
+  // Datum, Betrag und Buchungstext so, wie die Bank sie geliefert hat.
+  function txFelder(t) {
+    const konto = S.account(t.accountId);
+    const fest = konto && konto.type !== 'cash';
+    const regel = window.Rules.match(t, S.rules());
+    const cats = S.categories();
+    const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
+    return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
+      <p class="tx-raw">${esc(t.raw)}</p>
+      <label>Händler<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
+    : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
+      <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
+      <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
+      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+  }
+  function txWerte(fd, vorzeichen) {
+    const w = { category: fd.get('category') || null };
+    if (fd.has('merchant')) w.merchant = fd.get('merchant').trim() || null;
+    if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
+    return w;
+  }
+
+  async function addCash() {
+    const konto = S.cashAccount();
+    const neu = { date: new Date().toISOString().slice(0, 10), accountId: konto ? konto.id : null, raw: '' };
+    const fd = await dialog('Barausgabe erfassen', txFelder(neu), 'Speichern');
+    if (fd) tun(null, () => S.addTransaction({ ...neu, ...txWerte(fd, -1) }));
+  }
+
+  async function editTx(id) {
+    const t = S.transaction(id);
+    if (!t) return;
+    const antwort = await dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', 'Eintrag löschen');
+    if (!antwort) return;
+    if (antwort !== 'extra') {
+      tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
+      return;
+    }
+    const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen${S.isDemo ? '' : ' und gilt für euch beide'}.</p>`;
+    if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 
   function toast(msg) {
@@ -274,22 +303,26 @@
     if (knopf) knopf.disabled = true;
     try { await fn(); render(); } catch (err) {
       if (err.code === 'login' && S.zustand === 'offen' && !S.isDemo) { await S.abmelden(); render(); }
+      if (err.code === 'konflikt' && S.zustand === 'offen') render(); // neuer Stand ist schon geladen
       if (knopf) knopf.disabled = false;
       toast(err.message);
     }
   }
 
-  // Dialog mit Formularfeldern. Liefert FormData oder null bei Abbruch.
-  function dialog(titel, inhalt, ok) {
+  // Dialog mit Formularfeldern. Liefert FormData, null bei Abbruch
+  // oder 'extra', wenn der zusätzliche Knopf gedrückt wurde.
+  function dialog(titel, inhalt, ok, extra) {
     return new Promise((fertig) => {
       const dlg = document.createElement('dialog');
       dlg.className = 'dialog';
       dlg.innerHTML = `<form method="dialog" class="stack"><h2>${esc(titel)}</h2>${inhalt}
-        <div class="row"><button class="btn" type="button" data-cancel>Abbrechen</button><button class="btn btn-primary" value="ok">${esc(ok)}</button></div></form>`;
+        <div class="row"><button class="btn" type="button" data-cancel>Abbrechen</button><button class="btn btn-primary" value="ok">${esc(ok)}</button></div>
+        ${extra ? `<button class="btn btn-danger" type="button" data-extra>${esc(extra)}</button>` : ''}</form>`;
       document.body.appendChild(dlg);
       dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close(''));
+      if (extra) dlg.querySelector('[data-extra]').addEventListener('click', () => dlg.close('extra'));
       dlg.addEventListener('close', () => {
-        const fd = dlg.returnValue === 'ok' ? new FormData(dlg.querySelector('form')) : null;
+        const fd = dlg.returnValue === 'ok' ? new FormData(dlg.querySelector('form')) : dlg.returnValue === 'extra' ? 'extra' : null;
         dlg.remove();
         fertig(fd);
       });
@@ -425,6 +458,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen' && route !== 'settings';
+    if (zu) suche = '';
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -437,7 +471,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if ('serviceWorker' in navigator) {

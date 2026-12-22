@@ -4,7 +4,7 @@
 // NIE hier eintragen: geheime Keys (sb_secret_…, service_role) oder Passwörter. Dieses Repo ist öffentlich.
 window.APP_CONFIG = {
   appName: 'Familienfinanzen',
-  version: '0.9.0',
+  version: '0.9.2',
   // Adresse des Family Dashboards für den Knopf oben links. Leer = Knopf ausgeblendet.
   dashboardUrl: 'https://family-dashboard-pi-five.vercel.app/',
   supabaseUrl: 'https://lerxaffdxthrwhamszfd.supabase.co',

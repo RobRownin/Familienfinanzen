@@ -21,6 +21,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - „Prüfen“: je Umsatz erst wählen, ob einzeln zuordnen oder Regel anlegen, dann öffnet sich das passende Formular. PayPal-Buchungen ohne Händlername heißen „PayPal (Händler unbekannt)“
+- Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)
 - Gibt es schon eine Regel mit dem gleichen Text, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
 - Regeln stehen in den Einstellungen alphabetisch und lassen sich durchsuchen (Text, Händler, Kategorie)

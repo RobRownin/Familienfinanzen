@@ -29,18 +29,21 @@
   // Was als Name eines Umsatzes ohne Händler dasteht. Der Buchungstext selbst bleibt unverändert.
   const titel = (raw) => (window.Rules.ohneHaendler(raw) ? 'PayPal (Händler unbekannt)' : raw);
 
+  // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
+  const ueberschrift = (t) => t.beschreibung || t.merchant || titel(t.raw);
+
   function txRow(t) {
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
-        <span class="tx-merchant">${esc(t.merchant || titel(t.raw))}</span>
+        <span class="tx-merchant">${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
         <span>${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
-      ${t.merchant ? `<span class="tx-raw">${esc(t.raw)}</span>` : ''}
+      ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
     </button></li>`;
   }
 
@@ -53,7 +56,7 @@
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), t.merchant, t.category, t.zweck]));
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), t.merchant, t.beschreibung, t.category, t.zweck]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -75,12 +78,16 @@
   // Die beiden Unterdialoge unter „Prüfen“. g: Umsätze mit gleichem Buchungstext.
   const katWahl = () => `<label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${S.categories().map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>`;
 
+  // Beides freiwillig. Der Händler zählt in der Auswertung, die Beschreibung ist frei.
+  const bankFelder = (t, regel) => `<label>Beschreibung (freiwillig)<input name="beschreibung" value="${esc(t.beschreibung)}" placeholder="Wofür war das?" maxlength="100" autocomplete="off"></label>
+      <label>Händler / Auftraggeber (freiwillig)<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`;
+
   function einzelnTeil(g) {
     if (g.count > 1) return `<p class="muted small">Umsatz antippen und Kategorie wählen.</p><ul class="tx-list">${g.umsaetze.map(txRow).join('')}</ul>`;
     const t = S.transaction(g.umsaetze[0].id);
     const bar = (S.account(t.accountId) || {}).type === 'cash'; // Bargeld hat nur eine Beschreibung
     return `<form class="rule-form" data-einzeln="${esc(t.id)}">
-      ${bar ? '' : `<label>Händler / Auftraggeber (freiwillig)<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(g.regel ? g.regel.merchant : '')}" autocomplete="off"></label>`}
+      ${bar ? '' : bankFelder(t, g.regel)}
       ${katWahl()}
       <button class="btn btn-primary">Zuordnen</button>
     </form>`;
@@ -151,7 +158,7 @@
       return `
         <h1>Umsätze</h1>
         <div class="toolbar">
-          <input id="q" type="search" value="${esc(suche)}" placeholder="Händler, Text oder Kategorie suchen" autocomplete="off">
+          <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Händler, Text oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
@@ -365,8 +372,8 @@
     }
     if (route === 'reports') {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
+        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -422,7 +429,7 @@
     const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
     return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
       <p class="tx-raw">${esc([...new Set([t.raw, t.partner, t.buchungsart, t.zweck])].filter(Boolean).join(' · '))}</p>
-      <label>Händler / Auftraggeber<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
+      ${bankFelder(t, regel)}`
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
@@ -430,7 +437,7 @@
   }
   function txWerte(fd, vorzeichen) {
     const w = { category: fd.get('category') || null };
-    if (fd.has('merchant')) w.merchant = fd.get('merchant').trim() || null;
+    for (const feld of ['merchant', 'beschreibung']) if (fd.has(feld)) w[feld] = fd.get(feld).trim() || null;
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
   }
@@ -484,7 +491,7 @@
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
       return;
     }
-    const text = `<p><b>${esc(t.merchant || titel(t.raw))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
+    const text = `<p><b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 

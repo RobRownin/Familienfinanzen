@@ -110,7 +110,7 @@
             ${t.count > 1 ? `<details><summary>Einzeln zuordnen</summary><ul class="tx-list">${t.umsaetze.map(txRow).join('')}</ul></details>` : ''}
             <form class="rule-form" data-raw="${esc(t.raw)}" data-rule="${esc(t.regel ? t.regel.id : '')}">
               <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
-              <label>Händler<input name="merchant" value="${esc(t.regel ? t.regel.merchant : titleCase(muster))}" required></label>
+              <label>Händler / Auftraggeber<input name="merchant" value="${esc(t.regel ? t.regel.merchant : titleCase(muster))}" required></label>
               <label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${cats.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
               <button class="btn btn-primary">${t.regel ? 'Regel speichern' : 'Regel anlegen'}</button>
             </form>
@@ -234,7 +234,7 @@
     }
     if (route === 'reports') {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Händler', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+        const rows = [['Datum', 'Konto', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
           S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
@@ -284,7 +284,7 @@
     const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
     return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
       <p class="tx-raw">${esc([...new Set([t.raw, t.partner, t.buchungsart, t.zweck])].filter(Boolean).join(' · '))}</p>
-      <label>Händler<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
+      <label>Händler / Auftraggeber<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
@@ -402,7 +402,7 @@
     const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
     const fd = await dialog('Regel bearbeiten', `
       <label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
-      <label>Händler<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
+      <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <p class="muted small">Gilt auch für vorhandene Umsätze. Von Hand geänderte Händler und Kategorien bleiben.</p>`, 'Speichern');
     if (!fd) return;

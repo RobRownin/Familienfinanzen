@@ -26,30 +26,37 @@
     return m;
   }
 
+  // Was als Name eines Umsatzes ohne Händler dasteht. Der Buchungstext selbst bleibt unverändert.
+  const titel = (raw) => (window.Rules.ohneHaendler(raw) ? 'PayPal (Händler unbekannt)' : raw);
+
+  // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
+  const ueberschrift = (t) => t.beschreibung || t.merchant || titel(t.raw);
+
   function txRow(t) {
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
-        <span class="tx-merchant">${esc(t.merchant || t.raw)}</span>
+        <span class="tx-merchant">${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
         <span>${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
-      ${t.merchant ? `<span class="tx-raw">${esc(t.raw)}</span>` : ''}
+      ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
     </button></li>`;
   }
 
   let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen' oder 'ausgaben', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, t.merchant, t.category, t.zweck]));
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), t.merchant, t.beschreibung, t.category, t.zweck]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -66,6 +73,37 @@
     const treffer = regeln.filter((r) => passt(s, [r.pattern, r.merchant, r.category || K.OHNE]));
     return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
       <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
+  }
+
+  // Die beiden Unterdialoge unter „Prüfen“. g: Umsätze mit gleichem Buchungstext.
+  const katWahl = () => `<label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${S.categories().map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>`;
+
+  // Beides freiwillig. Der Händler zählt in der Auswertung, die Beschreibung ist frei.
+  const bankFelder = (t, regel) => `<label>Beschreibung (freiwillig)<input name="beschreibung" value="${esc(t.beschreibung)}" placeholder="Wofür war das?" maxlength="100" autocomplete="off"></label>
+      <label>Händler / Auftraggeber (freiwillig)<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`;
+
+  function einzelnTeil(g) {
+    if (g.count > 1) return `<p class="muted small">Umsatz antippen und Kategorie wählen.</p><ul class="tx-list">${g.umsaetze.map(txRow).join('')}</ul>`;
+    const t = S.transaction(g.umsaetze[0].id);
+    const bar = (S.account(t.accountId) || {}).type === 'cash'; // Bargeld hat nur eine Beschreibung
+    return `<form class="rule-form" data-einzeln="${esc(t.id)}">
+      ${bar ? '' : bankFelder(t, g.regel)}
+      ${katWahl()}
+      <button class="btn btn-primary">Zuordnen</button>
+    </form>`;
+  }
+
+  function regelTeil(g) {
+    const unbekannt = !g.regel && window.Rules.ohneHaendler(g.raw);
+    const muster = g.regel ? g.regel.pattern : unbekannt ? '' : window.Rules.suggestPattern(g.raw);
+    return `${unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum, besser einzeln zuordnen.</p>' : ''}
+    <form class="rule-form" data-rule="${esc(g.regel ? g.regel.id : '')}">
+      <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
+      <p class="hint-warn" data-doppelt role="status" hidden></p>
+      <label>Händler / Auftraggeber<input name="merchant" value="${esc(g.regel ? g.regel.merchant : titleCase(muster))}" required></label>
+      ${katWahl()}
+      <button class="btn btn-primary">Regel speichern</button>
+    </form>`;
   }
 
   // ---------- Views ----------
@@ -120,7 +158,7 @@
       return `
         <h1>Umsätze</h1>
         <div class="toolbar">
-          <input id="q" type="search" value="${esc(suche)}" placeholder="Händler, Text oder Kategorie suchen" autocomplete="off">
+          <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Händler, Text oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
@@ -132,27 +170,21 @@
     review() {
       const all = S.transactions().filter((t) => !t.category);
       // One entry per distinct raw text (ignoring spaces), with count and total.
-      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}`)].map(([, v]) => ({ raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, id: v[0].id, zweck: v[0].zweck }));
+      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
       if (!open.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
-      const cats = S.categories();
       return `
         <h1>Prüfen</h1>
-        <p class="muted">Unbekannte Umsätze. Lege einmal eine Regel an, dann werden alle passenden Umsätze zugeordnet.</p>
-        <ul class="tx-list">${open.map((t) => {
-          const muster = t.regel ? t.regel.pattern : window.Rules.suggestPattern(t.raw);
+        <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
+        <ul class="tx-list">${open.map((g) => {
+          const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
+          const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
-          <li class="tx review-item">
-            <div class="tx-main"><span class="tx-merchant">${esc(t.raw)}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></div>
-            ${t.zweck ? `<span class="tx-raw">${esc(t.zweck)}</span>` : ''}
-            <div class="tx-sub"><span>${t.count}× · zuletzt ${esc(dateDE(t.date))}</span>${t.count === 1 ? `<button class="link link-edit" type="button" data-tx="${esc(t.id)}">Bearbeiten</button>` : ''}</div>
-            ${t.count > 1 ? `<details><summary>Einzeln zuordnen</summary><ul class="tx-list">${t.umsaetze.map(txRow).join('')}</ul></details>` : ''}
-            <form class="rule-form" data-raw="${esc(t.raw)}" data-rule="${esc(t.regel ? t.regel.id : '')}">
-              <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
-              <p class="hint-warn" data-doppelt role="status" hidden></p>
-              <label>Händler / Auftraggeber<input name="merchant" value="${esc(t.regel ? t.regel.merchant : titleCase(muster))}" required></label>
-              <label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${cats.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-              <button class="btn btn-primary">${t.regel ? 'Regel speichern' : 'Regel anlegen'}</button>
-            </form>
+          <li class="tx review-item" data-key="${esc(g.key)}">
+            <div class="tx-main"><span class="tx-merchant">${esc(titel(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
+            ${g.zweck ? `<span class="tx-raw">${esc(g.zweck)}</span>` : ''}
+            <div class="tx-sub"><span>${g.count === 1 ? esc(dateDE(g.date)) : `${g.count}× · zuletzt ${esc(dateDE(g.date))}`}</span></div>
+            <div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>
+            ${art === 'einzeln' ? einzelnTeil(g) : art === 'regel' ? regelTeil(g) : ''}
           </li>`;
         }).join('')}
         </ul>`;
@@ -162,8 +194,8 @@
       const txs = S.transactions().filter((t) => K.istAusgabe(t));
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
       const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
-      const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(t.raw) : t.category || K.OHNE);
-      const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => t.raw)));
+      const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(titel(t.raw)) : t.category || K.OHNE);
+      const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => titel(t.raw))));
       const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
         const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
         return { k: name(k, v), perMonth, total: sum(v) };
@@ -270,7 +302,23 @@
     const kachel = e.target.closest('[data-art]');
     if (kachel) filtern(kachel.dataset.art === artFilter ? '' : kachel.dataset.art, '', `[data-art="${kachel.dataset.art}"]`);
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
+    const wahl = e.target.closest('[data-pruef]');
+    if (wahl) pruefWaehlen(wahl);
   });
+
+  // Unterdialog auf- oder zuklappen. Es ist immer höchstens einer offen, und der
+  // angetippte Knopf bleibt an seiner Stelle, auch wenn sich darüber einer schließt.
+  function pruefWaehlen(knopf) {
+    const { key } = knopf.closest('[data-key]').dataset;
+    const art = knopf.dataset.pruef;
+    const oben = knopf.getBoundingClientRect().top;
+    pruefOffen = knopf.getAttribute('aria-expanded') === 'true' ? null : { key, art };
+    render();
+    const neu = $view.querySelector(`[data-key="${CSS.escape(key)}"] [data-pruef="${art}"]`);
+    if (!neu) return;
+    neu.focus({ preventScroll: true });
+    window.scrollBy(0, neu.getBoundingClientRect().top - oben);
+  }
 
   // Filter der Übersicht setzen. Nochmal antippen hebt ihn auf. fokus: Selektor des angetippten Knopfs.
   function filtern(art, kat, fokus) {
@@ -304,20 +352,28 @@
       });
     }
     if (route === 'review') {
-      document.querySelectorAll('.rule-form').forEach((f) => {
-        doppelteMelden(f, f.dataset.rule, true);
-        f.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const fd = new FormData(f);
-          const werte = { pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') };
-          tun(f, () => (f.dataset.rule ? S.updateRule(f.dataset.rule, werte) : S.addRule(werte)));
+      const f = document.querySelector('.rule-form');
+      if (!f) return;
+      const { einzeln, rule } = f.dataset;
+      if (!einzeln) doppelteMelden(f, rule, true);
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(f);
+        tun(f, async () => {
+          if (einzeln) await S.updateTransaction(einzeln, txWerte(fd));
+          else {
+            const werte = { pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') };
+            await (rule ? S.updateRule(rule, werte) : S.addRule(werte));
+          }
+          pruefOffen = null;
+          toast(einzeln ? 'Umsatz zugeordnet.' : 'Regel gespeichert.');
         });
       });
     }
     if (route === 'reports') {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
+        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -373,7 +429,7 @@
     const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
     return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
       <p class="tx-raw">${esc([...new Set([t.raw, t.partner, t.buchungsart, t.zweck])].filter(Boolean).join(' · '))}</p>
-      <label>Händler / Auftraggeber<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`
+      ${bankFelder(t, regel)}`
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
@@ -381,7 +437,7 @@
   }
   function txWerte(fd, vorzeichen) {
     const w = { category: fd.get('category') || null };
-    if (fd.has('merchant')) w.merchant = fd.get('merchant').trim() || null;
+    for (const feld of ['merchant', 'beschreibung']) if (fd.has(feld)) w[feld] = fd.get(feld).trim() || null;
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
   }
@@ -406,7 +462,7 @@
       const offen = neu.filter((t) => !t.category).length;
       return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
         ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
-        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${esc(t.merchant || t.raw)}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
+        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${esc(t.merchant || titel(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
     };
     const wahl = dialog('CSV importieren', `
       <label>Konto<select name="konto">${konten.map((a) => `<option value="${esc(a.id)}" ${a === bekannt ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}${bekannt ? '' : `<option value="" selected>Neu anlegen: ${esc(konto.name)}</option>`}</select></label>
@@ -435,7 +491,7 @@
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
       return;
     }
-    const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
+    const text = `<p><b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 
@@ -676,7 +732,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) suche = regelSuche = artFilter = katFilter = '';
+    if (zu) { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -686,7 +742,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

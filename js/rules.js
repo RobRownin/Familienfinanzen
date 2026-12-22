@@ -87,6 +87,12 @@ window.Rules = {
     };
   },
 
+  // PayPal bookings for which the bank delivers only a reference ("123456/PP.1234.PP/.")
+  // and no merchant. Nothing in such a text is useful as a pattern.
+  ohneHaendler(raw) {
+    return /^\d+\/PP\.\d+\.PP\/?[.,]*$/.test(this.ohneLeer(raw));
+  },
+
   // Suggest a pattern from a raw text: drop card prefixes and trailing numbers.
   suggestPattern(raw) {
     const text = this.normalise(raw);

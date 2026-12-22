@@ -44,9 +44,28 @@
   let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen' oder 'ausgaben', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
-  function gefunden() {
-    const s = suche.toLowerCase();
-    return S.transactions().filter((t) => !s || [t.raw, t.merchant, t.category, t.zweck].some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s)));
+  let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
+  function passt(text, felder) {
+    const s = text.toLowerCase();
+    return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
+  }
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, t.merchant, t.category, t.zweck]));
+
+  // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
+  // Doppelte Regeln stehen oben und direkt untereinander.
+  function regelnSortiert() {
+    const abc = (a, b) => a.pattern.localeCompare(b.pattern, 'de', { numeric: true });
+    const gruppen = [...groupBy([...S.rules()].sort(abc), (r) => window.Rules.ohneLeer(r.pattern) || r.id).values()];
+    const doppelt = gruppen.filter((g) => g.length > 1).flat();
+    return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
+  }
+
+  function regelListe() {
+    const { doppelt, regeln } = regelnSortiert();
+    const s = regelSuche.trim();
+    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.merchant, r.category || K.OHNE]));
+    return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
+      <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
   }
 
   // ---------- Views ----------
@@ -166,10 +185,7 @@
     },
 
     settings() {
-      // Doppelte Regeln stehen oben und direkt untereinander.
-      const gruppen = [...groupBy(S.rules(), (r) => window.Rules.ohneLeer(r.pattern) || r.id).values()];
-      const doppelt = gruppen.filter((g) => g.length > 1).flat();
-      const regeln = [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()];
+      const { doppelt } = regelnSortiert();
       return `
         <h1>Einstellungen</h1>
         <section class="card">
@@ -196,7 +212,8 @@
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
           ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln haben den gleichen Text wie eine andere. Sie stehen oben, lösche die überzähligen.</p>` : ''}
-          <ul class="rule-list">${regeln.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
+          ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">` : ''}
+          <div id="rule-list">${regelListe()}</div>
         </section>
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
@@ -263,7 +280,11 @@
     render();
     const knopf = $view.querySelector(fokus);
     if (knopf) knopf.focus({ preventScroll: true });
-    // Die Seite bleibt stehen, auch wenn die neue Liste kürzer ist als die alte.
+    stehenBleiben(y);
+  }
+
+  // Die Seite bleibt stehen, auch wenn die neue Liste kürzer ist als die alte.
+  function stehenBleiben(y) {
     $view.style.minHeight = y > 0 ? `${Math.ceil(y + window.innerHeight - $view.offsetTop - parseFloat(getComputedStyle(document.body).paddingBottom))}px` : '';
     window.scrollTo(0, y);
   }
@@ -326,8 +347,19 @@
       if (neueKat) neueKat.addEventListener('click', addCategory);
       document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
       document.querySelectorAll('[data-del-cat]').forEach((b) => b.addEventListener('click', () => deleteCategory(b.dataset.delCat)));
-      document.querySelectorAll('[data-edit-rule]').forEach((b) => b.addEventListener('click', () => editRule(b.dataset.editRule)));
-      document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => tun(b, () => S.deleteRule(b.dataset.delRule))));
+      const regelFeld = document.getElementById('rule-q');
+      if (regelFeld) regelFeld.addEventListener('input', () => {
+        const y = window.scrollY;
+        regelSuche = regelFeld.value;
+        document.getElementById('rule-list').innerHTML = regelListe();
+        stehenBleiben(y);
+      });
+      document.getElementById('rule-list').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.editRule) editRule(b.dataset.editRule);
+        if (b.dataset.delRule) tun(b, () => S.deleteRule(b.dataset.delRule));
+      });
     }
   }
 
@@ -644,7 +676,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) suche = artFilter = katFilter = '';
+    if (zu) suche = regelSuche = artFilter = katFilter = '';
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -654,7 +686,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = artFilter = katFilter = ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

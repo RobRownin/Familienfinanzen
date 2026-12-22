@@ -3,7 +3,7 @@
 //   Echt: Einträge liegen verschlüsselt in Supabase. Entschlüsselt sind sie nur im
 //         Arbeitsspeicher, nie in localStorage oder im Offline-Cache.
 window.Store = (function () {
-  const DEMO_KEY = 'ff.demo.v2'; // v2: deutsche Kategorien
+  const DEMO_KEY = 'ff.demo.v3'; // v3: Kategorien aus js/kategorien.js
   const SETTINGS_KEY = 'ff.settings.v1';
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
@@ -20,6 +20,7 @@ window.Store = (function () {
   let zustand = 'start'; // start | login | gesperrt-konto | einrichten | passwort | offen
   let unlesbar = 0;
   let versionen = new Map(); // id -> Version in der Datenbank
+  let katIds = new Map();    // Kategorie -> ids in der Datenbank (doppelt, wenn zwei Geräte sie anlegen)
 
   const freshDemo = () => JSON.parse(JSON.stringify(window.DEMO_DATA));
   const saveDemo = () => localStorage.setItem(DEMO_KEY, JSON.stringify(data));
@@ -31,7 +32,7 @@ window.Store = (function () {
   };
 
   function load() {
-    key = null; tresor = null; unlesbar = 0; versionen = new Map();
+    key = null; tresor = null; unlesbar = 0; versionen = new Map(); katIds = new Map();
     zustand = 'start';
     data = leer();
     if (istDemo()) {
@@ -44,9 +45,13 @@ window.Store = (function () {
 
   function uebernehmen(objekte) {
     data = leer();
+    katIds = new Map();
     for (const o of objekte) {
       const { art, ...rest } = o;
-      if (art === 'kategorie') data.categories.push(rest.name);
+      if (art === 'kategorie') {
+        if (!katIds.has(rest.name)) { katIds.set(rest.name, []); data.categories.push(rest.name); }
+        katIds.get(rest.name).push(rest.id);
+      }
       else if (ARTEN[art]) data[ARTEN[art]].push(rest);
     }
     sortieren();
@@ -67,11 +72,12 @@ window.Store = (function () {
     uebernehmen(objekte.filter(Boolean));
   }
 
-  // Beim ersten Einrichten: ein Bargeld-Konto und allgemeine Start-Kategorien.
+  // Beim ersten Einrichten: ein Bargeld-Konto und die Kategorien.
   const startObjekte = () => [
     { art: 'konto', id: crypto.randomUUID(), name: 'Bargeld', type: 'cash' },
-    ...window.DEMO_DATA.categories.map((name) => ({ art: 'kategorie', id: crypto.randomUUID(), name }))
+    ...kategorieObjekte(window.Kategorien.LISTE)
   ];
+  const kategorieObjekte = (namen) => namen.map((name) => ({ art: 'kategorie', id: crypto.randomUUID(), name }));
   const verschluesseln = (objekte, k = key) => Promise.all(objekte.map((o) => window.Tresor.verschluesseln(k, o.id, o)));
 
   async function anlegen(art, obj, vorsatz) {
@@ -114,6 +120,33 @@ window.Store = (function () {
     if (istDemo()) saveDemo();
   }
 
+  // Stellt frühere Kategorien um. Erst Neues anlegen, dann Regeln und Umsätze ändern,
+  // zuletzt Altes löschen: Bricht es ab, fehlt nichts, und ein zweiter Versuch führt es zu Ende.
+  async function kategorienUmstellen() {
+    const k = key;
+    if (!istDemo()) await laden(); // vielleicht hat ein anderes Gerät schon umgestellt
+    const plan = window.Kategorien.plan(data);
+    if (!plan) return;
+    const offen = () => { if (key !== k) throw new Error('Die App wurde gesperrt. Bitte öffnen und die Umstellung nochmal starten.'); };
+    offen();
+    if (!istDemo()) await window.Supa.einfuegen(await verschluesseln(kategorieObjekte(plan.neu), k));
+    for (const [art, liste] of [['regel', plan.regeln], ['umsatz', plan.umsaetze]]) {
+      for (const o of liste) {
+        offen();
+        await aendern(art, o.id, { category: window.Kategorien.neuerName(o.category) });
+      }
+    }
+    offen();
+    if (istDemo()) {
+      data.categories = [...data.categories.filter((c) => !plan.weg.includes(c)), ...plan.neu];
+      saveDemo();
+    } else {
+      await window.Supa.loeschen(plan.weg.flatMap((c) => katIds.get(c) || []));
+      offen();
+      await laden();
+    }
+  }
+
   load();
 
   return {
@@ -125,6 +158,8 @@ window.Store = (function () {
 
     accounts: () => data.accounts,
     categories: () => data.categories,
+    kategorienPlan: () => window.Kategorien.plan(data),
+    kategorienUmstellen,
     rules: () => data.rules,
     rule: (id) => data.rules.find((r) => r.id === id),
     account: (id) => data.accounts.find((a) => a.id === id),

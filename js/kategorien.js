@@ -1,0 +1,47 @@
+// Kategorien der App und die Umstellung der früheren Start-Kategorien.
+// Einträge und Regeln merken sich ihre Kategorie per Name.
+window.Kategorien = {
+  // Zählt weder als Einnahme noch als Ausgabe, z. B. Überträge zwischen eigenen Konten.
+  UMBUCHUNG: 'Umbuchung',
+
+  LISTE: [
+    'Abos / Medien', 'Auto / Mobilität', 'Baumarkt / Mobiliar', 'Drogerie / Haushalt', 'Einnahmen (fix)',
+    'Einnahmen (flexibel)', 'Essen / Trinken auswärts', 'Gesundheit', 'Investing / Crypto', 'Kinder', 'Kleidung',
+    'Nebenkosten', 'Raten', 'Rücklage / AV', 'Sonstiges', 'Spenden', 'Sport / Hobby', 'Supermarkt', 'Umbuchung',
+    'Urlaub / Ausflüge', 'Versicherung'
+  ],
+
+  // Früherer Name -> neuer Name
+  UMBENANNT: {
+    'Lebensmittel': 'Supermarkt',
+    'Drogerie': 'Drogerie / Haushalt',
+    'Tanken': 'Auto / Mobilität',
+    'Mobilität': 'Auto / Mobilität',
+    'Restaurant': 'Essen / Trinken auswärts',
+    'Versicherungen': 'Versicherung',
+    'Einnahmen': 'Einnahmen (fix)'
+  },
+  // Ohne eindeutigen Nachfolger: bleiben, solange ein Eintrag oder eine Regel sie nutzt.
+  UNKLAR: ['Wohnen', 'Online-Shopping', 'Freizeit'],
+
+  neuerName(name) {
+    return Object.hasOwn(this.UMBENANNT, name) ? this.UMBENANNT[name] : name;
+  },
+
+  // Was die Umstellung ändern würde, oder null, wenn kein früherer Name mehr vorkommt.
+  plan({ categories, rules, transactions }) {
+    const alt = (name) => !!name && this.neuerName(name) !== name;
+    const regeln = rules.filter((r) => alt(r.category));
+    const umsaetze = transactions.filter((t) => alt(t.category));
+    if (!categories.some(alt) && !regeln.length && !umsaetze.length) return null;
+    const benutzt = new Set([...rules, ...transactions].map((x) => x.category));
+    return {
+      regeln, umsaetze,
+      neu: this.LISTE.filter((c) => !categories.includes(c)),
+      weg: categories.filter((c) => alt(c) || (this.UNKLAR.includes(c) && !benutzt.has(c))),
+      bleibt: categories.filter((c) => this.UNKLAR.includes(c) && benutzt.has(c))
+    };
+  },
+
+  zaehlt(t) { return t.category !== this.UMBUCHUNG; }
+};

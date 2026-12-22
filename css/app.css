@@ -59,6 +59,7 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 .kpi-value { font-size: clamp(14px, 4vw, 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 
 .notice { display: block; margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); text-decoration: none; font-weight: 600; }
+.notice-btn { width: 100%; border: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
 .table { width: 100%; border-collapse: collapse; background: var(--surface); }

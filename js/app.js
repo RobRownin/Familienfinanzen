@@ -1,6 +1,7 @@
 (function () {
   const cfg = window.APP_CONFIG;
   const S = window.Store;
+  const K = window.Kategorien;
   const SPERRE_MIN = 15;
   const $view = document.getElementById('view');
 
@@ -52,7 +53,7 @@
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort().reverse();
       const cur = months[0];
       if (!cur) return emptyState();
-      const curTx = txs.filter((t) => monthKey(t.date) === cur);
+      const curTx = txs.filter((t) => monthKey(t.date) === cur && K.zaehlt(t));
       const income = sum(curTx.filter((t) => t.amount > 0));
       const spend = sum(curTx.filter((t) => t.amount < 0));
       const byCat = [...groupBy(curTx.filter((t) => t.amount < 0), (t) => t.category || 'Ohne Kategorie')]
@@ -65,6 +66,7 @@
           <div class="kpi"><div class="kpi-label">Ausgaben</div><div class="kpi-value neg">${money0(spend)}</div></div>
           <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
         </div>
+        ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>Ausgaben nach Kategorie</h2>
@@ -114,7 +116,7 @@
     },
 
     reports() {
-      const txs = S.transactions().filter((t) => t.amount < 0);
+      const txs = S.transactions().filter((t) => t.amount < 0 && K.zaehlt(t));
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
       const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
       const keyOf = (t) => (dim === 'merchant' ? t.merchant || t.raw : t.category || 'Ohne Kategorie');
@@ -135,7 +137,7 @@
           </table>
         </div>
         <button class="btn" id="export-csv">CSV exportieren</button>
-        <p class="muted small">Diagramme und Jahresansicht folgen.</p>`;
+        <p class="muted small">Umbuchungen zählen nicht mit. Diagramme und Jahresansicht folgen.</p>`;
     },
 
     settings() {
@@ -172,8 +174,10 @@
     }
   };
 
+  const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
+
   function emptyState() {
-    return `<h1>Willkommen</h1><p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
+    return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
   }
 
   function titleCase(s) {
@@ -192,6 +196,7 @@
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
     if (el) editTx(el.dataset.tx);
+    if (e.target.closest('[data-umstellen]')) umstellen();
   });
 
   function bind(route) {
@@ -329,6 +334,20 @@
     }
     const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen${S.isDemo ? '' : ' und gilt für euch beide'}.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
+  }
+
+  // Zeigt, was sich ändert, und stellt erst nach Bestätigung um.
+  async function umstellen() {
+    const p = S.kategorienPlan();
+    if (!p) return;
+    const paare = Object.entries(K.UMBENANNT).filter(([a]) => p.weg.includes(a) || [...p.regeln, ...p.umsaetze].some((x) => x.category === a));
+    const n = (anzahl, eins, viele) => `${anzahl} ${anzahl === 1 ? eins : viele}`;
+    const ok = await dialog('Neue Kategorien übernehmen?', `
+      <ul class="import-list">${paare.map(([a, b]) => `<li><span>${esc(a)} → <b>${esc(b)}</b></span></li>`).join('')}</ul>
+      <p>Angepasst werden ${n(p.regeln.length, 'Regel', 'Regeln')} und ${n(p.umsaetze.length, 'Umsatz', 'Umsätze')} mit fester Kategorie. Es geht kein Eintrag verloren.</p>
+      ${p.bleibt.length ? `<p class="muted small">Noch in Benutzung und deshalb weiter da: ${esc(p.bleibt.join(', '))}.</p>` : ''}
+      ${S.isDemo ? '' : '<p class="muted small">Gilt für euch beide. Am besten vorher unter Einstellungen ein Backup exportieren.</p>'}`, 'Übernehmen');
+    if (ok) tun(null, async () => { await S.kategorienUmstellen(); toast('Neue Kategorien übernommen.'); });
   }
 
   async function editRule(id) {

@@ -41,6 +41,7 @@
     </button></li>`;
   }
 
+  let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function gefunden() {
     const s = suche.toLowerCase();
@@ -61,6 +62,9 @@
       const byCat = [...groupBy(ausgaben, (t) => t.category || K.OHNE)]
         .map(([k, v]) => [k, sum(v)]).sort((a, b) => a[1] - b[1]);
       const open = txs.filter((t) => !t.category).length;
+      if (!byCat.some(([k]) => k === katFilter)) katFilter = ''; // z. B. nach dem Umbuchen des letzten Eintrags
+      // Dieselben Umsätze, aus denen die Summe der Kategorie besteht
+      const liste = katFilter ? ausgaben.filter((t) => (t.category || K.OHNE) === katFilter) : txs.slice(0, 5);
       return `
         <h1>${esc(monthLabel(cur))}</h1>
         <div class="kpis">
@@ -72,11 +76,15 @@
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>Ausgaben nach Kategorie</h2>
+        <p class="muted small">Kategorie antippen, um nur ihre Umsätze zu sehen.</p>
         <table class="table">
-          <tbody>${byCat.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
+          <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>
-        <h2>Neueste Umsätze</h2>
-        <ul class="tx-list">${txs.slice(0, 5).map(txRow).join('')}</ul>`;
+        <div class="liste-kopf" id="liste-kopf">
+          <h2>${katFilter ? `${esc(katFilter)} · ${esc(monthLabel(cur))} (${liste.length})` : 'Neueste Umsätze'}</h2>
+          ${katFilter ? '<button class="link link-edit" type="button" data-kat="">Filter aufheben</button>' : ''}
+        </div>
+        <ul class="tx-list">${liste.map(txRow).join('')}</ul>`;
     },
 
     transactions() {
@@ -200,7 +208,21 @@
     const el = e.target.closest('[data-tx]');
     if (el) editTx(el.dataset.tx);
     if (e.target.closest('[data-umstellen]')) umstellen();
+    const kat = e.target.closest('[data-kat]');
+    if (kat) filtereKategorie(kat.dataset.kat);
   });
+
+  // Nochmal antippen hebt den Filter auf.
+  function filtereKategorie(k) {
+    const vorher = katFilter;
+    katFilter = k === vorher ? '' : k;
+    render();
+    const zeile = [...$view.querySelectorAll('tr[data-kat]')].find((tr) => tr.dataset.kat === (k || vorher));
+    if (zeile) zeile.querySelector('button').focus({ preventScroll: true });
+    // Liegt die Liste unterhalb des Bildschirms, dorthin rollen.
+    const kopf = document.getElementById('liste-kopf');
+    if (katFilter && kopf.getBoundingClientRect().top > window.innerHeight * 0.6) kopf.scrollIntoView({ block: 'start' });
+  }
 
   function bind(route) {
     if (route === 'transactions') {
@@ -568,7 +590,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) suche = '';
+    if (zu) suche = katFilter = '';
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -578,7 +600,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = katFilter = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

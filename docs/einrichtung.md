@@ -13,7 +13,7 @@ Dauert einmalig etwa 15 Minuten, am besten am PC. Keys, Passwörter und E-Mail-A
 3. Das Ergebnis muss genau zwei Zeilen zeigen: Nadja und Robert.
 
 ## 3. Anmelden (auf jedem Gerät)
-App öffnen und mit E-Mail und Login-Passwort anmelden. Verbindungsdaten sind schon in der App. Steht oben „Demo-Modus“, dort auf **Zur Anmeldung** tippen.
+App öffnen und mit E-Mail und Login-Passwort anmelden. Verbindungsdaten sind schon in der App.
 
 ## 4. Finanz-Passwort festlegen (nur einmal, auf einem Gerät)
 1. Gemeinsames Finanz-Passwort wählen, am besten vier oder mehr zufällige Wörter.

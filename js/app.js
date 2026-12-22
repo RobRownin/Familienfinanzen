@@ -87,7 +87,6 @@
           <button class="btn" id="add-cash">+ Bargeld</button>
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
-        ${S.isDemo ? '<p class="muted small">Import testen: <button class="link link-edit" type="button" id="csv-demo">Erfundene ING-Datei laden</button></p>' : ''}
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
         <ul class="tx-list" id="tx-list">${gefunden().map(txRow).join('')}</ul>
         <p class="muted small">Der CSV-Import liest bisher das Girokonto der ING.</p>`;
@@ -147,16 +146,9 @@
     },
 
     settings() {
-      const st = S.settings;
-      const offen = S.zustand === 'offen';
       return `
         <h1>Einstellungen</h1>
         <section class="card">
-          <h2>Modus</h2>
-          <label class="radio"><input type="radio" name="mode" value="demo" ${st.mode === 'demo' ? 'checked' : ''}> Demo (erfundene Daten, nur dieser Browser)</label>
-          <label class="radio"><input type="radio" name="mode" value="live" ${st.mode === 'live' ? 'checked' : ''}> Echt (verschlüsselt in Supabase)</label>
-        </section>
-        ${!S.isDemo && offen ? `<section class="card">
           <h2>Sicherheit</h2>
           <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe.</p>
           <button class="btn" id="lock">Jetzt sperren</button>
@@ -164,13 +156,12 @@
           <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
           <button class="btn" id="new-code">Neuer Notfall-Code</button>
           <button class="btn btn-ghost" id="logout">Abmelden</button>
-        </section>` : ''}
-        ${offen ? `<section class="card">
+        </section>
+        <section class="card">
           <h2>Backup</h2>
-          ${S.isDemo ? '' : '<p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>'}
+          <p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>
           <button class="btn" id="backup-export">JSON exportieren</button>
           <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
-          ${S.isDemo ? '<button class="btn btn-ghost" id="reset-demo">Demo-Daten zurücksetzen</button>' : ''}
         </section>
         <section class="card">
           <h2>Kategorien (${S.categories().length})</h2>
@@ -181,7 +172,7 @@
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
           <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
-        </section>` : ''}
+        </section>
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
   };
@@ -189,7 +180,7 @@
   const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
 
   function emptyState() {
-    return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. ${S.isDemo ? '' : 'Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.'}</p>`;
+    return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.</p>`;
   }
 
   function titleCase(s) {
@@ -224,8 +215,6 @@
         if (file) tun(null, async () => importCsv(window.BankCsv.dekodieren(await file.arrayBuffer())));
         e.target.value = ''; // dieselbe Datei lässt sich danach nochmal wählen
       });
-      const probe = document.getElementById('csv-demo');
-      if (probe) probe.addEventListener('click', () => tun(probe, () => importCsv(window.DEMO_ING_CSV())));
     }
     if (route === 'review') {
       document.querySelectorAll('.rule-form').forEach((f) => f.addEventListener('submit', (e) => {
@@ -240,15 +229,13 @@
         const rows = [['Datum', 'Konto', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
           S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
-        download(`umsaetze-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
+        download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
     }
     if (route === 'settings') {
-      document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { S.setMode(r.value); start(); }));
-      if (S.zustand !== 'offen') return;
-      if (!S.isDemo) bindSicherheit();
+      bindSicherheit();
       document.getElementById('backup-export').addEventListener('click', (e) => tun(e.target, async () => {
-        download(`familienfinanzen-backup-${S.isDemo ? 'demo-' : ''}${new Date().toISOString().slice(0, 10)}.json`, await S.exportBackup(), 'application/json');
+        download(`familienfinanzen-backup-${new Date().toISOString().slice(0, 10)}.json`, await S.exportBackup(), 'application/json');
         S.backupErledigt();
       }));
       document.getElementById('backup-import').addEventListener('change', async (e) => {
@@ -261,13 +248,11 @@
           });
           if (!p) return;
           const vom = p.vom ? new Date(p.vom).toLocaleDateString('de-DE') : 'unbekannt';
-          if (!await dialog('Backup einspielen?', `<p>Backup vom ${esc(vom)} mit ${p.anzahl} Umsätzen. Es ersetzt den aktuellen Stand${S.isDemo ? '' : ' für euch beide'}. Neuere Einträge gehen verloren.</p>`, 'Ersetzen')) return;
+          if (!await dialog('Backup einspielen?', `<p>Backup vom ${esc(vom)} mit ${p.anzahl} Umsätzen. Es ersetzt den aktuellen Stand für euch beide. Neuere Einträge gehen verloren.</p>`, 'Ersetzen')) return;
           await S.einspielen(p);
           toast('Backup eingespielt.');
         });
       });
-      const reset = document.getElementById('reset-demo');
-      if (reset) reset.addEventListener('click', () => { S.resetDemo(); toast('Demo-Daten zurückgesetzt.'); render(); });
       const neueKat = document.getElementById('add-cat');
       if (neueKat) neueKat.addEventListener('click', addCategory);
       document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
@@ -310,7 +295,7 @@
   // Zeigt erst, was in der Datei neu ist, und speichert nach Bestätigung.
   async function importCsv(text) {
     const { konto, umsaetze, unlesbar } = window.BankCsv.lesen(text);
-    if (!S.isDemo) await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
+    await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
     const konten = S.accounts().filter((a) => a.type === 'bank');
     const bekannt = konten.find((a) => a.kennung === konto.kennung);
     const anzahl = (n) => `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}`;
@@ -349,7 +334,7 @@
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
       return;
     }
-    const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen${S.isDemo ? '' : ' und gilt für euch beide'}.</p>`;
+    const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 
@@ -363,7 +348,7 @@
       <ul class="import-list">${paare.map(([a, b]) => `<li><span>${esc(a)} → <b>${esc(b)}</b></span></li>`).join('')}</ul>
       <p>Angepasst werden ${n(p.regeln.length, 'Regel', 'Regeln')} und ${n(p.umsaetze.length, 'Umsatz', 'Umsätze')} mit fester Kategorie. Es geht kein Eintrag verloren.</p>
       ${p.bleibt.length ? `<p class="muted small">Noch in Benutzung und deshalb weiter da: ${esc(p.bleibt.join(', '))}.</p>` : ''}
-      ${S.isDemo ? '' : '<p class="muted small">Gilt für euch beide. Am besten vorher unter Einstellungen ein Backup exportieren.</p>'}`, 'Übernehmen');
+      <p class="muted small">Gilt für euch beide. Am besten vorher unter Einstellungen ein Backup exportieren.</p>`, 'Übernehmen');
     if (ok) tun(null, async () => { await S.kategorienUmstellen(); toast('Neue Kategorien übernommen.'); });
   }
 
@@ -431,7 +416,7 @@
     if (knopf && knopf.disabled) return;
     if (knopf) knopf.disabled = true;
     try { await fn(); render(); } catch (err) {
-      if (err.code === 'login' && S.zustand === 'offen' && !S.isDemo) { await S.abmelden(); render(); }
+      if (err.code === 'login' && S.zustand === 'offen') { await S.abmelden(); render(); }
       if (err.code === 'konflikt' && S.zustand === 'offen') render(); // neuer Stand ist schon geladen
       if (knopf) knopf.disabled = false;
       toast(err.message);
@@ -459,7 +444,7 @@
     });
   }
 
-  // ---------- Zugang im Modus "Echt" ----------
+  // ---------- Zugang ----------
   let startFehler = '';
   let codeNeu = '';        // nur im Speicher, bis der Tresor angelegt ist
   let mitCode = false;     // Öffnen mit Notfall-Code statt Passwort
@@ -484,7 +469,7 @@
     login: () => `<h1>Anmelden</h1><form class="card" id="gate">
       <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
       <label>Login-Passwort<input name="pw" type="password" autocomplete="current-password" required></label>
-      <button class="btn btn-primary">Anmelden</button><button class="btn btn-ghost" type="button" id="to-demo">Demo ansehen</button></form>`,
+      <button class="btn btn-primary">Anmelden</button></form>`,
     'gesperrt-konto': () => `<h1>Noch nicht freigeschaltet</h1><p>${esc(S.email)} steht nicht in der Mitgliederliste. Bitte in Supabase das Skript „mitglieder_eintragen“ ausführen.</p>
       <button class="btn btn-primary" id="retry">Nochmal prüfen</button><button class="btn btn-ghost" id="logout">Abmelden</button>`,
     einrichten: () => (codeNeu
@@ -503,7 +488,6 @@
   function bindZugang() {
     const klick = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => fn(el)); };
     klick('retry', start);
-    klick('to-demo', () => { S.setMode('demo'); start(); });
     klick('logout', (el) => tun(el, abmelden));
     klick('back', () => { codeNeu = pwNeu = ''; render(); });
     klick('toggle-code', () => { mitCode = !mitCode; render(); });
@@ -557,16 +541,13 @@
     });
   }
 
-  // Beim Öffnen der App und nach einem Moduswechsel.
+  // Beim Öffnen der App.
   async function start() {
     startFehler = ''; codeNeu = pwNeu = ''; mitCode = false;
     render();
-    if (S.isDemo) return;
     try { await S.pruefen(); } catch (err) { if (S.zustand === 'start') startFehler = err.message; else toast(err.message); }
     render();
   }
-
-  document.getElementById('to-login').addEventListener('click', () => { S.setMode('live'); location.hash = '#/dashboard'; start(); });
 
   // Automatische Sperre
   let zuletzt = Date.now();
@@ -575,7 +556,7 @@
   function sperrePruefen() {
     if (!abgelaufen()) return;
     zuletzt = Date.now();
-    if (S.isDemo || S.zustand !== 'offen') return;
+    if (S.zustand !== 'offen') return;
     document.querySelectorAll('dialog').forEach((d) => d.remove());
     S.sperren();
     render();
@@ -586,14 +567,11 @@
   // ---------- Router ----------
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
-    const zu = S.zustand !== 'offen' && route !== 'settings';
+    const zu = S.zustand !== 'offen';
     if (zu) suche = '';
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
-    document.getElementById('demo-banner').hidden = !S.isDemo;
-    document.getElementById('mode-badge').textContent = S.isDemo ? 'DEMO' : 'ECHT';
-    document.getElementById('mode-badge').className = 'badge ' + (S.isDemo ? 'badge-demo' : 'badge-live');
     const open = S.transactions().filter((t) => !t.category).length;
     const rc = document.getElementById('review-count');
     rc.hidden = !open;

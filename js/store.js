@@ -99,6 +99,21 @@ window.Store = (function () {
     }
   }
 
+  async function aendern(art, id, werte) {
+    const liste = ARTEN[art];
+    const neu = { ...data[liste].find((o) => o.id === id), ...werte };
+    if (!istDemo()) {
+      const k = key;
+      const [zeile] = await verschluesseln([{ art, ...neu }]);
+      const version = await mitKonflikt(() => window.Supa.aendern(zeile, versionen.get(id)));
+      if (key !== k) return; // inzwischen gesperrt
+      versionen.set(id, version);
+    }
+    data[liste] = data[liste].map((o) => (o.id === id ? neu : o));
+    sortieren();
+    if (istDemo()) saveDemo();
+  }
+
   load();
 
   return {
@@ -111,6 +126,7 @@ window.Store = (function () {
     accounts: () => data.accounts,
     categories: () => data.categories,
     rules: () => data.rules,
+    rule: (id) => data.rules.find((r) => r.id === id),
     account: (id) => data.accounts.find((a) => a.id === id),
     cashAccount: () => data.accounts.find((a) => a.type === 'cash'),
 
@@ -125,19 +141,8 @@ window.Store = (function () {
     addRule: (rule) => anlegen('regel', { ...rule, erstellt: Date.now() }, 'r'),
     addTransaction: (tx) => anlegen('umsatz', { ...tx }, 'tx'),
 
-    async updateTransaction(id, werte) {
-      const neu = { ...this.transaction(id), ...werte };
-      if (!istDemo()) {
-        const k = key;
-        const [zeile] = await verschluesseln([{ art: 'umsatz', ...neu }]);
-        const version = await mitKonflikt(() => window.Supa.aendern(zeile, versionen.get(id)));
-        if (key !== k) return; // inzwischen gesperrt
-        versionen.set(id, version);
-      }
-      data.transactions = data.transactions.map((t) => (t.id === id ? neu : t));
-      sortieren();
-      if (istDemo()) saveDemo();
-    },
+    updateRule: (id, werte) => aendern('regel', id, werte),
+    updateTransaction: (id, werte) => aendern('umsatz', id, werte),
     async deleteTransaction(id) {
       if (!istDemo()) await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.transactions = data.transactions.filter((t) => t.id !== id);

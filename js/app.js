@@ -163,7 +163,7 @@
         </section>
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
-          <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category)}</span><button class="link" data-del-rule="${esc(r.id)}">Löschen</button></li>`).join('')}</ul>
+          <ul class="rule-list">${S.rules().map((r) => `<li><span><b>${esc(r.pattern)}</b> → ${esc(r.merchant)} · ${esc(r.category)}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>
         </section>` : ''}
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
@@ -240,6 +240,7 @@
       });
       const reset = document.getElementById('reset-demo');
       if (reset) reset.addEventListener('click', () => { S.resetDemo(); toast('Demo-Daten zurückgesetzt.'); render(); });
+      document.querySelectorAll('[data-edit-rule]').forEach((b) => b.addEventListener('click', () => editRule(b.dataset.editRule)));
       document.querySelectorAll('[data-del-rule]').forEach((b) => b.addEventListener('click', () => tun(b, () => S.deleteRule(b.dataset.delRule))));
     }
   }
@@ -285,6 +286,25 @@
     }
     const text = `<p><b>${esc(t.merchant || t.raw)}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen${S.isDemo ? '' : ' und gilt für euch beide'}.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
+  }
+
+  async function editRule(id) {
+    const r = S.rule(id);
+    if (!r) return;
+    const cats = S.categories();
+    const liste = cats.includes(r.category) ? cats : [r.category, ...cats];
+    const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
+    const fd = await dialog('Regel bearbeiten', `
+      <label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
+      <label>Händler<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
+      <label>Kategorie<select name="category" required>${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <p class="muted small">Gilt auch für vorhandene Umsätze. Von Hand geänderte Händler und Kategorien bleiben.</p>`, 'Speichern');
+    if (!fd) return;
+    tun(null, async () => {
+      await S.updateRule(id, { pattern: fd.get('pattern').trim(), merchant: fd.get('merchant').trim(), category: fd.get('category') });
+      const n = S.transactions().filter((t) => t.ruleId === id).length;
+      toast(`Regel geändert. Sie passt auf ${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}.`);
+    });
   }
 
   function toast(msg) {

@@ -105,7 +105,11 @@ label.radio input { width: auto; min-height: 0; }
 .rule-form { display: grid; grid-template-columns: 1fr; gap: 0 8px; margin-top: 8px; }
 @media (min-width: 720px) { .rule-form { grid-template-columns: 1fr 1fr 1fr auto; align-items: end; } }
 .rule-list { list-style: none; padding: 0; margin: 0; font-size: 14px; }
-.rule-list li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.rule-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+.rule-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rule-actions { display: flex; flex: none; gap: 4px; }
+.rule-actions .link { min-height: 40px; }
 
 .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
 .seg a { padding: 8px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }

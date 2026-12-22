@@ -55,6 +55,12 @@ window.Rules = {
     });
   },
 
+  // Rules with the same pattern, ignoring case and spaces. exceptId: the rule being edited.
+  gleiche(pattern, rules, exceptId) {
+    const p = this.ohneLeer(pattern);
+    return p ? rules.filter((r) => r.id !== exceptId && this.ohneLeer(r.pattern) === p) : [];
+  },
+
   match(tx, rules) {
     const raw = this.normalise(tx.raw);
     const aktiv = rules.filter((r) => r.pattern);

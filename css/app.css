@@ -97,8 +97,10 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px 16px; margin-bottom: 12px; }
 
+.hint-warn { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: 14px; overflow-wrap: anywhere; }
+.hint-warn[hidden] { display: none; }
 .rule-form { display: grid; grid-template-columns: 1fr; gap: 0 8px; margin-top: 8px; }
-@media (min-width: 720px) { .rule-form { grid-template-columns: 1fr 1fr 1fr auto; align-items: end; } }
+@media (min-width: 720px) { .rule-form { grid-template-columns: 1fr 1fr 1fr auto; align-items: end; } .rule-form .hint-warn { order: 1; } }
 .rule-list { list-style: none; padding: 0; margin: 0; font-size: 14px; }
 .rule-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 

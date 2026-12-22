@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.19.0)
+## Stand (v0.20.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
@@ -24,7 +24,8 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)
 - Regeln können einen zweiten Text verlangen, z. B. Versicherung und Kennzeichen. Beide müssen vorkommen, egal ob im Titel oder im Verwendungszweck. Solche Regeln haben Vorrang vor Regeln mit nur einem Text
-- Gibt es schon eine Regel mit dem gleichen Text, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
+- Regeln können nur für einen genauen Betrag gelten, z. B. ein Abo für 9,99 €, das die Bank nicht von anderen Käufen unterscheidet. Das Vorzeichen ist egal. Solche Regeln haben Vorrang vor Regeln ohne Betrag
+- Gibt es schon eine Regel mit dem gleichen Text und Betrag, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
 - Regeln stehen in den Einstellungen alphabetisch und lassen sich durchsuchen (Text, Händler, Kategorie)
 
 ## Aufbau

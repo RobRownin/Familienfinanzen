@@ -61,7 +61,7 @@
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
   function regelnSortiert() {
-    const abc = (a, b) => `${a.pattern} ${a.pattern2 || ''}`.localeCompare(`${b.pattern} ${b.pattern2 || ''}`, 'de', { numeric: true });
+    const abc = (a, b) => `${a.pattern} ${a.pattern2 || ''}`.localeCompare(`${b.pattern} ${b.pattern2 || ''}`, 'de', { numeric: true }) || (a.amount || 0) - (b.amount || 0);
     const gruppen = [...groupBy([...S.rules()].sort(abc), (r) => window.Rules.schluessel(r) || r.id).values()];
     const doppelt = gruppen.filter((g) => g.length > 1).flat();
     return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
@@ -70,7 +70,7 @@
   function regelListe() {
     const { doppelt, regeln } = regelnSortiert();
     const s = regelSuche.trim();
-    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.merchant, r.category || K.OHNE]));
+    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE]));
     return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
       <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
   }
@@ -96,7 +96,15 @@
   // Freiwilliger zweiter Text einer Regel, z. B. für mehrere Verträge beim selben Anbieter.
   const zweiterText = (r) => `<label>Und enthält auch (freiwillig)<input name="pattern2" value="${esc(r && r.pattern2)}" placeholder="z. B. Kennzeichen, Vertragsnummer" autocomplete="off"></label>
       <p class="muted small regel-hilfe">Mit zweitem Text gilt die Regel nur, wenn beide vorkommen, egal ob im Titel oder im Verwendungszweck.</p>`;
-  const regelWerte = (fd) => ({ pattern: fd.get('pattern').trim(), pattern2: fd.get('pattern2').trim() || null, merchant: fd.get('merchant').trim(), category: fd.get('category') });
+  // Freiwilliger Betrag, z. B. für ein Abo, das die Bank nicht von anderen Käufen unterscheidet.
+  // umsaetze: ihre Beträge stehen zum Antippen daneben, die häufigsten zuerst.
+  function betragFeld(r, umsaetze) {
+    const betraege = [...groupBy(umsaetze, (t) => window.Rules.cent(t.amount))].filter(([c]) => c).sort((a, b) => b[1].length - a[1].length).slice(0, 4).map(([c]) => c / 100);
+    return `<label>Nur bei Betrag in EUR (freiwillig)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${r && r.amount ? r.amount.toFixed(2) : ''}" placeholder="z. B. Abo-Preis" autocomplete="off"></label>
+      <div class="betrag-wahl">${betraege.map((b) => `<button class="btn" type="button" data-betrag="${b.toFixed(2)}" aria-label="Betrag ${money(b)} übernehmen">${money(b)}</button>`).join('')}</div>
+      <p class="muted small regel-hilfe">Mit Betrag gilt die Regel nur für genau diesen Betrag und hat Vorrang vor Regeln ohne Betrag.</p>`;
+  }
+  const regelWerte = (fd) => ({ pattern: fd.get('pattern').trim(), pattern2: fd.get('pattern2').trim() || null, amount: parseFloat(fd.get('amount')) || null, merchant: fd.get('merchant').trim(), category: fd.get('category') });
   function passtAuf(id) {
     const n = S.transactions().filter((t) => t.ruleId === id).length;
     return `Sie passt auf ${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}.`;
@@ -109,6 +117,7 @@
     <form class="rule-form" data-rule="${esc(g.regel ? g.regel.id : '')}">
       <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
       ${zweiterText(g.regel)}
+      ${betragFeld(g.regel, g.umsaetze)}
       <p class="hint-warn" data-doppelt role="status" hidden></p>
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(g.regel ? g.regel.merchant : titleCase(muster))}" required></label>
       ${katWahl()}
@@ -253,7 +262,7 @@
         </section>
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
-          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln haben den gleichen Text wie eine andere. Sie stehen oben, lösche die überzähligen.</p>` : ''}
+          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben, lösche die überzähligen.</p>` : ''}
           ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">` : ''}
           <div id="rule-list">${regelListe()}</div>
         </section>
@@ -267,16 +276,17 @@
     return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.</p>`;
   }
 
-  const regelText = (r) => `<b>${esc(r.pattern)}</b>${r.pattern2 ? ` und <b>${esc(r.pattern2)}</b>` : ''} → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}`;
+  const regelText = (r) => `<b>${esc(r.pattern)}</b>${r.pattern2 ? ` und <b>${esc(r.pattern2)}</b>` : ''}${r.amount ? ` nur bei <b>${money(r.amount)}</b>` : ''} → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}`;
 
-  // Zeigt beim Tippen, ob es schon eine Regel mit diesem Text gibt, und verhindert dann das Speichern.
-  // eigene: id der Regel, die das Formular ändert. Bleibt ihr Text gleich, geht Speichern immer.
+  // Zeigt beim Tippen, ob es schon eine Regel mit diesem Text und Betrag gibt, und verhindert dann das Speichern.
+  // eigene: id der Regel, die das Formular ändert. Bleiben Text und Betrag gleich, geht Speichern immer.
   function doppelteMelden(form, eigene, mitBearbeiten) {
     const feld = form.elements.pattern;
     const feld2 = form.elements.pattern2;
+    const betrag = form.elements.amount;
     const hinweis = form.querySelector('[data-doppelt]');
     const pruefen = () => {
-      const texte = { pattern: feld.value, pattern2: feld2.value };
+      const texte = { pattern: feld.value, pattern2: feld2.value, amount: parseFloat(betrag.value) || null };
       const [r] = window.Rules.gleiche(texte, S.rules(), eigene);
       const alt = S.rule(eigene);
       const unveraendert = alt && window.Rules.schluessel(alt) === window.Rules.schluessel(texte);
@@ -284,7 +294,11 @@
       hinweis.hidden = !r;
       hinweis.innerHTML = r ? `Diese Regel existiert schon: ${regelText(r)}${mitBearbeiten ? ` <button class="link link-edit" type="button" data-vorhandene="${esc(r.id)}">Vorhandene bearbeiten</button>` : ''}` : '';
     };
-    for (const f of [feld, feld2]) f.addEventListener('input', pruefen);
+    for (const f of [feld, feld2, betrag]) f.addEventListener('input', pruefen);
+    form.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-betrag]');
+      if (b) { betrag.value = b.dataset.betrag; pruefen(); }
+    });
     hinweis.addEventListener('click', (e) => {
       const b = e.target.closest('[data-vorhandene]');
       if (b) editRule(b.dataset.vorhandene);
@@ -559,6 +573,7 @@
     const antwort = dialog('Regel bearbeiten', `
       <label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
       ${zweiterText(r)}
+      ${betragFeld(r, S.transactions().filter((t) => t.ruleId === id))}
       <p class="hint-warn" data-doppelt role="status" hidden></p>
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>

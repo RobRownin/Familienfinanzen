@@ -3,7 +3,8 @@
 // (case-insensitive). First matching rule wins. Only if no rule fits the raw
 // text, the bank's payment reference (zweck) is searched as well. Rules with a second
 // text (pattern2) need both, each in the raw text or the reference, and go before all
-// others because they are more specific. Manual overrides on a
+// others because they are more specific. Rules with an amount (always positive, the
+// sign is ignored) need that exact amount and go before all rules without one. Manual overrides on a
 // transaction (merchant/category set by hand) always win over rules.
 window.Rules = {
   normalise(text) {
@@ -57,12 +58,18 @@ window.Rules = {
     });
   },
 
-  // Same key = same rule texts, ignoring case, spaces and the order of the two texts.
-  schluessel(rule) {
-    return [...new Set([rule.pattern, rule.pattern2].map((p) => this.ohneLeer(p)))].filter(Boolean).sort().join('\n');
+  cent(amount) {
+    return Math.round(Math.abs(amount) * 100);
   },
 
-  // Rules with the same texts as { pattern, pattern2 }. exceptId: the rule being edited.
+  // Same key = same rule texts, ignoring case, spaces and the order of the two texts,
+  // and the same amount (or none).
+  schluessel(rule) {
+    const texte = [...new Set([rule.pattern, rule.pattern2].map((p) => this.ohneLeer(p)))].filter(Boolean).sort().join('\n');
+    return texte && rule.amount ? `${texte}\n=${this.cent(rule.amount)}` : texte;
+  },
+
+  // Rules with the same texts and amount as { pattern, pattern2, amount }. exceptId: the rule being edited.
   gleiche(texte, rules, exceptId) {
     const k = this.schluessel(texte);
     return k ? rules.filter((r) => r.id !== exceptId && this.schluessel(r) === k) : [];
@@ -75,6 +82,11 @@ window.Rules = {
   },
 
   match(tx, rules) {
+    return this.matchText(tx, rules.filter((r) => r.amount && this.cent(r.amount) === this.cent(tx.amount)))
+      || this.matchText(tx, rules.filter((r) => !r.amount));
+  },
+
+  matchText(tx, rules) {
     const raw = this.normalise(tx.raw);
     const irgendwo = (p) => raw.includes(this.normalise(p)) || this.enthaeltLocker(raw, p) || (!!tx.zweck && this.imZweck(tx.zweck, p));
     const genau = rules.find((r) => r.pattern && r.pattern2 && irgendwo(r.pattern) && irgendwo(r.pattern2));

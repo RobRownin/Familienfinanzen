@@ -283,6 +283,7 @@
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
+          ${kontostandZeilen(txs, cur)}
         </div></div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
@@ -365,6 +366,7 @@
           <button class="btn" id="backup-export">JSON exportieren</button>
           <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
         </section>
+        ${kontenKarte()}
         <section class="card">
           <h2>Kategorien (${S.categories().length})</h2>
           ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
@@ -407,7 +409,7 @@
       const ein = sum(txs.filter((t) => !K.istAusgabe(t)));
       return { ein, aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs) };
     };
-    return { stand, ...fenster, jeMonat, werte };
+    return { alle, stand, ...fenster, jeMonat, werte };
   }
 
   function entwicklung() {
@@ -418,7 +420,7 @@
         <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
         <select id="jahr" class="${jahr ? 'active' : ''}" aria-label="Ganzes Jahr"><option value="">Jahr</option>${Z.jahre(a.stand).map((j) => `<option ${j === zeitraum ? 'selected' : ''}>${j}</option>`).join('')}</select>
       </div>`;
-    return `${wahl}${verlauf(a)}${auffaelliges(a)}${rangliste(a)}`;
+    return `${wahl}${verlauf(a)}${kontostaende(a)}${auffaelliges(a)}${rangliste(a)}`;
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst der Durchschnitt
@@ -459,7 +461,7 @@
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
-      <section class="verlauf ${daten.length > 6 ? 'viele' : ''}" aria-label="Verlauf ${esc(spanne(a.monate))}">
+      <section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
         <h2>Verlauf · ${esc(spanne(a.monate))}</h2>
         <div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
         <div class="v-diagramm">
@@ -473,6 +475,114 @@
         ${verlaufWerte(a, verlaufMonat)}
         ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
       </section>`;
+  }
+
+  // ---------- Kontostand ----------
+  const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash');
+  const mitStand = (txs) => bankkonten().map((konto) => ({ konto, v: window.Kontostand.verlauf(konto, txs) })).filter((x) => x.v);
+  const vortag = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+  const monatsende = (m) => `${m}-${Z.tageIm(m)}`;
+  const frueher = (a, b) => (a < b ? a : b);
+
+  // Übersicht: Stand am Ende des gezeigten Monats, im neuesten Monat der letzte bekannte
+  function kontostandZeilen(txs, m) {
+    const konten = mitStand(txs);
+    return konten.filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
+      const tag = frueher(monatsende(m), v.bis);
+      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
+    }).join('');
+  }
+
+  // Stände von Tag zu Tag in diesen Monaten. Der erste Wert ist der Stand davor.
+  function tagesstaende(v, monate) {
+    const punkte = [];
+    monate.forEach((m, i) => {
+      const tage = Z.tageIm(m);
+      for (let t = 1; t <= tage; t++) {
+        const datum = `${m}-${String(t).padStart(2, '0')}`;
+        if (datum < v.von || datum > v.bis) continue;
+        if (!punkte.length) punkte.push({ x: i + (t - 1) / tage, wert: v.am(vortag(datum)) });
+        punkte.push({ x: i + t / tage, datum, wert: v.am(datum) });
+      }
+    });
+    return punkte;
+  }
+
+  function kontostandWerte(a, konto, v, m) {
+    const p = tagesstaende(v, m ? [m] : a.monate);
+    const werte = p.map((x) => x.wert);
+    const zelle = (name, wert) => `<div><dt>${name}</dt><dd>${p.length ? money0(wert) : '–'}</dd></div>`;
+    return `<div class="karten-werte" data-werte="${esc(konto.id)}" data-monat="${m || ''}">
+        <div class="verlauf-titel"><b>${esc(m ? monthLabel(m) : spanne(a.monate))}</b><span class="muted small">${p.length ? `bis ${esc(dateDE(p[p.length - 1].datum))}` : 'keine Daten'}</span></div>
+        <dl class="verlauf-zahlen stand-zahlen">${zelle('Anfang', werte[0])}${zelle('Ende', werte[werte.length - 1])}${zelle('Tiefster', Math.min(...werte))}${zelle('Höchster', Math.max(...werte))}</dl>
+      </div>`;
+  }
+
+  function kontostaende(a) {
+    const konten = mitStand(a.alle);
+    if (!konten.length) {
+      return bankkonten().length ? `<section class="verlauf" id="kontostand"><h2>Kontostand</h2>
+        <p>Noch kein Kontostand bekannt.</p>
+        <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings">Einstellungen</a> ein.</p></section>` : '';
+    }
+    return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v)).join('')}</div>`;
+  }
+
+  // Stufenlinie, denn zwischen zwei Buchungen ändert sich der Stand nicht.
+  function kontostandKarte(a, konto, v) {
+    const titelText = `<h2>Kontostand · ${esc(konto.name)}</h2>`;
+    const punkte = tagesstaende(v, a.monate);
+    if (!punkte.length) return `<section class="verlauf">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section>`;
+    const werte = punkte.map((p) => p.wert);
+    const hoch = Math.max(...werte);
+    let tief = Math.min(...werte);
+    if (tief > 0 && tief < hoch * 0.4) tief = 0;
+    const schritt = Z.glatt(Math.max(1, (hoch - tief) / 3));
+    const unten = Math.floor(tief / schritt) * schritt;
+    const oben = Math.max(unten + schritt, Math.ceil(hoch / schritt) * schritt);
+    const y = (w) => ((w - unten) / (oben - unten)) * 100;
+    const x = (p) => (p.x / a.monate.length) * 100;
+    const linien = Array.from({ length: Math.round((oben - unten) / schritt) + 1 }, (_, i) => unten + i * schritt);
+    const pfad = punkte.map((p, i) => (i ? `H${x(p).toFixed(2)}V${(100 - y(p.wert)).toFixed(2)}` : `M${x(p).toFixed(2)} ${(100 - y(p.wert)).toFixed(2)}`)).join('');
+    const letzter = punkte[punkte.length - 1];
+    const beschreibung = (m) => {
+      const p = tagesstaende(v, [m]);
+      return `${monthLabel(m)}: ${p.length ? `Kontostand am ${dateDE(p[p.length - 1].datum)} ${money0(p[p.length - 1].wert)}` : 'keine Daten'}`;
+    };
+    return `
+      <section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
+        ${titelText}
+        <div class="v-diagramm">
+          <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
+          <div class="v-kurve v-haupt" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${pfad}"/></svg><span class="v-punkt" data-stil="left:${x(letzter).toFixed(2)}%;bottom:${y(letzter.wert).toFixed(2)}%"></span></div>
+          <div class="v-monate">${a.monate.map((m) => `<button type="button" class="v-monat" data-verlauf="${m}" aria-pressed="${m === verlaufMonat}" aria-label="${esc(beschreibung(m))}"><span class="v-haupt"></span><span class="v-name">${esc(monatKurz(m))}</span></button>`).join('')}</div>
+        </div>
+        ${kontostandWerte(a, konto, v, verlaufMonat)}
+        ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
+      </section>`;
+  }
+
+  async function kontostandEintragen(id) {
+    const konto = S.account(id);
+    const v = window.Kontostand.verlauf(konto, S.transactions());
+    const letzter = S.transactions().find((t) => t.accountId === id); // neueste zuerst
+    const datum = v ? v.bis : letzter ? letzter.date : Z.heute();
+    const fd = await dialog(`Kontostand · ${konto.name}`, `
+      <label>Datum<input name="datum" type="date" value="${esc(datum)}" required></label>
+      <label>Stand am Ende dieses Tages in EUR<input name="betrag" type="number" step="0.01" value="${v ? v.am(datum).toFixed(2) : ''}" required></label>
+      <p class="muted small">Daraus und aus den Umsätzen berechnet die App alle anderen Tage. Am genauesten ist ein Tag, bis zu dem alle Umsätze importiert sind. Der Wert ersetzt den bisherigen.</p>`, 'Speichern');
+    if (fd) tun(null, async () => { await S.kontostandSetzen(id, fd.get('datum'), parseFloat(fd.get('betrag'))); toast('Kontostand gespeichert.'); });
+  }
+
+  function kontenKarte() {
+    if (!bankkonten().length) return '';
+    const txs = S.transactions();
+    return `<section class="card"><h2>Kontostand</h2>
+          <p class="muted small">Kommt beim CSV-Import aus der Spalte „Saldo“. Fehlt sie, kannst du einen Stand von Hand eintragen.</p>
+          <ul class="rule-list">${bankkonten().map((k) => {
+            const v = window.Kontostand.verlauf(k, txs);
+            return `<li><span><b>${esc(k.name)}</b><br><span class="muted">${v ? `${money(v.am(v.bis))} am ${esc(dateDE(v.bis))}` : 'noch kein Stand'}</span></span><span class="rule-actions"><button class="link link-edit" type="button" data-kontostand="${esc(k.id)}">${v ? 'Ändern' : 'Eintragen'}</button></span></li>`;
+          }).join('')}</ul></section>`;
   }
 
   // Kategorien, die deutlich vom Üblichen abweichen: im letzten vollen Monat des Zeitraums und,
@@ -686,6 +796,8 @@
     if (wahl) pruefWaehlen(wahl);
     const fixRegel = e.target.closest('[data-fix-regel]');
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
+    const stand = e.target.closest('[data-kontostand]');
+    if (stand) kontostandEintragen(stand.dataset.kontostand);
     const art = e.target.closest('[data-regel-art]');
     if (art) {
       const y = window.scrollY;
@@ -724,7 +836,13 @@
     const el = document.getElementById('verlauf-werte');
     if (!el) return;
     const m = (e.target.closest('[data-verlauf]') || { dataset: {} }).dataset.verlauf || verlaufMonat;
-    if (el.dataset.monat !== m) el.outerHTML = verlaufWerte(auswertung(), m);
+    if (el.dataset.monat === m) return;
+    const a = auswertung();
+    el.outerHTML = verlaufWerte(a, m);
+    for (const { konto, v } of mitStand(a.alle)) {
+      const werte = $view.querySelector(`[data-werte="${CSS.escape(konto.id)}"]`);
+      if (werte) werte.outerHTML = kontostandWerte(a, konto, v, m);
+    }
   });
 
   // Anderer Monat in der Übersicht. Der Filter bleibt, damit sich z. B. eine Kategorie vergleichen lässt.
@@ -806,7 +924,7 @@
       selektor = `[data-dim="${d.dim}"]`;
     } else if (d.verlauf) {
       verlaufMonat = verlaufMonat === d.verlauf ? '' : d.verlauf;
-      selektor = `[data-verlauf="${d.verlauf}"]`;
+      selektor = `[data-karte="${CSS.escape(el.closest('[data-karte]').dataset.karte)}"] [data-verlauf="${d.verlauf}"]`;
     } else if (d.alle) {
       if (d.alle === 'zeilen') alleZeilen = true; else alleUmsaetze = true;
     } else {
@@ -983,16 +1101,19 @@
 
   // Zeigt erst, was in der Datei neu ist, und speichert nach Bestätigung.
   async function importCsv(text) {
-    const { konto, umsaetze, unlesbar } = window.BankCsv.lesen(text);
+    const { konto, umsaetze, unlesbar, staende } = window.BankCsv.lesen(text);
     await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
     const konten = S.accounts().filter((a) => a.type === 'bank');
     const bekannt = konten.find((a) => a.kennung === konto.kennung);
     const anzahl = (n) => `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}`;
     const neueFuer = (id) => window.BankCsv.neue(umsaetze, id ? S.transactions().filter((t) => t.accountId === id) : []);
+    const neuerStand = (id) => staende.length > 0 && (!id || !!S.neueStaende(id, staende));
+    const letzter = staende[staende.length - 1];
     const vorschau = (id) => {
       const neu = neueFuer(id).map((t) => S.mitRegeln(t));
       const offen = neu.filter((t) => !t.category).length;
       return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
+        <p class="small">${letzter ? `Kontostand am ${esc(dateDE(letzter.datum))}: <b>${money(letzter.betrag)}</b>${neuerStand(id) ? ', wird übernommen' : ', schon bekannt'}` : 'Ohne Kontostand: In der Datei steht kein passender Saldo.'}</p>
         ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
         <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${markenZeichen(t)}${esc(t.merchant || titelKurz(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
     };
@@ -1002,7 +1123,7 @@
     const auswahl = document.querySelector('dialog select[name=konto]');
     const zeigen = () => {
       document.getElementById('import-vorschau').innerHTML = vorschau(auswahl.value);
-      auswahl.form.querySelector('[value=ok]').disabled = !neueFuer(auswahl.value).length;
+      auswahl.form.querySelector('[value=ok]').disabled = !neueFuer(auswahl.value).length && !neuerStand(auswahl.value);
     };
     auswahl.addEventListener('change', zeigen);
     zeigen();
@@ -1010,8 +1131,9 @@
     if (!fd) return;
     const id = fd.get('konto');
     const neu = neueFuer(id);
-    await S.importieren(id ? { id } : konto, neu);
-    toast(`${anzahl(neu.length)} importiert.`);
+    const mitKontostand = neuerStand(id);
+    await S.importieren(id ? { id } : konto, neu, staende);
+    toast([neu.length || !mitKontostand ? `${anzahl(neu.length)} importiert.` : '', mitKontostand ? 'Kontostand übernommen.' : ''].filter(Boolean).join(' '));
   }
 
   async function editTx(id) {
@@ -1293,7 +1415,8 @@
     window.scrollTo(0, 0);
     // Mit Kategorie geht es direkt zu ihren Umsätzen. Oben bleibt Platz für die feste Leiste.
     const kopf = katFilter && document.getElementById('liste-kopf');
-    if (kopf) window.scrollTo(0, kopf.getBoundingClientRect().top - 80);
+    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand'));
+    if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
   });
   start();
 

@@ -8,13 +8,14 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.28.0)
+## Stand (v0.29.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
 - Übersicht vergleicht Einnahmen und Ausgaben mit dem Vormonat, im laufenden Monat nur bis zum gleichen Tag
 - Auswertung „Auffälliges“: Kategorien, die mindestens 30 € und 30 % vom Üblichen (mittlerer Wert der bis zu sechs vollen Monate davor) abweichen
 - Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich
+- Kontostand: Die App liest beim ING-Import die Spalte „Saldo“ (sonst von Hand in den Einstellungen) und rechnet daraus mit den Umsätzen den Verlauf. Er steht in der Übersicht und als Kurve in der Auswertung. Passen Stand und Umsätze nicht zusammen, kommt ein Hinweis
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um
@@ -45,6 +46,7 @@ js/kategorien.js      Kategorienliste und Umstellung früherer Namen
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/fixkosten.js       Wiederkehrende Umsätze zusammenfassen
 js/zeitraum.js        Zeiträume, volle Monate und Vergleiche der Auswertung
+js/kontostand.js      Verlauf des Kontostands aus bekannten Ständen und Umsätzen
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
 js/tresor.js          Verschlüsselung im Browser
 js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)

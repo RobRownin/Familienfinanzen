@@ -62,11 +62,12 @@ window.BankCsv = (function () {
     const kopf = z[kopfNr];
     const angabe = (name) => (z.slice(0, kopfNr).find((f) => f[0] === name) || [])[1] || '';
     const spalte = (name) => kopf.indexOf(name);
-    const sp = { partner: spalte('Auftraggeber/Empfänger'), art: spalte('Buchungstext'), zweck: spalte('Verwendungszweck'), ref: spalte('Referenz'), betrag: spalte('Betrag') };
+    const sp = { partner: spalte('Auftraggeber/Empfänger'), art: spalte('Buchungstext'), zweck: spalte('Verwendungszweck'), ref: spalte('Referenz'), betrag: spalte('Betrag'), saldo: spalte('Saldo') };
     if (sp.partner < 0) throw new Error('In der Datei fehlt die Spalte „Auftraggeber/Empfänger“.');
 
     const umsaetze = [];
     const unlesbar = []; // Zeilennummern
+    const salden = []; // Kontostand nach jeder Buchung
     z.slice(kopfNr + 1).forEach((f, i) => {
       if (f.every((x) => !x)) return;
       const wert = (s) => (s < 0 ? '' : (f[s] || '').replace(/\s+/g, ' '));
@@ -75,6 +76,7 @@ window.BankCsv = (function () {
       // "Währung" gibt es zweimal, die zum Betrag steht direkt dahinter.
       const waehrung = kopf[sp.betrag + 1] === 'Währung' ? wert(sp.betrag + 1) : 'EUR';
       if (!date || amount === null || waehrung !== 'EUR') { unlesbar.push(kopfNr + i + 2); return; }
+      salden.push({ date, amount, saldo: betrag(wert(sp.saldo)) });
       const partner = wert(sp.partner);
       const zweck = wert(sp.zweck);
       const haendler = /paypal/i.test(partner) ? paypalHaendler(zweck) : null;
@@ -86,7 +88,7 @@ window.BankCsv = (function () {
     const name = angabe('Kontoname') || 'Girokonto';
     // Daran erkennt die App das Konto beim nächsten Import wieder.
     const kennung = [bank, name, ohneLeer(angabe('IBAN')).slice(-4)].join('|');
-    return { konto: { name: `${bank} ${name}`, kennung }, umsaetze, unlesbar };
+    return { konto: { name: `${bank} ${name}`, kennung }, umsaetze, unlesbar, staende: window.Kontostand.ausDatei(salden) };
   }
 
   const schluessel = (t) => [t.date, Math.round(t.amount * 100), ohneLeer(t.partner), ohneLeer(t.zweck), ohneLeer(t.ref)].join('|');

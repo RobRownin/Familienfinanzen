@@ -118,6 +118,8 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .seg button { border: 0; background: none; font: inherit; cursor: pointer; min-height: 40px; }
 .seg a, .seg button { padding: 8px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }
 .seg a.active, .seg button.active { background: var(--accent-soft); color: var(--accent); }
+.seg-regeln { margin: 8px 0 4px; max-width: 100%; }
+@media (max-width: 480px) { .seg-regeln { display: flex; } .seg-regeln button { flex: 1 1 auto; padding: 8px 6px; } }
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; background: var(--surface); border-top: 1px solid var(--line);

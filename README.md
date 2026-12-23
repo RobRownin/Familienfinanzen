@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.22.1)
+## Stand (v0.23.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
@@ -27,9 +27,9 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Regeln können einen zweiten Text verlangen, z. B. Versicherung und Kennzeichen. Beide müssen vorkommen, egal ob im Titel oder im Verwendungszweck. Solche Regeln haben Vorrang vor Regeln mit nur einem Text
 - Regeln können nur für einen genauen Betrag gelten, z. B. ein Abo für 9,99 €, das die Bank nicht von anderen Käufen unterscheidet. Das Vorzeichen ist egal. Solche Regeln haben Vorrang vor Regeln ohne Betrag
 - Gibt es schon eine Regel mit dem gleichen Text und Betrag, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
-- Regeln haben ein Feld „Wiederkehrend“ (monatlich, vierteljährlich, halbjährlich, jährlich) für Abos und Verträge. Am einzelnen Umsatz lässt es sich von Hand ändern. Ein Symbol in der Umsatzliste zeigt, was fix ist
+- Regeln haben ein Feld „Regelmäßig wiederkehrend“ (monatlich, vierteljährlich, halbjährlich, jährlich) für Abos und Verträge. Am einzelnen Umsatz lässt es sich von Hand ändern. Ein Symbol in der Umsatzliste zeigt, was fix ist
 - Übersicht teilt die Ausgaben in „Fix“ und „Flexibel“, „Auswertung“ hat eine Liste „Fixkosten“ mit Summe pro Monat und Jahr. Bleibt eine Abbuchung aus, steht der Eintrag unter „Vermutlich beendet“
-- Regeln stehen in den Einstellungen alphabetisch und lassen sich durchsuchen (Text, Händler, Kategorie)
+- Regeln stehen in den Einstellungen alphabetisch und lassen sich durchsuchen (Text, Händler, Kategorie). Umschalter „Alle“, „Regelmäßig wiederkehrend“ und „Sonstige“, auch zusammen mit der Suche
 
 ## Aufbau
 ```

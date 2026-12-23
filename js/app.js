@@ -34,8 +34,9 @@
   // Dasselbe neben dem PayPal-Zeichen, dort muss „PayPal“ nicht noch einmal stehen.
   const titelKurz = (raw) => (window.Rules.ohneHaendler(raw) ? 'Händler unbekannt' : raw);
 
-  // Kleines blaues Zeichen vor dem Namen: mit PayPal bezahlt
-  const ppZeichen = (t) => (window.Rules.istPaypal(t) ? '<span class="pp" role="img" aria-label="PayPal" title="PayPal">PP</span>' : '');
+  // Kleine Zeichen vor dem Namen: blaues „PP“ für PayPal, braunes „A“ für Amazon
+  const marken = (t) => [window.Rules.istPaypal(t) && 'PayPal', window.Rules.istAmazon(t) && 'Amazon'].filter(Boolean);
+  const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
 
   // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
   const ueberschrift = (t) => t.beschreibung || t.merchant || titelKurz(t.raw);
@@ -47,7 +48,7 @@
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
-        <span class="tx-merchant">${ppZeichen(t)}${esc(ueberschrift(t))}</span>
+        <span class="tx-merchant">${markenZeichen(t)}${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
@@ -63,7 +64,7 @@
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
-  let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
+  let nurMarke = ''; // Filter unter „Prüfen“ und „Umsätze“: '' (alle), 'PayPal' oder 'Amazon', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
@@ -75,15 +76,30 @@
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function zuruecksetzen() {
-    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = '';
+    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = nurMarke = '';
     pruefOffen = zeileOffen = null;
-    nurPaypal = alleZeilen = alleUmsaetze = tabelleOffen = false;
+    alleZeilen = alleUmsaetze = tabelleOffen = false;
   }
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), window.Rules.istPaypal(t) ? 'PayPal' : '', t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
+  // Umschalter „Alle“/„PayPal“/„Amazon“. Zeigt nur Zeichen, die in alle vorkommen, die Zahlen zählen in txs.
+  const mitMarke = (txs, m = nurMarke) => (m ? txs.filter((t) => marken(t).includes(m)) : txs);
+  function markenWahl(alle, txs = alle) {
+    const da = ['PayPal', 'Amazon'].filter((m) => m === nurMarke || mitMarke(alle, m).length);
+    if (!da.length) return '';
+    return `<div class="seg seg-marken" role="group" aria-label="Umsätze filtern">${['', ...da].map((m) => `<button type="button" class="${m === nurMarke ? 'active' : ''}" data-marke="${m}" aria-pressed="${m === nurMarke}">${m || 'Alle'} (${mitMarke(txs, m).length})</button>`).join('')}</div>`;
+  }
+
+  function umsatzListe() {
+    const treffer = gefunden();
+    const liste = mitMarke(treffer);
+    return `${markenWahl(S.transactions(), treffer)}
+        ${liste.length ? `<ul class="tx-list" id="tx-list">${liste.map(txRow).join('')}</ul>` : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
+  }
+
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -261,29 +277,27 @@
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
-        <ul class="tx-list" id="tx-list">${gefunden().map(txRow).join('')}</ul>
+        <div id="umsatz-liste">${umsatzListe()}</div>
         <p class="muted small">Der CSV-Import liest bisher das Girokonto der ING.</p>`;
     },
 
     review() {
       const offen = S.transactions().filter((t) => !t.category);
-      const paypal = offen.filter((t) => window.Rules.istPaypal(t));
-      const all = nurPaypal ? paypal : offen;
-      // One entry per distinct raw text (ignoring spaces), with count and total. PayPal separately, so the badge is always right.
-      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${window.Rules.istPaypal(t) ? 'PP' : ''}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
+      const all = mitMarke(offen);
+      // One entry per distinct raw text (ignoring spaces), with count and total. PayPal and Amazon separately, so the badges are always right.
+      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${marken(t).join()}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
       if (!offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
-      const filter = (an, text, n) => `<button type="button" class="${an === nurPaypal ? 'active' : ''}" data-paypal="${an ? 1 : 0}" aria-pressed="${an === nurPaypal}">${text} (${n})</button>`;
       return `
         <h1>Prüfen</h1>
         <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
-        ${paypal.length || nurPaypal ? `<div class="seg" role="group" aria-label="Umsätze filtern">${filter(false, 'Alle', offen.length)}${filter(true, 'PayPal', paypal.length)}</div>` : ''}
-        ${open.length ? '' : '<p class="ok">Alle PayPal-Umsätze haben eine Kategorie.</p>'}
+        ${markenWahl(offen)}
+        ${open.length ? '' : `<p class="ok">Alle ${nurMarke}-Umsätze haben eine Kategorie.</p>`}
         <ul class="tx-list" ${open.length ? '' : 'hidden'}>${open.map((g) => {
           const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
           <li class="tx review-item" data-key="${esc(g.key)}">
-            <div class="tx-main"><span class="tx-merchant">${ppZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
+            <div class="tx-main"><span class="tx-merchant">${markenZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
             ${g.zweck ? `<span class="tx-raw">${esc(g.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${g.count === 1 ? esc(dateDE(g.date)) : `${g.count}× · zuletzt ${esc(dateDE(g.date))}`}</span></div>
             <div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>
@@ -553,7 +567,7 @@
     if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
     const zeile = (f) => `<li><details class="fix" data-fix="${esc(f.key)}" ${f.key === fixOffen ? 'open' : ''}>
       <summary class="tx">
-        <span class="tx-main"><span class="tx-merchant">${ppZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
+        <span class="tx-main"><span class="tx-merchant">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
         <span class="tx-sub"><span>${money(f.betrag)} ${F.name(f.turnus)}${f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : ''}</span><span class="chip ${f.neu.category ? '' : 'chip-warn'}">${esc(f.neu.category || K.OHNE)}</span></span>
         <span class="tx-raw">${f.regel ? `${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}</span>
       </summary>
@@ -648,13 +662,13 @@
       stehenBleiben(y);
       $view.querySelector(`[data-regel-art="${regelArt}"]`).focus({ preventScroll: true });
     }
-    const pp = e.target.closest('[data-paypal]');
-    if (pp) {
-      nurPaypal = pp.dataset.paypal === '1';
+    const mk = e.target.closest('[data-marke]');
+    if (mk) {
+      nurMarke = mk.dataset.marke;
       pruefOffen = null;
       render();
-      // Ohne offene PayPal-Umsätze verschwinden die Knöpfe beim Zurückschalten.
-      ($view.querySelector(`[data-paypal="${pp.dataset.paypal}"]`) || $view).focus({ preventScroll: true });
+      // Ohne passende Umsätze verschwinden die Knöpfe beim Zurückschalten.
+      ($view.querySelector(`[data-marke="${nurMarke}"]`) || $view).focus({ preventScroll: true });
     }
   });
 
@@ -760,7 +774,7 @@
       const q = document.getElementById('q');
       q.addEventListener('input', () => {
         suche = q.value;
-        document.getElementById('tx-list').innerHTML = gefunden().map(txRow).join('');
+        document.getElementById('umsatz-liste').innerHTML = umsatzListe();
       });
       document.getElementById('add-cash').addEventListener('click', addCash);
       document.getElementById('csv-import').addEventListener('change', (e) => {
@@ -894,7 +908,7 @@
       const offen = neu.filter((t) => !t.category).length;
       return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
         ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
-        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${ppZeichen(t)}${esc(t.merchant || titelKurz(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
+        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${markenZeichen(t)}${esc(t.merchant || titelKurz(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
     };
     const wahl = dialog('CSV importieren', `
       <label>Konto<select name="konto">${konten.map((a) => `<option value="${esc(a.id)}" ${a === bekannt ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}${bekannt ? '' : `<option value="" selected>Neu anlegen: ${esc(konto.name)}</option>`}</select></label>
@@ -925,7 +939,7 @@
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
       return;
     }
-    const text = `<p>${ppZeichen(t)}<b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
+    const text = `<p>${markenZeichen(t)}<b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 

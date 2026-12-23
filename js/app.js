@@ -34,7 +34,7 @@
   const ueberschrift = (t) => t.beschreibung || t.merchant || titel(t.raw);
 
   // Kleines Symbol für wiederkehrende Umsätze
-  const fixSymbol = (turnus) => (turnus ? `<svg class="fix-symbol" viewBox="0 0 24 24" role="img" aria-label="Wiederkehrend: ${F.name(turnus)}"><title>Wiederkehrend: ${F.name(turnus)}</title><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/></svg>` : '');
+  const fixSymbol = (turnus) => (turnus ? `<svg class="fix-symbol" viewBox="0 0 24 24" role="img" aria-label="Regelmäßig wiederkehrend: ${F.name(turnus)}"><title>Regelmäßig wiederkehrend: ${F.name(turnus)}</title><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/></svg>` : '');
 
   function txRow(t) {
     const acc = S.account(t.accountId);
@@ -58,6 +58,7 @@
   let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
+  let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
@@ -73,8 +74,17 @@
     return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
   }
 
+  const REGEL_ARTEN = { '': 'Alle', fix: 'Regelmäßig wiederkehrend', sonstige: 'Sonstige' };
+  const regelnDerArt = (art, regeln) => regeln.filter((r) => !art || (art === 'fix') === !!r.turnus);
+
+  function regelArtWahl() {
+    return `<div class="seg seg-regeln" role="group" aria-label="Regeln filtern">${Object.entries(REGEL_ARTEN).map(([art, text]) => `<button type="button" class="${art === regelArt ? 'active' : ''}" data-regel-art="${art}" aria-pressed="${art === regelArt}">${text} (${regelnDerArt(art, S.rules()).length})</button>`).join('')}</div>`;
+  }
+
   function regelListe() {
-    const { doppelt, regeln } = regelnSortiert();
+    const { doppelt, regeln: alle } = regelnSortiert();
+    const regeln = regelnDerArt(regelArt, alle);
+    if (alle.length && !regeln.length) return `<p class="muted small" role="status">${regelArt === 'fix' ? 'Noch keine regelmäßig wiederkehrende Regel. Den Rhythmus wählst du beim Bearbeiten einer Regel unter „Regelmäßig wiederkehrend“.' : 'Alle Regeln sind regelmäßig wiederkehrend.'}</p>`;
     const s = regelSuche.trim();
     const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
     return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
@@ -115,7 +125,7 @@
   function turnusFeld(wert, regel) {
     const option = (v, text) => `<option value="${v}" ${v === (wert ?? '') ? 'selected' : ''}>${text}</option>`;
     const erste = regel ? option('', `${F.name(regel.turnus) || 'nein'} (per Regel)`) + option(0, 'nein') : option('', 'nein');
-    return `<label>Wiederkehrend<select name="turnus">${erste}${Object.entries(F.NAMEN).map(([m, text]) => option(Number(m), text)).join('')}</select></label>`;
+    return `<label>Regelmäßig wiederkehrend<select name="turnus">${erste}${Object.entries(F.NAMEN).map(([m, text]) => option(Number(m), text)).join('')}</select></label>`;
   }
   const turnusWert = (fd) => (fd.get('turnus') ? Number(fd.get('turnus')) : null);
 
@@ -281,8 +291,8 @@
         </section>
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
-          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben, lösche die überzähligen.</p>` : ''}
-          ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">` : ''}
+          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen ${regelArt ? 'unter „Alle“ ' : ''}oben, lösche die überzähligen.</p>` : ''}
+          ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelArtWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
         </section>
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
@@ -316,7 +326,7 @@
     const aktiv = alle.filter((f) => !f.beendet);
     const beendet = alle.filter((f) => f.beendet);
     const proMonat = aktiv.reduce((a, f) => a + f.proMonat, 0);
-    if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
+    if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
     const zeile = (f) => `<li><details class="fix" data-fix="${esc(f.key)}" ${f.key === fixOffen ? 'open' : ''}>
       <summary class="tx">
         <span class="tx-main"><span class="tx-merchant">${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
@@ -402,6 +412,14 @@
     if (wahl) pruefWaehlen(wahl);
     const fixRegel = e.target.closest('[data-fix-regel]');
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
+    const art = e.target.closest('[data-regel-art]');
+    if (art) {
+      const y = window.scrollY;
+      regelArt = art.dataset.regelArt;
+      render();
+      stehenBleiben(y);
+      $view.querySelector(`[data-regel-art="${regelArt}"]`).focus({ preventScroll: true });
+    }
     const pp = e.target.closest('[data-paypal]');
     if (pp) {
       nurPaypal = pp.dataset.paypal === '1';
@@ -484,7 +502,7 @@
     }
     if (route === 'reports' && document.getElementById('export-csv')) {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Regelmäßig wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
           S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
@@ -847,7 +865,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { suche = regelSuche = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; }
+    if (zu) { suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });
@@ -859,7 +877,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

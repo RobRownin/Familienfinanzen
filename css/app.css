@@ -261,4 +261,4 @@ button.bilanz-zeile { cursor: pointer; }
 .rang-monate .rang-balken { height: 10px; margin: 0; }
 #tabelle { margin: 12px 0; }
 #tabelle > summary { min-height: 44px; line-height: 44px; color: var(--accent); font-weight: 600; cursor: pointer; }
-#tabelle td:first-child { min-width: 120px; max-width: 150px; white-space: normal; overflow-wrap: anywhere; }
+#tabelle td:first-child { min-width: 142px; max-width: 160px; white-space: normal; overflow-wrap: anywhere; }

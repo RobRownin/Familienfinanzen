@@ -24,6 +24,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
+.view { overflow-x: clip; } /* die Karte in der Übersicht gleitet beim Wischen über den Rand */
 body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); font-size: 16px; line-height: 1.4; }
 
 .topbar {
@@ -171,6 +172,7 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .liste-kopf .link { flex: none; }
 
 .bilanz { --fix: var(--accent); --flexibel: color-mix(in srgb, var(--accent) 38%, var(--surface)); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.wisch-feld { touch-action: pan-y pinch-zoom; } /* waagerecht wischen wechselt den Monat */
 .bilanz-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; }
 button.bilanz-zeile { cursor: pointer; }
 .bilanz-wert { font-size: 20px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }

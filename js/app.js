@@ -243,7 +243,7 @@
           ${blaettern('vor', months[stelle - 1], 'Nächster Monat', 'M9 5l7 7-7 7')}
           ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Neuester</button>' : ''}
         </div>
-        <div class="bilanz" data-aktiv="${artFilter}">
+        <div class="wisch-feld"><div class="bilanz" data-aktiv="${artFilter}">
           ${zeile('Einnahmen', income, 'pos')}
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
             ${zeile('Ausgaben', spend, 'neg')}
@@ -251,7 +251,7 @@
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
-        </div>
+        </div></div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
@@ -695,15 +695,66 @@
   });
 
   // Anderer Monat in der Übersicht. Der Filter bleibt, damit sich z. B. eine Kategorie vergleichen lässt.
-  function blaettern(knopf) {
+  function blaettern(knopf, fokus = true) {
     const y = window.scrollY;
     const { blaettern: richtung, monat: ziel } = knopf.dataset;
     monat = ziel;
     render();
-    const neu = $view.querySelector(`[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector('[data-blaettern]:not(:disabled)');
+    const neu = fokus && ($view.querySelector(`[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector('[data-blaettern]:not(:disabled)'));
     if (neu) neu.focus({ preventScroll: true });
     stehenBleiben(y);
   }
+
+  // Wischen über der Karte mit dem Saldo blättert wie die Pfeile: nach links zum nächsten Monat,
+  // nach rechts zum vorigen. Senkrecht scrollt der Browser weiter selbst (touch-action in app.css).
+  let wisch = null; // laufende Geste
+  let gewischt = false; // nach dem Wischen soll der Finger keinen Filter auslösen
+  const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+  const wischKnopf = (dx) => $view.querySelector(`[data-blaettern="${dx < 0 ? 'vor' : 'zurueck'}"]:not(:disabled)`);
+  function gleiten(karte, von) {
+    if (!ruhig.matches && karte.animate) karte.animate([{ transform: `translateX(${von}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+  }
+  function wischEnde(e, abbruch) {
+    if (!wisch || e.pointerId !== wisch.id) return;
+    const { karte, x, zeit, zieht, weg } = wisch;
+    wisch = null;
+    if (!zieht) return;
+    karte.style.transform = '';
+    const dx = e.clientX - x;
+    // Weit genug gezogen oder kurz und schnell gewischt
+    const reicht = Math.abs(dx) > karte.offsetWidth / 4 || (Math.abs(dx) > 30 && e.timeStamp - zeit < 300);
+    const knopf = !abbruch && reicht && wischKnopf(dx);
+    if (!knopf) { gleiten(karte, weg); return; }
+    const breite = karte.offsetWidth; // nach dem Blättern ist die alte Karte weg
+    blaettern(knopf, false);
+    gleiten($view.querySelector('.bilanz'), -Math.sign(dx) * breite);
+  }
+  $view.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) gewischt = false;
+    else if (wisch) { wischEnde({ pointerId: wisch.id, clientX: wisch.x }, true); return; } // zweiter Finger: Zoomen
+    // Das Feld steht still, auch wenn die Karte noch hereingleitet. So klappt schnelles Wischen hintereinander.
+    const feld = e.isPrimary && e.pointerType !== 'mouse' && e.target.closest('.wisch-feld');
+    const karte = feld && feld.firstElementChild;
+    wisch = karte ? { id: e.pointerId, karte, x: e.clientX, y: e.clientY, zeit: e.timeStamp, zieht: false, weg: 0 } : null;
+  });
+  $view.addEventListener('pointermove', (e) => {
+    if (!wisch || e.pointerId !== wisch.id) return;
+    const dx = e.clientX - wisch.x;
+    if (!wisch.zieht) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - wisch.y)) return;
+      wisch.zieht = gewischt = true;
+    }
+    wisch.weg = wischKnopf(dx) ? dx : dx / 5; // am ersten und letzten Monat nur ein kleiner Widerstand
+    if (!ruhig.matches) wisch.karte.style.transform = `translateX(${wisch.weg}px)`;
+  });
+  // Sonst verschluckt Chrome nach dem Wischen kurz jedes Antippen, z. B. auf die Pfeile.
+  $view.addEventListener('touchmove', (e) => { if (wisch && wisch.zieht && e.cancelable) e.preventDefault(); }, { passive: false });
+  $view.addEventListener('pointerup', (e) => wischEnde(e, false));
+  $view.addEventListener('pointercancel', (e) => wischEnde(e, true));
+  $view.addEventListener('click', (e) => {
+    if (gewischt && e.target.closest('.bilanz') && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
+    gewischt = false;
+  }, true);
 
   // Alles Antippbare in der Auswertung. Das angetippte Element bleibt an seiner Stelle.
   function auswertungWaehlen(el) {

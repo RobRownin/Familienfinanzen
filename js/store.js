@@ -17,21 +17,43 @@ window.Store = (function () {
   let versionen = new Map(); // id -> Version in der Datenbank
   let katIds = new Map();    // Kategorie -> ids in der Datenbank (doppelt, wenn zwei Geräte sie anlegen)
 
+  // Umsätze mit angewandten Regeln. Bleibt stehen, bis sich etwas ändert, denn jede Ansicht
+  // braucht sie mehrmals. Geänderte Umsätze und Regeln sind immer neue Objekte.
+  let angewandt = null;         // fertige Liste
+  let jeUmsatz = new WeakMap(); // Umsatz -> derselbe mit Regeln
+  let regeln = [];              // Regeln, für die beides gilt
+  let bereit = null;            // dieselben, vorbereitet zum Vergleichen
+  function geaendert() {
+    angewandt = null;
+    if (bereit && regeln.length === data.rules.length && regeln.every((r, i) => r === data.rules[i])) return;
+    regeln = [...data.rules];
+    bereit = window.Rules.vorbereiten(regeln);
+    jeUmsatz = new WeakMap();
+  }
+  function mitRegeln(t) {
+    if (!jeUmsatz.has(t)) jeUmsatz.set(t, window.Rules.apply(t, regeln, bereit));
+    return jeUmsatz.get(t);
+  }
+
   const sortieren = () => {
     data.transactions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     data.rules.sort((a, b) => (b.erstellt || 0) - (a.erstellt || 0)); // neueste Regel zuerst
     data.categories.sort((a, b) => a.localeCompare(b, 'de'));
+    geaendert();
   };
 
   function load() {
     key = null; tresor = null; unlesbar = 0; versionen = new Map(); katIds = new Map();
     zustand = 'start';
     data = leer();
+    window.Rules.vergessen();
+    geaendert();
     window.Supa.verbinden(window.APP_CONFIG.supabaseUrl, window.APP_CONFIG.supabaseKey);
   }
 
   function uebernehmen(objekte) {
     data = leer();
+    window.Rules.vergessen();
     katIds = new Map();
     for (const o of objekte) {
       const { art, ...rest } = o;
@@ -183,10 +205,9 @@ window.Store = (function () {
     account: (id) => data.accounts.find((a) => a.id === id),
     cashAccount: () => data.accounts.find((a) => a.type === 'cash'),
 
-    // Transactions with rules applied.
-    transactions() {
-      return data.transactions.map((t) => window.Rules.apply(t, data.rules));
-    },
+    // Umsätze mit angewandten Regeln. Liste und Einträge nicht verändern, sie werden wiederverwendet.
+    transactions: () => (angewandt = angewandt || data.transactions.map(mitRegeln)),
+    mitRegeln, // dasselbe für einen noch nicht gespeicherten Umsatz
 
     // Ohne Regeln, also nur das, was wirklich gespeichert ist.
     transaction: (id) => data.transactions.find((t) => t.id === id),
@@ -218,11 +239,13 @@ window.Store = (function () {
     async deleteTransaction(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.transactions = data.transactions.filter((t) => t.id !== id);
+      geaendert();
     },
 
     async deleteRule(id) {
       await window.Supa.loeschen([id]);
       data.rules = data.rules.filter((r) => r.id !== id);
+      geaendert();
     },
 
     // ---------- Anmelden, Einrichten, Öffnen ----------

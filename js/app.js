@@ -172,16 +172,22 @@
         const an = artFilter === name.toLowerCase();
         return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${name}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
       };
+      // Anteil in ganzen Prozent. null, wenn es nichts zu teilen gibt, z. B. weil Rückerstattungen überwiegen.
+      const anteilFix = spend < 0 && sum(fix) <= 0 && sum(flexibel) <= 0 ? Math.round((sum(fix) / spend) * 100) : null;
+      const teil = (name, wert, prozent) => {
+        const an = artFilter === name.toLowerCase();
+        return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
+      };
       return `
         <h1>${esc(monthLabel(cur))}</h1>
         <div class="kpis">
           ${kachel('Einnahmen', income, 'pos')}
-          <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
-          <div class="kpi-gruppe ${artFilter === 'ausgaben' ? 'active' : ''}" role="group" aria-label="Ausgaben">
+          <div class="kpi-gruppe ${['ausgaben', 'fix', 'flexibel'].includes(artFilter) ? 'active' : ''}" data-aktiv="${artFilter}" role="group" aria-label="Ausgaben">
             ${kachel('Ausgaben', spend, 'neg')}
-            ${kachel('Fix', sum(fix), 'neg')}
-            ${kachel('Flexibel', sum(flexibel), 'neg')}
+            <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" style="flex-grow:${anteilFix}"></span><span class="anteil-flexibel" style="flex-grow:${100 - anteilFix}"></span>`}</div>
+            <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
+          <div class="kpi kpi-saldo"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
         </div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}

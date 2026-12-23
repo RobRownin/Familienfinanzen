@@ -195,8 +195,9 @@ window.Store = (function () {
     addTransaction: (tx) => anlegen('umsatz', { ...tx }),
 
     // Bankumsätze in einem Rutsch anlegen. konto: { id } oder ein neues { name, kennung }.
-    async importieren(konto, umsaetze) {
-      const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung };
+    // staende: Kontostände aus der Datei, siehe kontostand.js
+    async importieren(konto, umsaetze, staende = []) {
+      const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung, staende };
       const accountId = konto.id || neuesKonto.id;
       const txs = umsaetze.map((t) => ({ ...t, id: crypto.randomUUID(), accountId }));
       const k = key;
@@ -211,7 +212,16 @@ window.Store = (function () {
       if (neuesKonto) data.accounts.push(neuesKonto);
       data.transactions.unshift(...txs);
       sortieren();
+      if (konto.id && this.neueStaende(konto.id, staende)) await aendern('konto', konto.id, { staende: this.neueStaende(konto.id, staende) });
     },
+    // Die Stände des Kontos samt denen aus einer Datei. null, wenn sich nichts ändert.
+    neueStaende(id, staende) {
+      const alt = this.account(id).staende || [];
+      const neu = window.Kontostand.zusammen(alt, staende);
+      return JSON.stringify(neu) === JSON.stringify(alt) ? null : neu;
+    },
+    // Von Hand eingetragen: gilt dann allein, bis eine Datei neue Stände liefert.
+    kontostandSetzen: (id, datum, betrag) => aendern('konto', id, { staende: [{ datum, betrag }] }),
 
     updateRule: (id, werte) => aendern('regel', id, werte),
     updateTransaction: (id, werte) => aendern('umsatz', id, werte),

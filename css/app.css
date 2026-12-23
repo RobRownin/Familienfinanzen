@@ -272,3 +272,14 @@ button.bilanz-zeile { cursor: pointer; }
 #tabelle td:first-child { min-width: 142px; max-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .bilanz-vergleich { display: block; font-size: 12px; color: var(--muted); }
 .auffaellig { text-decoration: none; }
+.bilanz-stand { text-decoration: none; }
+@media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
+#kontostand, #kontostand > .verlauf + .verlauf { margin-top: 12px; }
+.v-kurve { position: absolute; left: 52px; right: 0; top: 0; z-index: 1; pointer-events: none; }
+.v-kurve svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.v-kurve path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.v-punkt { position: absolute; width: 10px; height: 10px; margin: 0 0 -5px -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.karten-werte { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.verlauf-zahlen.stand-zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stand-zahlen > div { grid-column: auto; }
+@media (min-width: 640px) { .verlauf-zahlen.stand-zahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

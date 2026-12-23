@@ -8,10 +8,12 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.24.0)
+## Stand (v0.25.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
+- Übersicht vergleicht Einnahmen und Ausgaben mit dem Vormonat, im laufenden Monat nur bis zum gleichen Tag
+- Auswertung „Auffälliges“: Kategorien, die mindestens 30 € und 30 % vom Üblichen (mittlerer Wert der bis zu sechs vollen Monate davor) abweichen
 - Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)

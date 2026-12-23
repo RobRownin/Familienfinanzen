@@ -194,9 +194,18 @@
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
       const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : imMonat.slice(0, 5);
       const gefiltert = katFilter || (artFilter && art);
+      const vor = Z.vormonat(Z.stand(txs, S.accounts()), cur);
+      // Mehr Einnahmen sind grün, mehr Ausgaben rot. Beträge ohne Vorzeichen, „+“ heißt immer „mehr“.
+      const vergleich = (istAusgabe) => {
+        if (!vor) return '';
+        const bisTag = (m) => Math.abs(sum(txs.filter((t) => monthKey(t.date) === m && Number(t.date.slice(8)) <= vor.tag && K.zaehlt(t) && K.istAusgabe(t) === istAusgabe)));
+        const d = Math.round(bisTag(cur) - bisTag(vor.monat));
+        const text = d ? `${d > 0 ? '+' : '−'}${money0(Math.abs(d))}` : 'wie';
+        return `<span class="bilanz-vergleich"><span class="${!d ? '' : (d > 0) === istAusgabe ? 'neg' : 'pos'}">${text}</span> ${d ? 'ggü. ' : ''}${vor.laeuft ? `1.–${vor.tag}. ${esc(monatKurz(vor.monat))}` : esc(monthLabel(vor.monat))}</span>`;
+      };
       const zeile = (name, wert, farbe) => {
         const an = artFilter === name.toLowerCase();
-        return `<button class="bilanz-zeile ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span>${name}</span><span class="bilanz-wert ${farbe}">${money0(wert)}</span></button>`;
+        return `<button class="bilanz-zeile ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span>${name}${vergleich(name === 'Ausgaben')}</span><span class="bilanz-wert ${farbe}">${money0(wert)}</span></button>`;
       };
       // Anteil in ganzen Prozent. null, wenn es nichts zu teilen gibt, z. B. weil Rückerstattungen überwiegen.
       const anteilFix = spend < 0 && sum(fix) <= 0 && sum(flexibel) <= 0 ? Math.round((sum(fix) / spend) * 100) : null;
@@ -210,7 +219,7 @@
           ${blaettern('zurueck', months[stelle + 1], 'Voriger Monat', 'M15 5l-7 7 7 7')}
           <h1 aria-live="polite">${esc(monthLabel(cur))}</h1>
           ${blaettern('vor', months[stelle - 1], 'Nächster Monat', 'M9 5l7 7-7 7')}
-          ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Zum neuesten</button>' : ''}
+          ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Neuester</button>' : ''}
         </div>
         <div class="bilanz" data-aktiv="${artFilter}">
           ${zeile('Einnahmen', income, 'pos')}
@@ -358,7 +367,7 @@
         <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
         <select id="jahr" class="${jahr ? 'active' : ''}" aria-label="Ganzes Jahr"><option value="">Jahr</option>${Z.jahre(a.stand).map((j) => `<option ${j === zeitraum ? 'selected' : ''}>${j}</option>`).join('')}</select>
       </div>`;
-    return `${wahl}${verlauf(a)}${rangliste(a)}`;
+    return `${wahl}${verlauf(a)}${auffaelliges(a)}${rangliste(a)}`;
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst der Durchschnitt
@@ -413,6 +422,51 @@
         ${verlaufWerte(a, verlaufMonat)}
         ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
       </section>`;
+  }
+
+  // Kategorien, die deutlich vom Üblichen abweichen: im letzten vollen Monat des Zeitraums und,
+  // nur nach oben, im laufenden Monat. Verträge, die seltener als monatlich abbuchen, zählen nicht
+  // mit, sonst wäre z. B. jeder Jahresbeitrag auffällig.
+  function auffaelliges(a) {
+    const AB_EURO = 30, AB_ANTEIL = 0.3;
+    // Der mittlere Monat statt des Durchschnitts: Ein einzelner Urlaub soll nicht als üblich gelten.
+    const median = (werte) => {
+      const w = [...werte].sort((x, y) => x - y);
+      return (w[Math.floor((w.length - 1) / 2)] + w[Math.ceil((w.length - 1) / 2)]) / 2;
+    };
+    const jeKat = (monate) => groupBy(monate.flatMap((m) => a.jeMonat.get(m) || []).filter((t) => K.istAusgabe(t) && t.category && !(t.turnus > 1)), (t) => t.category);
+    const pruefen = (m, laeuft) => {
+      const basis = Z.ueblich(a.stand, m);
+      if (!basis.length) return null;
+      const [jetzt, sonst] = [jeKat([m]), jeKat(basis)];
+      const treffer = [...new Set([...jetzt.keys(), ...sonst.keys()])].map((k) => {
+        const txs = jetzt.get(k) || [];
+        const neu = ausgabenSumme(txs);
+        const alt = median(basis.map((b) => ausgabenSumme((sonst.get(k) || []).filter((t) => monthKey(t.date) === b))));
+        return { k, neu, alt, d: neu - alt, leer: !txs.length };
+      }).filter((x) => Math.abs(x.d) >= AB_EURO && Math.abs(x.d) >= Math.abs(x.alt) * AB_ANTEIL && (!laeuft || x.d > 0))
+        .sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 4);
+      return { m, laeuft, basis, treffer };
+    };
+    const voll = a.monate.filter((m) => !a.stand.luecke(m)).pop();
+    const neuester = a.monate[a.monate.length - 1];
+    const teile = [
+      a.stand.luecke(neuester).startsWith('bis ') ? pruefen(neuester, true) : null,
+      voll ? pruefen(voll, false) : null
+    ].filter(Boolean);
+    if (!teile.length) return '<h2>Auffälliges</h2><p class="muted small">Dafür braucht es mindestens drei volle Monate davor zum Vergleichen.</p>';
+    const satz = (x) => {
+      if (x.alt < 1) return 'sonst meist keine Ausgaben';
+      if (x.neu <= 0) return 'diesmal keine Ausgaben';
+      return `${Math.round((Math.abs(x.d) / x.alt) * 100)} % ${x.d > 0 ? 'über' : 'unter'} dem Üblichen`;
+    };
+    const eintrag = (m, x) => `<li><${x.leer ? 'div class="tx auffaellig"' : `a class="tx tx-btn auffaellig" href="#/dashboard?m=${m}&amp;k=${encodeURIComponent(x.k)}"`}>
+        <span class="tx-main"><span class="tx-merchant">${esc(x.k)}</span><span class="tx-amount">${money0(x.neu)}</span></span>
+        <span class="tx-sub"><span class="${x.d > 0 ? 'neg' : 'pos'}">${x.d > 0 ? '▲' : '▼'} ${satz(x)}</span><span>üblich ${money0(x.alt)}</span></span>
+      </${x.leer ? 'div' : 'a'}></li>`;
+    return `<h2>Auffälliges</h2>${teile.map((t) => (t.treffer.length ? `
+      <p class="muted small">${esc(monthLabel(t.m))}${t.laeuft ? ` (${esc(a.stand.luecke(t.m))})` : ''}, verglichen mit ${t.laeuft ? 'den vollen Monaten ' : ''}${esc(spanne(t.basis))}</p>
+      <ul class="tx-list">${t.treffer.map((x) => eintrag(t.m, x)).join('')}</ul>` : t.laeuft ? '' : `<p class="muted small">${esc(monthLabel(t.m))}: alles im üblichen Rahmen.</p>`)).join('')}`;
   }
 
   // Veränderung des Monatsdurchschnitts gegenüber dem Vergleichszeitraum
@@ -1121,7 +1175,19 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { zuruecksetzen(); monat = (location.hash.match(/dashboard\?m=(\d{4}-\d{2})$/) || [])[1] || ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { zuruecksetzen(); 
+    // Links aus der Auswertung: #/dashboard?m=2026-11, mit &k=… samt Kategorie
+    const [, m, k] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&k=([^&]*))?$/) || [];
+    monat = m || '';
+    try { katFilter = decodeURIComponent(k || ''); } catch (e) { katFilter = ''; }
+    $view.style.minHeight = '';
+    render();
+    $view.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    // Mit Kategorie geht es direkt zu ihren Umsätzen. Oben bleibt Platz für die feste Leiste.
+    const kopf = katFilter && document.getElementById('liste-kopf');
+    if (kopf) window.scrollTo(0, kopf.getBoundingClientRect().top - 80);
+  });
   start();
 
   if (cfg.dashboardUrl) {

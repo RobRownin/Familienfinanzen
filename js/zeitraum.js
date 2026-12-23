@@ -36,6 +36,7 @@ window.Zeitraum = {
     return {
       erster: monat(alle[0]),
       letzter: monat(alle[alle.length - 1]),
+      bis, // letzter Tag mit Bankdaten
       // Warum ein Monat nicht voll ist, leer bei vollen Monaten
       luecke: (m) => {
         if (!mitDaten.has(m)) return mitUmsatz.has(m) ? 'nur Bargeld' : 'keine Daten';
@@ -45,6 +46,23 @@ window.Zeitraum = {
         return [ab, ende].filter(Boolean).join(' ');
       }
     };
+  },
+
+  // Vormonat zum Vergleichen. tag: Läuft der Monat noch, zählen in beiden Monaten nur die Tage bis dahin.
+  // null, wenn der Vergleich nicht fair wäre, z. B. weil der Vormonat nur teilweise importiert ist.
+  vormonat(stand, monat) {
+    const davor = this.plus(monat, -1);
+    const luecke = stand.luecke(monat);
+    if (stand.luecke(davor) || (luecke && !luecke.startsWith('bis '))) return null;
+    return { monat: davor, tag: luecke ? Number(stand.bis.slice(8)) : 31, laeuft: !!luecke };
+  },
+
+  // Die vollen Monate direkt vor einem Monat, höchstens sechs. Leer bei weniger als drei,
+  // denn dann gibt es noch kein „sonst üblich“.
+  ueblich(stand, monat) {
+    const monate = [];
+    for (let m = this.plus(monat, -1); monate.length < 6 && !stand.luecke(m); m = this.plus(m, -1)) monate.unshift(m);
+    return monate.length < 3 ? [] : monate;
   },
 
   jahre(stand) {

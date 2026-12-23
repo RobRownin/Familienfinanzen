@@ -64,7 +64,7 @@
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
-  let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
+  let nurMarke = ''; // Filter unter „Prüfen“ und „Umsätze“: '' (alle), 'PayPal' oder 'Amazon', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
@@ -76,14 +76,29 @@
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function zuruecksetzen() {
-    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = '';
+    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = nurMarke = '';
     pruefOffen = zeileOffen = null;
-    nurPaypal = alleZeilen = alleUmsaetze = tabelleOffen = false;
+    alleZeilen = alleUmsaetze = tabelleOffen = false;
   }
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
+  // Umschalter „Alle“/„PayPal“/„Amazon“. Zeigt nur Zeichen, die in alle vorkommen, die Zahlen zählen in txs.
+  const mitMarke = (txs, m = nurMarke) => (m ? txs.filter((t) => marken(t).includes(m)) : txs);
+  function markenWahl(alle, txs = alle) {
+    const da = ['PayPal', 'Amazon'].filter((m) => m === nurMarke || mitMarke(alle, m).length);
+    if (!da.length) return '';
+    return `<div class="seg seg-marken" role="group" aria-label="Umsätze filtern">${['', ...da].map((m) => `<button type="button" class="${m === nurMarke ? 'active' : ''}" data-marke="${m}" aria-pressed="${m === nurMarke}">${m || 'Alle'} (${mitMarke(txs, m).length})</button>`).join('')}</div>`;
+  }
+
+  function umsatzListe() {
+    const treffer = gefunden();
+    const liste = mitMarke(treffer);
+    return `${markenWahl(S.transactions(), treffer)}
+        ${liste.length ? `<ul class="tx-list" id="tx-list">${liste.map(txRow).join('')}</ul>` : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
+  }
+
   const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
@@ -262,23 +277,21 @@
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
-        <ul class="tx-list" id="tx-list">${gefunden().map(txRow).join('')}</ul>
+        <div id="umsatz-liste">${umsatzListe()}</div>
         <p class="muted small">Der CSV-Import liest bisher das Girokonto der ING.</p>`;
     },
 
     review() {
       const offen = S.transactions().filter((t) => !t.category);
-      const paypal = offen.filter((t) => window.Rules.istPaypal(t));
-      const all = nurPaypal ? paypal : offen;
+      const all = mitMarke(offen);
       // One entry per distinct raw text (ignoring spaces), with count and total. PayPal and Amazon separately, so the badges are always right.
       const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${marken(t).join()}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
       if (!offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
-      const filter = (an, text, n) => `<button type="button" class="${an === nurPaypal ? 'active' : ''}" data-paypal="${an ? 1 : 0}" aria-pressed="${an === nurPaypal}">${text} (${n})</button>`;
       return `
         <h1>Prüfen</h1>
         <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
-        ${paypal.length || nurPaypal ? `<div class="seg" role="group" aria-label="Umsätze filtern">${filter(false, 'Alle', offen.length)}${filter(true, 'PayPal', paypal.length)}</div>` : ''}
-        ${open.length ? '' : '<p class="ok">Alle PayPal-Umsätze haben eine Kategorie.</p>'}
+        ${markenWahl(offen)}
+        ${open.length ? '' : `<p class="ok">Alle ${nurMarke}-Umsätze haben eine Kategorie.</p>`}
         <ul class="tx-list" ${open.length ? '' : 'hidden'}>${open.map((g) => {
           const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
@@ -649,13 +662,13 @@
       stehenBleiben(y);
       $view.querySelector(`[data-regel-art="${regelArt}"]`).focus({ preventScroll: true });
     }
-    const pp = e.target.closest('[data-paypal]');
-    if (pp) {
-      nurPaypal = pp.dataset.paypal === '1';
+    const mk = e.target.closest('[data-marke]');
+    if (mk) {
+      nurMarke = mk.dataset.marke;
       pruefOffen = null;
       render();
-      // Ohne offene PayPal-Umsätze verschwinden die Knöpfe beim Zurückschalten.
-      ($view.querySelector(`[data-paypal="${pp.dataset.paypal}"]`) || $view).focus({ preventScroll: true });
+      // Ohne passende Umsätze verschwinden die Knöpfe beim Zurückschalten.
+      ($view.querySelector(`[data-marke="${nurMarke}"]`) || $view).focus({ preventScroll: true });
     }
   });
 
@@ -761,7 +774,7 @@
       const q = document.getElementById('q');
       q.addEventListener('input', () => {
         suche = q.value;
-        document.getElementById('tx-list').innerHTML = gefunden().map(txRow).join('');
+        document.getElementById('umsatz-liste').innerHTML = umsatzListe();
       });
       document.getElementById('add-cash').addEventListener('click', addCash);
       document.getElementById('csv-import').addEventListener('change', (e) => {

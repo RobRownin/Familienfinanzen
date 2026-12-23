@@ -26,7 +26,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - „Prüfen“: je Umsatz erst wählen, ob einzeln zuordnen oder Regel anlegen, dann öffnet sich das passende Formular. PayPal-Buchungen ohne Händlername heißen „Händler unbekannt“
 - PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, Amazon-Umsätze ein braunes „A“. Die Suche nach „PayPal“ oder „Amazon“ findet sie alle
-- „Prüfen“: mit „PayPal“ stehen nur die offenen PayPal-Umsätze da. Der Filter bleibt beim Zuordnen aktiv
+- „Prüfen“ und „Umsätze“: mit „PayPal“ oder „Amazon“ stehen nur diese Umsätze da. Der Filter bleibt beim Zuordnen aktiv
 - Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)
 - Regeln können einen zweiten Text verlangen, z. B. Versicherung und Kennzeichen. Beide müssen vorkommen, egal ob im Titel oder im Verwendungszweck. Solche Regeln haben Vorrang vor Regeln mit nur einem Text

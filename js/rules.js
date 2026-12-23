@@ -105,6 +105,7 @@ window.Rules = {
       ...tx,
       merchant: tx.merchant || (r ? r.merchant : null),
       category: tx.category || (r ? r.category : null),
+      turnus: tx.turnus ?? (r && r.turnus) ?? null, // 0 am Umsatz: von Hand „nicht wiederkehrend“
       ruleId: r ? r.id : null
     };
   },

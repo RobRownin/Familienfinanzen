@@ -2,6 +2,7 @@
   const cfg = window.APP_CONFIG;
   const S = window.Store;
   const K = window.Kategorien;
+  const F = window.Fixkosten;
   const SPERRE_MIN = window.Offenhalten.MINUTEN;
   const $view = document.getElementById('view');
 
@@ -32,6 +33,9 @@
   // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
   const ueberschrift = (t) => t.beschreibung || t.merchant || titel(t.raw);
 
+  // Kleines Symbol für wiederkehrende Umsätze
+  const fixSymbol = (turnus) => (turnus ? `<svg class="fix-symbol" viewBox="0 0 24 24" role="img" aria-label="Wiederkehrend: ${F.name(turnus)}"><title>Wiederkehrend: ${F.name(turnus)}</title><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/></svg>` : '');
+
   function txRow(t) {
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
@@ -40,24 +44,25 @@
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
-        <span>${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
+        <span>${fixSymbol(t.turnus)}${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
       ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
     </button></li>`;
   }
 
-  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen' oder 'ausgaben', beim Seitenwechsel weg
+  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen', 'ausgaben', 'fix' oder 'flexibel', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
   let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
+  let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), t.merchant, t.beschreibung, t.category, t.zweck]));
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -71,7 +76,7 @@
   function regelListe() {
     const { doppelt, regeln } = regelnSortiert();
     const s = regelSuche.trim();
-    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE]));
+    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
     return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
       <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
   }
@@ -90,6 +95,7 @@
     return `<form class="rule-form" data-einzeln="${esc(t.id)}">
       ${bar ? '' : bankFelder(t, g.regel)}
       ${katWahl()}
+      ${turnusFeld(t.turnus, g.regel)}
       <button class="btn btn-primary">Zuordnen</button>
     </form>`;
   }
@@ -105,7 +111,15 @@
       <div class="betrag-wahl">${betraege.map((b) => `<button class="btn" type="button" data-betrag="${b.toFixed(2)}" aria-label="Betrag ${money(b)} übernehmen">${money(b)}</button>`).join('')}</div>
       <p class="muted small regel-hilfe">Mit Betrag gilt die Regel nur für genau diesen Betrag und hat Vorrang vor Regeln ohne Betrag.</p>`;
   }
-  const regelWerte = (fd) => ({ pattern: fd.get('pattern').trim(), pattern2: fd.get('pattern2').trim() || null, amount: parseFloat(fd.get('amount')) || null, merchant: fd.get('merchant').trim(), category: fd.get('category') });
+  // Regelmäßige Zahlung? regel: nur am einzelnen Umsatz, dann steht zuerst, was per Regel gilt.
+  function turnusFeld(wert, regel) {
+    const option = (v, text) => `<option value="${v}" ${v === (wert ?? '') ? 'selected' : ''}>${text}</option>`;
+    const erste = regel ? option('', `${F.name(regel.turnus) || 'nein'} (per Regel)`) + option(0, 'nein') : option('', 'nein');
+    return `<label>Wiederkehrend<select name="turnus">${erste}${Object.entries(F.NAMEN).map(([m, text]) => option(Number(m), text)).join('')}</select></label>`;
+  }
+  const turnusWert = (fd) => (fd.get('turnus') ? Number(fd.get('turnus')) : null);
+
+  const regelWerte = (fd) => ({ pattern: fd.get('pattern').trim(), pattern2: fd.get('pattern2').trim() || null, amount: parseFloat(fd.get('amount')) || null, merchant: fd.get('merchant').trim(), category: fd.get('category'), turnus: turnusWert(fd) });
   function passtAuf(id) {
     const n = S.transactions().filter((t) => t.ruleId === id).length;
     return `Sie passt auf ${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}.`;
@@ -122,6 +136,7 @@
       <p class="hint-warn" data-doppelt role="status" hidden></p>
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(g.regel ? g.regel.merchant : titleCase(muster))}" required></label>
       ${katWahl()}
+      ${turnusFeld(g.regel && g.regel.turnus)}
       <button class="btn btn-primary">Regel speichern</button>
     </form>`;
   }
@@ -138,9 +153,14 @@
       const einnahmen = curTx.filter((t) => !K.istAusgabe(t));
       const income = sum(einnahmen);
       const spend = sum(ausgaben);
+      const fix = ausgaben.filter((t) => t.turnus);
+      const flexibel = ausgaben.filter((t) => !t.turnus);
       const zeigtEinnahmen = artFilter === 'einnahmen';
-      const art = zeigtEinnahmen ? 'Einnahmen' : 'Ausgaben';
-      const auswahl = zeigtEinnahmen ? einnahmen : ausgaben;
+      const [art, keine, auswahl] = {
+        einnahmen: ['Einnahmen', 'Einnahmen', einnahmen],
+        fix: ['Fixe Ausgaben', 'fixen Ausgaben', fix],
+        flexibel: ['Flexible Ausgaben', 'flexiblen Ausgaben', flexibel]
+      }[artFilter] || ['Ausgaben', 'Ausgaben', ausgaben];
       const byCat = [...groupBy(auswahl, (t) => t.category || K.OHNE)]
         .map(([k, v]) => [k, sum(v)]).sort((a, b) => (zeigtEinnahmen ? b[1] - a[1] : a[1] - b[1]));
       const open = txs.filter((t) => !t.category).length;
@@ -148,22 +168,33 @@
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
       const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : txs.slice(0, 5);
       const gefiltert = katFilter || (artFilter && art);
-      const kachel = (name, wert, farbe) => {
+      const zeile = (name, wert, farbe) => {
         const an = artFilter === name.toLowerCase();
-        return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${name}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
+        return `<button class="bilanz-zeile ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span>${name}</span><span class="bilanz-wert ${farbe}">${money0(wert)}</span></button>`;
+      };
+      // Anteil in ganzen Prozent. null, wenn es nichts zu teilen gibt, z. B. weil Rückerstattungen überwiegen.
+      const anteilFix = spend < 0 && sum(fix) <= 0 && sum(flexibel) <= 0 ? Math.round((sum(fix) / spend) * 100) : null;
+      const teil = (name, wert, prozent) => {
+        const an = artFilter === name.toLowerCase();
+        return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
       };
       return `
         <h1>${esc(monthLabel(cur))}</h1>
-        <div class="kpis">
-          ${kachel('Einnahmen', income, 'pos')}
-          ${kachel('Ausgaben', spend, 'neg')}
-          <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
+        <div class="bilanz" data-aktiv="${artFilter}">
+          ${zeile('Einnahmen', income, 'pos')}
+          <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
+            ${zeile('Ausgaben', spend, 'neg')}
+            <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" style="flex-grow:${anteilFix}"></span><span class="anteil-flexibel" style="flex-grow:${100 - anteilFix}"></span>`}</div>
+            <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
+          </div>
+          <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
         </div>
+        <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>${art} nach Kategorie</h2>
-        <p class="muted small">${byCat.length ? 'Kachel oder Kategorie antippen, um nur ihre Umsätze zu sehen.' : `Keine ${art} in diesem Monat.`}</p>
+        <p class="muted small">${byCat.length ? 'Oben oder hier antippen, um nur die passenden Umsätze zu sehen.' : `Keine ${keine} in diesem Monat.`}</p>
         <table class="table" ${byCat.length ? '' : 'hidden'}>
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>
@@ -216,29 +247,11 @@
     },
 
     reports() {
-      const txs = S.transactions().filter((t) => K.istAusgabe(t));
-      const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
-      const dim = location.hash.includes('by=merchant') ? 'merchant' : 'category';
-      const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(titel(t.raw)) : t.category || K.OHNE);
-      const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => titel(t.raw))));
-      const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
-        const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
-        return { k: name(k, v), perMonth, total: sum(v) };
-      }).sort((a, b) => a.total - b.total);
-      return `
+      const seite = (location.hash.match(/by=(merchant|fix)/) || [])[1] || 'category';
+      const kopf = `
         <h1>Auswertung</h1>
-        <div class="seg">
-          <a href="#/reports?by=category" class="${dim === 'category' ? 'active' : ''}">Nach Kategorie</a>
-          <a href="#/reports?by=merchant" class="${dim === 'merchant' ? 'active' : ''}">Nach Händler</a>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>${dim === 'merchant' ? 'Händler' : 'Kategorie'}</th>${months.map((m) => `<th class="num">${esc(monthLabel(m))}</th>`).join('')}<th class="num">Summe</th></tr></thead>
-            <tbody>${rows.map((r) => `<tr><td>${esc(r.k)}</td>${r.perMonth.map((v) => `<td class="num">${v ? money(v) : '–'}</td>`).join('')}<td class="num strong">${money(r.total)}</td></tr>`).join('')}</tbody>
-          </table>
-        </div>
-        <button class="btn" id="export-csv">CSV exportieren</button>
-        <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen. Diagramme und Jahresansicht folgen.</p>`;
+        <div class="seg">${[['category', 'Kategorie'], ['merchant', 'Händler'], ['fix', 'Fixkosten']].map(([k, text]) => `<a href="#/reports?by=${k}" class="${k === seite ? 'active' : ''}">${text}</a>`).join('')}</div>`;
+      return kopf + (seite === 'fix' ? fixkosten() : tabelle(seite));
     },
 
     settings() {
@@ -276,13 +289,64 @@
     }
   };
 
+  // ---------- Auswertung ----------
+  // dim: 'category' oder 'merchant'
+  function tabelle(dim) {
+    const txs = S.transactions().filter((t) => K.istAusgabe(t));
+    const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
+    const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(titel(t.raw)) : t.category || K.OHNE);
+    const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => titel(t.raw))));
+    const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
+      const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
+      return { k: name(k, v), perMonth, total: sum(v) };
+    }).sort((a, b) => a.total - b.total);
+    return `
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>${dim === 'merchant' ? 'Händler' : 'Kategorie'}</th>${months.map((m) => `<th class="num">${esc(monthLabel(m))}</th>`).join('')}<th class="num">Summe</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.k)}</td>${r.perMonth.map((v) => `<td class="num">${v ? money(v) : '–'}</td>`).join('')}<td class="num strong">${money(r.total)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <button class="btn" id="export-csv">CSV exportieren</button>
+      <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen. Diagramme und Jahresansicht folgen.</p>`;
+  }
+
+  function fixkosten() {
+    const alle = F.liste(S.transactions(), S.rules());
+    const aktiv = alle.filter((f) => !f.beendet);
+    const beendet = alle.filter((f) => f.beendet);
+    const proMonat = aktiv.reduce((a, f) => a + f.proMonat, 0);
+    if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
+    const zeile = (f) => `<li><details class="fix" data-fix="${esc(f.key)}" ${f.key === fixOffen ? 'open' : ''}>
+      <summary class="tx">
+        <span class="tx-main"><span class="tx-merchant">${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
+        <span class="tx-sub"><span>${money(f.betrag)} ${F.name(f.turnus)}${f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : ''}</span><span class="chip ${f.neu.category ? '' : 'chip-warn'}">${esc(f.neu.category || K.OHNE)}</span></span>
+        <span class="tx-raw">${f.regel ? `${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}</span>
+      </summary>
+      ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
+      <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
+      ${f.umsaetze.length > 12 ? `<p class="muted small fix-mehr">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
+    </details></li>`;
+    return `
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Pro Monat</div><div class="kpi-value">${money(proMonat)}</div></div>
+        <div class="kpi"><div class="kpi-label">Pro Jahr</div><div class="kpi-value">${money(proMonat * 12)}</div></div>
+      </div>
+      <h2>Abos und Verträge (${aktiv.length})</h2>
+      ${aktiv.length ? `<ul class="tx-list">${aktiv.map(zeile).join('')}</ul>` : ''}
+      ${beendet.length ? `<h2>Vermutlich beendet (${beendet.length})</h2>
+        <p class="muted small">Die nächste Abbuchung ist ausgeblieben. Zählt oben nicht mit.</p>
+        <ul class="tx-list">${beendet.map(zeile).join('')}</ul>` : ''}
+      <p class="muted small">Es zählt der Betrag der letzten Abbuchung, auf den Monat umgerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
+  }
+
   const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
 
   function emptyState() {
     return `<h1>Willkommen</h1>${umstellHinweis()}<p class="muted">Noch keine Daten. Unter „Umsätze“ kannst du eine Bank-CSV importieren oder Bargeld erfassen.</p>`;
   }
 
-  const regelText = (r) => `<b>${esc(r.pattern)}</b>${r.pattern2 ? ` und <b>${esc(r.pattern2)}</b>` : ''}${r.amount ? ` nur bei <b>${money(r.amount)}</b>` : ''} → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}`;
+  const regelText = (r) => `<b>${esc(r.pattern)}</b>${r.pattern2 ? ` und <b>${esc(r.pattern2)}</b>` : ''}${r.amount ? ` nur bei <b>${money(r.amount)}</b>` : ''} → ${esc(r.merchant)} · ${esc(r.category || K.OHNE)}${r.turnus ? ` · ${F.name(r.turnus)}${fixSymbol(r.turnus)}` : ''}`;
 
   // Zeigt beim Tippen, ob es schon eine Regel mit diesem Text und Betrag gibt, und verhindert dann das Speichern.
   // eigene: id der Regel, die das Formular ändert. Bleiben Text und Betrag gleich, geht Speichern immer.
@@ -336,6 +400,8 @@
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
+    const fixRegel = e.target.closest('[data-fix-regel]');
+    if (fixRegel) editRule(fixRegel.dataset.fixRegel);
     const pp = e.target.closest('[data-paypal]');
     if (pp) {
       nurPaypal = pp.dataset.paypal === '1';
@@ -345,6 +411,13 @@
       ($view.querySelector(`[data-paypal="${pp.dataset.paypal}"]`) || $view).focus({ preventScroll: true });
     }
   });
+
+  // Merken, was unter „Fixkosten“ aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
+  $view.addEventListener('toggle', (e) => {
+    const { fix } = e.target.dataset;
+    if (!fix || !e.target.isConnected) return;
+    if (e.target.open) fixOffen = fix; else if (fixOffen === fix) fixOffen = '';
+  }, true);
 
   // Unterdialog auf- oder zuklappen. Es ist immer höchstens einer offen, und der
   // angetippte Knopf bleibt an seiner Stelle, auch wenn sich darüber einer schließt.
@@ -409,10 +482,10 @@
         });
       });
     }
-    if (route === 'reports') {
+    if (route === 'reports' && document.getElementById('export-csv')) {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
+        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -472,10 +545,11 @@
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
-      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category || K.OHNE} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category || K.OHNE} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      ${turnusFeld(t.turnus, regel)}`;
   }
   function txWerte(fd, vorzeichen) {
-    const w = { category: fd.get('category') || null };
+    const w = { category: fd.get('category') || null, turnus: turnusWert(fd) };
     for (const feld of ['merchant', 'beschreibung']) if (fd.has(feld)) w[feld] = fd.get(feld).trim() || null;
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
@@ -591,7 +665,8 @@
       <p class="hint-warn" data-doppelt role="status" hidden></p>
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      <p class="muted small">Gilt auch für vorhandene Umsätze. Von Hand geänderte Händler und Kategorien bleiben.</p>`, 'Speichern');
+      ${turnusFeld(r.turnus)}
+      <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern');
     doppelteMelden(document.querySelector('dialog form'), id);
     const fd = await antwort;
     if (!fd) return;
@@ -772,7 +847,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; nurPaypal = false; }
+    if (zu) { suche = regelSuche = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
@@ -782,7 +857,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { suche = regelSuche = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

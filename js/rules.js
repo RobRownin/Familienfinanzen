@@ -121,6 +121,11 @@ window.Rules = {
     return [tx.partner, tx.raw].some((x) => this.ohneLeer(x).includes('PAYPAL')) || this.ohneHaendler(tx.raw);
   },
 
+  // Bought at Amazon? Card payments often say "AMZN". A merchant set by rule or by hand counts too.
+  istAmazon(tx) {
+    return [tx.partner, tx.raw, tx.merchant].some((x) => /AMAZON|AMZN/.test(this.ohneLeer(x)));
+  },
+
   // Suggest a pattern from a raw text: drop card prefixes and trailing numbers.
   suggestPattern(raw) {
     const text = this.normalise(raw);

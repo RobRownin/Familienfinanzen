@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.26.0)
+## Stand (v0.27.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
@@ -25,7 +25,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - „Prüfen“: je Umsatz erst wählen, ob einzeln zuordnen oder Regel anlegen, dann öffnet sich das passende Formular. PayPal-Buchungen ohne Händlername heißen „Händler unbekannt“
-- PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, die Suche nach „PayPal“ findet sie alle
+- PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, Amazon-Umsätze ein braunes „A“. Die Suche nach „PayPal“ oder „Amazon“ findet sie alle
 - „Prüfen“: mit „PayPal“ stehen nur die offenen PayPal-Umsätze da. Der Filter bleibt beim Zuordnen aktiv
 - Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)

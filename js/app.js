@@ -34,8 +34,9 @@
   // Dasselbe neben dem PayPal-Zeichen, dort muss „PayPal“ nicht noch einmal stehen.
   const titelKurz = (raw) => (window.Rules.ohneHaendler(raw) ? 'Händler unbekannt' : raw);
 
-  // Kleines blaues Zeichen vor dem Namen: mit PayPal bezahlt
-  const ppZeichen = (t) => (window.Rules.istPaypal(t) ? '<span class="pp" role="img" aria-label="PayPal" title="PayPal">PP</span>' : '');
+  // Kleine Zeichen vor dem Namen: blaues „PP“ für PayPal, braunes „A“ für Amazon
+  const marken = (t) => [window.Rules.istPaypal(t) && 'PayPal', window.Rules.istAmazon(t) && 'Amazon'].filter(Boolean);
+  const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
 
   // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
   const ueberschrift = (t) => t.beschreibung || t.merchant || titelKurz(t.raw);
@@ -47,7 +48,7 @@
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
-        <span class="tx-merchant">${ppZeichen(t)}${esc(ueberschrift(t))}</span>
+        <span class="tx-merchant">${markenZeichen(t)}${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
@@ -83,7 +84,7 @@
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), window.Rules.istPaypal(t) ? 'PayPal' : '', t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
+  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -269,8 +270,8 @@
       const offen = S.transactions().filter((t) => !t.category);
       const paypal = offen.filter((t) => window.Rules.istPaypal(t));
       const all = nurPaypal ? paypal : offen;
-      // One entry per distinct raw text (ignoring spaces), with count and total. PayPal separately, so the badge is always right.
-      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${window.Rules.istPaypal(t) ? 'PP' : ''}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
+      // One entry per distinct raw text (ignoring spaces), with count and total. PayPal and Amazon separately, so the badges are always right.
+      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${marken(t).join()}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
       if (!offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
       const filter = (an, text, n) => `<button type="button" class="${an === nurPaypal ? 'active' : ''}" data-paypal="${an ? 1 : 0}" aria-pressed="${an === nurPaypal}">${text} (${n})</button>`;
       return `
@@ -283,7 +284,7 @@
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
           <li class="tx review-item" data-key="${esc(g.key)}">
-            <div class="tx-main"><span class="tx-merchant">${ppZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
+            <div class="tx-main"><span class="tx-merchant">${markenZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
             ${g.zweck ? `<span class="tx-raw">${esc(g.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${g.count === 1 ? esc(dateDE(g.date)) : `${g.count}× · zuletzt ${esc(dateDE(g.date))}`}</span></div>
             <div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>
@@ -553,7 +554,7 @@
     if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
     const zeile = (f) => `<li><details class="fix" data-fix="${esc(f.key)}" ${f.key === fixOffen ? 'open' : ''}>
       <summary class="tx">
-        <span class="tx-main"><span class="tx-merchant">${ppZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
+        <span class="tx-main"><span class="tx-merchant">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
         <span class="tx-sub"><span>${money(f.betrag)} ${F.name(f.turnus)}${f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : ''}</span><span class="chip ${f.neu.category ? '' : 'chip-warn'}">${esc(f.neu.category || K.OHNE)}</span></span>
         <span class="tx-raw">${f.regel ? `${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}</span>
       </summary>
@@ -894,7 +895,7 @@
       const offen = neu.filter((t) => !t.category).length;
       return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
         ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
-        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${ppZeichen(t)}${esc(t.merchant || titelKurz(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
+        <ul class="import-list">${neu.map((t) => `<li><span>${esc(dateDE(t.date))} · ${markenZeichen(t)}${esc(t.merchant || titelKurz(t.raw))}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
     };
     const wahl = dialog('CSV importieren', `
       <label>Konto<select name="konto">${konten.map((a) => `<option value="${esc(a.id)}" ${a === bekannt ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}${bekannt ? '' : `<option value="" selected>Neu anlegen: ${esc(konto.name)}</option>`}</select></label>
@@ -925,7 +926,7 @@
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
       return;
     }
-    const text = `<p>${ppZeichen(t)}<b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
+    const text = `<p>${markenZeichen(t)}<b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
     if (await dialog('Eintrag löschen?', text, 'Löschen')) tun(null, async () => { await S.deleteTransaction(id); toast('Eintrag gelöscht.'); });
   }
 

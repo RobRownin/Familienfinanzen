@@ -68,6 +68,9 @@
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
+  // Zuletzt unter „Prüfen“ gespeichert: { art: 'einzeln' oder 'regel', id, vorher, key, ids, marke }. Bleibt dort
+  // zum Korrigieren stehen, bis das nächste gespeichert wird, auch beim Seitenwechsel. vorher: Stand davor, null bei neuer Regel.
+  let erledigt = null;
   let nurMarke = ''; // Filter unter „Prüfen“ und „Umsätze“: '' (alle), 'PayPal' oder 'Amazon', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
@@ -157,6 +160,28 @@
     const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
     return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
       <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
+  }
+
+  // Gleicher Buchungstext (Leerzeichen egal) = ein Eintrag unter „Prüfen“. PayPal und Amazon getrennt, damit die Zeichen stimmen.
+  const pruefKey = (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${marken(t).join()}`;
+  const pruefGruppe = (key) => ({ key, ids: S.transactions().filter((t) => !t.category && pruefKey(t) === key).map((t) => t.id) });
+  function erledigtMerken(art, id, vorher, { key, ids }) {
+    erledigt = { art, id, vorher, key, ids, marke: nurMarke };
+    pruefOffen = null;
+  }
+  // Umsätze des zuletzt gespeicherten Eintrags, die jetzt eine Kategorie haben
+  function erledigteUmsaetze() {
+    if (!erledigt || (erledigt.art === 'regel' && !S.rule(erledigt.id))) return [];
+    const txs = S.transactions().filter((t) => t.category && erledigt.ids.includes(t.id));
+    return erledigt.marke === nurMarke ? txs : mitMarke(txs);
+  }
+  // Was gespeichert wurde, mit Knöpfen zum Korrigieren. passt: false, wenn die Regel den Eintrag gar nicht trifft.
+  function erledigtTeil(t, passt) {
+    const regel = erledigt.art === 'regel' && S.rule(erledigt.id);
+    const text = regel ? `${passt ? '✓ Regel gespeichert' : 'Die gespeicherte Regel passt hier nicht'}: ${regelText(regel)}. ${passtAuf(regel.id)}`
+      : `✓ Zugeordnet: <b>${esc(t.category)}</b>${[t.merchant, t.beschreibung, F.name(t.turnus)].filter(Boolean).map((x) => ` · ${esc(x)}`).join('')}`;
+    return `<p class="${passt ? 'erledigt-text' : 'hint-warn'}" role="status">${text}</p>
+      <div class="pruef-wahl"><button class="btn" type="button" data-korrektur="aendern">${regel ? 'Regel ändern' : 'Ändern'}</button><button class="btn" type="button" data-korrektur="zurueck">Rückgängig</button></div>`;
   }
 
   // Die beiden Unterdialoge unter „Prüfen“. g: Umsätze mit gleichem Buchungstext.
@@ -316,24 +341,33 @@
 
     review() {
       const offen = S.transactions().filter((t) => !t.category);
-      const all = mitMarke(offen);
-      // One entry per distinct raw text (ignoring spaces), with count and total. PayPal and Amazon separately, so the badges are always right.
-      const open = [...groupBy(all, (t) => `${window.Rules.ohneLeer(t.raw)}\n${t.ruleId || ''}\n${marken(t).join()}`)].map(([key, v]) => ({ key, raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
-      if (!offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
+      const fertig = new Set(erledigteUmsaetze().map((t) => t.id));
+      const all = S.transactions().filter((t) => fertig.has(t.id) || (!t.category && mitMarke([t]).length));
+      // One entry per distinct raw text (ignoring spaces), with count and total. The last one saved stays as its own entry.
+      const open = [...groupBy(all, (t) => (fertig.has(t.id) ? 'erledigt' : pruefKey(t)))].map(([key, v]) => ({ key, fertig: key === 'erledigt', raw: window.Rules.ohneUmbruch(v.map((t) => t.raw)), regel: S.rule(v[0].ruleId), umsaetze: v, amount: sum(v), count: v.length, date: v[0].date, zweck: v[0].zweck }));
+      if (!open.length && !offen.length) return `<h1>Prüfen</h1><p class="ok">Alle Umsätze haben eine Kategorie.</p>`;
+      const rest = erledigt && open.find((g) => !g.fertig && (g.key === erledigt.key || g.umsaetze.some((t) => erledigt.ids.includes(t.id))));
+      if (rest && fertig.size) { // direkt über den übrigen mit gleichem Text
+        const [f] = open.splice(open.findIndex((g) => g.fertig), 1);
+        open.splice(open.indexOf(rest), 0, f);
+      }
+      const daneben = rest && !fertig.size && erledigt.art === 'regel' && S.rule(erledigt.id) ? rest : null; // Regel trifft den Eintrag nicht
+      const nurFertig = open.length > 0 && open.every((g) => g.fertig);
       return `
         <h1>Prüfen</h1>
-        <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
+        ${nurFertig ? `<p class="ok">Alle ${offen.length ? `${nurMarke}-` : ''}Umsätze haben eine Kategorie.</p>` : '<p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>'}
         ${markenWahl(offen)}
         ${open.length ? '' : `<p class="ok">Alle ${nurMarke}-Umsätze haben eine Kategorie.</p>`}
         ${open.length ? inStuecken(open, (g) => {
           const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
-          <li class="tx review-item" data-key="${esc(g.key)}">
+          <li class="tx review-item ${g.fertig ? 'erledigt' : ''}" data-key="${esc(g.key)}">
             <div class="tx-main"><span class="tx-merchant">${markenZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
             ${g.zweck ? `<span class="tx-raw">${esc(g.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${g.count === 1 ? esc(dateDE(g.date)) : `${g.count}× · zuletzt ${esc(dateDE(g.date))}`}</span></div>
-            <div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>
+            ${g.fertig || g === daneben ? erledigtTeil(g.umsaetze[0], g.fertig) : ''}
+            ${g.fertig ? '' : `<div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>`}
             ${art === 'einzeln' ? einzelnTeil(g) : art === 'regel' ? regelTeil(g) : ''}
           </li>`;
         }) : ''}`;
@@ -760,7 +794,7 @@
     });
     hinweis.addEventListener('click', (e) => {
       const b = e.target.closest('[data-vorhandene]');
-      if (b) editRule(b.dataset.vorhandene);
+      if (b) editRule(b.dataset.vorhandene, pruefGruppe(form.closest('[data-key]').dataset.key));
     });
     pruefen();
   }
@@ -794,6 +828,8 @@
     if (ausw) auswertungWaehlen(ausw);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
+    const korrektur = e.target.closest('[data-korrektur]');
+    if (korrektur) korrigieren(korrektur);
     const fixRegel = e.target.closest('[data-fix-regel]');
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
     const stand = e.target.closest('[data-kontostand]');
@@ -954,6 +990,35 @@
     window.scrollBy(0, neu.getBoundingClientRect().top - oben);
   }
 
+  // Wie tun(), für alles, was unter „Prüfen“ speichert. Danach steht der gespeicherte Eintrag (oder key)
+  // dort, wo zeile war, auch wenn darüber etwas wegfällt. Ohne zeile (andere Seite) genau wie tun().
+  async function pruefTun(el, zeile, fn, key) {
+    const oben = zeile && zeile.getBoundingClientRect().top;
+    let fertig = false;
+    await tun(el, async () => { await fn(); fertig = true; });
+    if (!zeile || !fertig) return;
+    const knopf = $view.querySelector(key ? `[data-key="${CSS.escape(key)}"] [data-pruef]` : '[data-korrektur]');
+    if (!knopf) return;
+    knopf.focus({ preventScroll: true });
+    const jetzt = knopf.closest('.review-item').getBoundingClientRect().top;
+    stehenBleiben(Math.max(0, window.scrollY + jetzt - Math.max(oben, 72))); // 72: unter der festen Kopfleiste
+  }
+
+  // „Ändern“ oder „Rückgängig“ am zuletzt gespeicherten Eintrag
+  function korrigieren(knopf) {
+    const { art, id, vorher, key } = erledigt;
+    if (knopf.dataset.korrektur === 'aendern') { if (art === 'regel') editRule(id); else editTx(id); return; }
+    pruefTun(knopf, knopf.closest('.review-item'), async () => {
+      // Felder, die es vorher nicht gab, wieder leeren
+      const zurueck = (jetzt) => ({ ...Object.fromEntries(Object.keys(jetzt).map((k) => [k, undefined])), ...vorher });
+      if (art === 'einzeln') await S.updateTransaction(id, zurueck(S.transaction(id)));
+      else if (vorher) await S.updateRule(id, zurueck(S.rule(id)));
+      else await S.deleteRule(id);
+      erledigt = null;
+      toast(art === 'einzeln' ? 'Zuordnung zurückgenommen.' : vorher ? 'Regel wieder wie vorher.' : 'Regel wieder gelöscht.');
+    }, key);
+  }
+
   // Filter der Übersicht setzen. Nochmal antippen hebt ihn auf. fokus: Selektor des angetippten Knopfs.
   function filtern(art, kat, fokus) {
     const y = window.scrollY;
@@ -995,13 +1060,15 @@
       f.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(f);
-        tun(f, async () => {
-          let id = rule;
+        const zeile = f.closest('[data-key]');
+        const gruppe = pruefGruppe(zeile.dataset.key);
+        pruefTun(f, zeile, async () => {
+          const vorher = einzeln ? S.transaction(einzeln) : S.rule(rule) || null;
+          let id = einzeln || rule;
           if (einzeln) await S.updateTransaction(einzeln, txWerte(fd));
           else if (rule) await S.updateRule(rule, regelWerte(fd));
           else id = (await S.addRule(regelWerte(fd))).id;
-          pruefOffen = null;
-          toast(einzeln ? 'Umsatz zugeordnet.' : `Regel gespeichert. ${passtAuf(id)}`);
+          erledigtMerken(einzeln ? 'einzeln' : 'regel', id, vorher, gruppe);
         });
       });
     }
@@ -1139,12 +1206,20 @@
   async function editTx(id) {
     const t = S.transaction(id);
     if (!t) return;
+    const inPruefen = $view.querySelector('.review-item');
+    const offen = inPruefen && S.transactions().find((x) => x.id === id && !x.category);
     const eingabe = dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', 'Eintrag löschen');
     katMitfuehren(t);
     const antwort = await eingabe;
     if (!antwort) return;
     if (antwort !== 'extra') {
-      tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });
+      const knopf = inPruefen && ($view.querySelector(`[data-tx="${CSS.escape(id)}"]`) || $view.querySelector('[data-korrektur]'));
+      pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
+        await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1));
+        // Einer von mehreren mit gleichem Text: Die übrigen bleiben aufgeklappt.
+        if (offen && antwort.get('category')) { const auf = pruefOffen; erledigtMerken('einzeln', id, t, { key: pruefKey(offen), ids: [id] }); pruefOffen = auf; }
+        toast('Eintrag geändert.');
+      });
       return;
     }
     const text = `<p>${markenZeichen(t)}<b>${esc(ueberschrift(t))}</b><br>${esc(dateDE(t.date))} · ${money(t.amount)}</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide.</p>`;
@@ -1195,7 +1270,8 @@
     if (fd) tun(null, async () => { await S.kategorieLoeschen(c, fd.get('ersatz')); toast('Kategorie gelöscht.'); });
   }
 
-  async function editRule(id) {
+  // gruppe: Eintrag unter „Prüfen“, von dem aus eine schon vorhandene Regel geändert wird
+  async function editRule(id, gruppe) {
     const r = S.rule(id);
     if (!r) return;
     const cats = S.categories();
@@ -1213,8 +1289,10 @@
     doppelteMelden(document.querySelector('dialog form'), id);
     const fd = await antwort;
     if (!fd) return;
-    tun(null, async () => {
+    const knopf = $view.querySelector(gruppe ? `[data-key="${CSS.escape(gruppe.key)}"] [data-pruef]` : '[data-korrektur]');
+    pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
       await S.updateRule(id, regelWerte(fd));
+      if (gruppe) erledigtMerken('regel', id, r, gruppe);
       toast(`Regel geändert. ${passtAuf(id)}`);
     });
   }
@@ -1390,7 +1468,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) zuruecksetzen();
+    if (zu) { zuruecksetzen(); erledigt = null; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });

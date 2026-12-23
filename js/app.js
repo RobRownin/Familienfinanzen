@@ -35,7 +35,11 @@
   const titelKurz = (raw) => (window.Rules.ohneHaendler(raw) ? 'Händler unbekannt' : raw);
 
   // Kleine Zeichen vor dem Namen: blaues „PP“ für PayPal, braunes „A“ für Amazon
-  const marken = (t) => [window.Rules.istPaypal(t) && 'PayPal', window.Rules.istAmazon(t) && 'Amazon'].filter(Boolean);
+  const markenJe = new WeakMap(); // Umsatz -> Zeichen, die Listen fragen sie sehr oft ab
+  function marken(t) {
+    if (!markenJe.has(t)) markenJe.set(t, [window.Rules.istPaypal(t) && 'PayPal', window.Rules.istAmazon(t) && 'Amazon'].filter(Boolean));
+    return markenJe.get(t);
+  }
   const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
 
   // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
@@ -79,6 +83,7 @@
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = nurMarke = '';
     pruefOffen = zeileOffen = null;
     alleZeilen = alleUmsaetze = tabelleOffen = false;
+    gezeigt = STUECK;
   }
   function passt(text, felder) {
     const s = text.toLowerCase();
@@ -92,19 +97,46 @@
     return `<div class="seg seg-marken" role="group" aria-label="Umsätze filtern">${['', ...da].map((m) => `<button type="button" class="${m === nurMarke ? 'active' : ''}" data-marke="${m}" aria-pressed="${m === nurMarke}">${m || 'Alle'} (${mitMarke(txs, m).length})</button>`).join('')}</div>`;
   }
 
+  // Lange Listen („Umsätze“, „Prüfen“) kommen in Stücken, der Rest beim Scrollen. Alles auf
+  // einmal dauert am Handy bei einem ganzen Jahr spürbar lang.
+  const STUECK = 60;
+  let gezeigt = STUECK; // Anzahl Einträge, bleibt beim Bearbeiten stehen, sonst springt die Seite
+  let langeListe = null; // { eintraege, zeile } der gerade gezeigten Liste
+  const mehrKnopf = () => (langeListe.eintraege.length > gezeigt ? `<button class="btn" type="button" data-mehr>Weitere anzeigen (${langeListe.eintraege.length - gezeigt})</button>` : '');
+  function inStuecken(eintraege, zeile) {
+    langeListe = { eintraege, zeile };
+    return `<ul class="tx-list" data-stuecke>${eintraege.slice(0, gezeigt).map(zeile).join('')}</ul>${mehrKnopf()}`;
+  }
+  function mehrZeigen() {
+    const ul = $view.querySelector('[data-stuecke]');
+    const { eintraege, zeile } = langeListe;
+    ul.insertAdjacentHTML('beforeend', eintraege.slice(gezeigt, gezeigt + STUECK).map(zeile).join(''));
+    gezeigt += STUECK;
+    $view.querySelector('[data-mehr]').outerHTML = mehrKnopf();
+    nachladen();
+  }
+  // Lädt nach, lange bevor das Ende der Liste zu sehen ist. Der Knopf ist nur der Ersatz dafür.
+  const amEnde = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting && x.target.isConnected)) mehrZeigen(); }, { rootMargin: '0px 0px 2000px' });
+  function nachladen() {
+    amEnde.disconnect();
+    const knopf = $view.querySelector('[data-mehr]');
+    if (knopf) amEnde.observe(knopf);
+  }
+
   function umsatzListe() {
     const treffer = gefunden();
     const liste = mitMarke(treffer);
     return `${markenWahl(S.transactions(), treffer)}
-        ${liste.length ? `<ul class="tx-list" id="tx-list">${liste.map(txRow).join('')}</ul>` : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
+        ${liste.length ? inStuecken(liste, txRow) : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
   }
 
   const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
+  const nachText = new Intl.Collator('de', { numeric: true });
   function regelnSortiert() {
-    const abc = (a, b) => `${a.pattern} ${a.pattern2 || ''}`.localeCompare(`${b.pattern} ${b.pattern2 || ''}`, 'de', { numeric: true }) || (a.amount || 0) - (b.amount || 0);
+    const abc = (a, b) => nachText.compare(`${a.pattern} ${a.pattern2 || ''}`, `${b.pattern} ${b.pattern2 || ''}`) || (a.amount || 0) - (b.amount || 0);
     const gruppen = [...groupBy([...S.rules()].sort(abc), (r) => window.Rules.schluessel(r) || r.id).values()];
     const doppelt = gruppen.filter((g) => g.length > 1).flat();
     return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
@@ -293,7 +325,7 @@
         <p class="muted">Umsätze ohne Kategorie. Ordne sie einzeln zu oder lege eine Regel an, die auch für künftige Umsätze gilt.</p>
         ${markenWahl(offen)}
         ${open.length ? '' : `<p class="ok">Alle ${nurMarke}-Umsätze haben eine Kategorie.</p>`}
-        <ul class="tx-list" ${open.length ? '' : 'hidden'}>${open.map((g) => {
+        ${open.length ? inStuecken(open, (g) => {
           const art = pruefOffen && pruefOffen.key === g.key ? pruefOffen.art : '';
           const knopf = (a, text) => `<button class="btn" type="button" data-pruef="${a}" aria-expanded="${art === a}">${text}</button>`;
           return `
@@ -304,8 +336,7 @@
             <div class="pruef-wahl">${knopf('einzeln', 'Einzeln zuordnen')}${knopf('regel', g.regel ? 'Regel ergänzen' : 'Regel anlegen')}</div>
             ${art === 'einzeln' ? einzelnTeil(g) : art === 'regel' ? regelTeil(g) : ''}
           </li>`;
-        }).join('')}
-        </ul>`;
+        }) : ''}`;
     },
 
     reports() {
@@ -751,6 +782,7 @@
     const el = e.target.closest('[data-tx]');
     if (el) editTx(el.dataset.tx);
     if (e.target.closest('[data-umstellen]')) umstellen();
+    if (e.target.closest('[data-mehr]')) mehrZeigen();
     const kat = e.target.closest('[data-kat]');
     if (kat) filtern(artFilter, kat.dataset.kat === katFilter ? '' : kat.dataset.kat, `[data-kat="${CSS.escape(kat.dataset.kat)}"] button`);
     const kachel = e.target.closest('[data-art]');
@@ -777,6 +809,7 @@
     const mk = e.target.closest('[data-marke]');
     if (mk) {
       nurMarke = mk.dataset.marke;
+      gezeigt = STUECK;
       pruefOffen = null;
       render();
       // Ohne passende Umsätze verschwinden die Knöpfe beim Zurückschalten.
@@ -943,7 +976,9 @@
       const q = document.getElementById('q');
       q.addEventListener('input', () => {
         suche = q.value;
+        gezeigt = STUECK;
         document.getElementById('umsatz-liste').innerHTML = umsatzListe();
+        nachladen();
       });
       document.getElementById('add-cash').addEventListener('click', addCash);
       document.getElementById('csv-import').addEventListener('change', (e) => {
@@ -1075,7 +1110,7 @@
     const neuerStand = (id) => staende.length > 0 && (!id || !!S.neueStaende(id, staende));
     const letzter = staende[staende.length - 1];
     const vorschau = (id) => {
-      const neu = neueFuer(id).map((t) => window.Rules.apply(t, S.rules()));
+      const neu = neueFuer(id).map((t) => S.mitRegeln(t));
       const offen = neu.filter((t) => !t.category).length;
       return `<p><b>${anzahl(neu.length)} neu</b>${umsaetze.length > neu.length ? `, ${umsaetze.length - neu.length} schon vorhanden` : ''}${offen ? `, ${offen} ohne Kategorie` : ''}</p>
         <p class="small">${letzter ? `Kontostand am ${esc(dateDE(letzter.datum))}: <b>${money(letzter.betrag)}</b>${neuerStand(id) ? ', wird übernommen' : ', schon bekannt'}` : 'Ohne Kontostand: In der Datei steht kein passender Saldo.'}</p>
@@ -1360,7 +1395,8 @@
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });
     $view.querySelectorAll('[data-stil]').forEach((el) => { el.style.cssText = el.dataset.stil; });
-    if (zu) bindZugang(); else bind(route);
+    if (zu) { langeListe = null; bindZugang(); } else bind(route);
+    nachladen();
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     const open = S.transactions().filter((t) => !t.category).length;
     const rc = document.getElementById('review-count');

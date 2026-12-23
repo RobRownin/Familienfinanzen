@@ -7,23 +7,51 @@
 // sign is ignored) need that exact amount and go before all rules without one. Manual overrides on a
 // transaction (merchant/category set by hand) always win over rules.
 window.Rules = {
+  // Prepared texts, because every rule is compared with every transaction. Holds plain
+  // text, so the Store empties it when locking.
+  texte: new Map(),
+  vergessen() { this.texte.clear(); },
+
+  // norm: upper case, single spaces. eng: without any spaces.
+  aufbereitet(text) {
+    const s = String(text || '');
+    let a = this.texte.get(s);
+    if (!a) {
+      const norm = s.toUpperCase().replace(/\s+/g, ' ').trim();
+      a = { norm, eng: norm.replace(/ /g, ''), grenzen: null };
+      this.texte.set(s, a);
+    }
+    return a;
+  },
+
   normalise(text) {
-    return String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    return this.aufbereitet(text).norm;
   },
 
   // Banks insert spaces mid-word ("DOMI NOS"). This drops all of them for comparing.
   ohneLeer(text) {
-    return this.normalise(text).replace(/ /g, '');
+    return this.aufbereitet(text).eng;
   },
 
   // Does the text contain the pattern if misplaced spaces are ignored? The hit has to start
   // at a word, short patterns also have to end at one: "ARAL" is not in "KLARA LANG".
   enthaeltLocker(text, pattern) {
-    const p = this.ohneLeer(pattern);
-    if (!p) return false;
-    const norm = this.normalise(text);
-    const eng = norm.replace(/ /g, '');
-    const grenzen = new Set([0, eng.length]); // positions in eng where a word starts or ends
+    return this.locker(this.aufbereitet(text), this.aufbereitet(pattern));
+  },
+
+  // The same for prepared texts.
+  locker(t, { eng: p }) {
+    if (!p || !t.eng.includes(p)) return false;
+    const grenzen = t.grenzen || (t.grenzen = this.wortgrenzen(t));
+    for (let i = t.eng.indexOf(p); i >= 0; i = t.eng.indexOf(p, i + 1)) {
+      if (grenzen.has(i) && (p.length > 4 || grenzen.has(i + p.length))) return true;
+    }
+    return false;
+  },
+
+  // Positions in eng where a word starts or ends
+  wortgrenzen({ norm, eng }) {
+    const grenzen = new Set([0, eng.length]);
     let pos = 0;
     for (const c of norm) {
       if (c === ' ') { grenzen.add(pos); continue; }
@@ -32,10 +60,7 @@ window.Rules = {
       pos += c.length;
       if (zeichen) grenzen.add(pos);
     }
-    for (let i = eng.indexOf(p); i >= 0; i = eng.indexOf(p, i + 1)) {
-      if (grenzen.has(i) && (p.length > 4 || grenzen.has(i + p.length))) return true;
-    }
-    return false;
+    return grenzen;
   },
 
   // Several spellings of the same text that differ only in spaces: a space missing in
@@ -76,31 +101,46 @@ window.Rules = {
   },
 
   // References are long and often broken, so longer patterns may also start mid-word.
-  imZweck(zweck, pattern) {
-    const p = this.ohneLeer(pattern);
-    return this.normalise(zweck).includes(this.normalise(pattern)) || (p.length > 4 && this.ohneLeer(zweck).includes(p)) || this.enthaeltLocker(zweck, pattern);
+  imZweck(z, p) {
+    return z.norm.includes(p.norm) || (p.eng.length > 4 && z.eng.includes(p.eng)) || this.locker(z, p);
   },
 
-  match(tx, rules) {
-    return this.matchText(tx, rules.filter((r) => r.amount && this.cent(r.amount) === this.cent(tx.amount)))
-      || this.matchText(tx, rules.filter((r) => !r.amount));
+  // Rules sorted for matching many transactions: by amount, with one or two texts.
+  vorbereiten(rules) {
+    const gruppe = (liste) => ({
+      zwei: liste.filter((r) => r.pattern && r.pattern2).map((r) => ({ r, p: this.aufbereitet(r.pattern), p2: this.aufbereitet(r.pattern2) })),
+      eins: liste.filter((r) => r.pattern && !r.pattern2).map((r) => ({ r, p: this.aufbereitet(r.pattern) }))
+    });
+    const jeBetrag = new Map();
+    for (const r of rules) {
+      if (!r.amount) continue;
+      const c = this.cent(r.amount);
+      if (!jeBetrag.has(c)) jeBetrag.set(c, []);
+      jeBetrag.get(c).push(r);
+    }
+    return { mitBetrag: new Map([...jeBetrag].map(([c, liste]) => [c, gruppe(liste)])), ohneBetrag: gruppe(rules.filter((r) => !r.amount)) };
   },
 
-  matchText(tx, rules) {
-    const raw = this.normalise(tx.raw);
-    const irgendwo = (p) => raw.includes(this.normalise(p)) || this.enthaeltLocker(raw, p) || (!!tx.zweck && this.imZweck(tx.zweck, p));
-    const genau = rules.find((r) => r.pattern && r.pattern2 && irgendwo(r.pattern) && irgendwo(r.pattern2));
-    if (genau) return genau;
-    const aktiv = rules.filter((r) => r.pattern && !r.pattern2);
-    // An exact hit beats one that ignores spaces, whatever the order of the rules.
-    const treffer = aktiv.find((r) => raw.includes(this.normalise(r.pattern)))
-      || aktiv.find((r) => this.enthaeltLocker(raw, r.pattern));
-    if (treffer || !tx.zweck) return treffer || null;
-    return aktiv.find((r) => this.imZweck(tx.zweck, r.pattern)) || null;
+  // bereit: from vorbereiten(). For many transactions prepare the rules only once.
+  match(tx, rules, bereit = this.vorbereiten(rules)) {
+    const genau = bereit.mitBetrag.get(this.cent(tx.amount));
+    return (genau && this.matchText(tx, genau)) || this.matchText(tx, bereit.ohneBetrag);
   },
 
-  apply(tx, rules) {
-    const r = this.match(tx, rules);
+  matchText(tx, { zwei, eins }) {
+    const raw = this.aufbereitet(tx.raw);
+    const zweck = tx.zweck ? this.aufbereitet(tx.zweck) : null;
+    const irgendwo = (p) => raw.norm.includes(p.norm) || this.locker(raw, p) || (!!zweck && this.imZweck(zweck, p));
+    const treffer = zwei.find((x) => irgendwo(x.p) && irgendwo(x.p2))
+      // An exact hit beats one that ignores spaces, whatever the order of the rules.
+      || eins.find((x) => raw.norm.includes(x.p.norm))
+      || eins.find((x) => this.locker(raw, x.p))
+      || (zweck && eins.find((x) => this.imZweck(zweck, x.p)));
+    return treffer ? treffer.r : null;
+  },
+
+  apply(tx, rules, bereit) {
+    const r = this.match(tx, rules, bereit);
     return {
       ...tx,
       merchant: tx.merchant || (r ? r.merchant : null),

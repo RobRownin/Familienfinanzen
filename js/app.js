@@ -184,7 +184,7 @@
           ${zeile('Einnahmen', income, 'pos')}
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
             ${zeile('Ausgaben', spend, 'neg')}
-            <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" style="flex-grow:${anteilFix}"></span><span class="anteil-flexibel" style="flex-grow:${100 - anteilFix}"></span>`}</div>
+            <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" data-anteil="${anteilFix}"></span><span class="anteil-flexibel" data-anteil="${100 - anteilFix}"></span>`}</div>
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
@@ -849,6 +849,8 @@
     const zu = S.zustand !== 'offen';
     if (zu) { suche = regelSuche = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
+    // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
+    $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     const open = S.transactions().filter((t) => !t.category).length;

@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.29.0)
+## Stand (v0.30.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
@@ -26,6 +26,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - „Prüfen“: je Umsatz erst wählen, ob einzeln zuordnen oder Regel anlegen, dann öffnet sich das passende Formular. PayPal-Buchungen ohne Händlername heißen „Händler unbekannt“
+- „Prüfen“: Der zuletzt zugeordnete Eintrag bleibt mit „Ändern“ und „Rückgängig“ stehen, bis der nächste zugeordnet oder die App gesperrt wird
 - PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, Amazon-Umsätze ein braunes „A“. Die Suche nach „PayPal“ oder „Amazon“ findet sie alle
 - „Prüfen“ und „Umsätze“: mit „PayPal“ oder „Amazon“ stehen nur diese Umsätze da. Der Filter bleibt beim Zuordnen aktiv
 - Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung

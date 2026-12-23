@@ -157,6 +157,11 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .pruef-wahl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
 .pruef-wahl .btn { margin: 0; padding: 0 8px; font-size: 15px; }
 .pruef-wahl .btn[aria-expanded=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.review-item.erledigt { background: var(--accent-soft); }
+.review-item.erledigt:first-child { border-radius: 11px 11px 0 0; }
+.review-item.erledigt:last-child { border-radius: 0 0 11px 11px; }
+.review-item.erledigt:only-child { border-radius: 11px; }
+.erledigt-text { margin: 8px 0 0; font-size: 14px; color: var(--pos); overflow-wrap: anywhere; }
 @media (min-width: 720px) {
   .pruef-wahl { grid-template-columns: repeat(2, 200px); }
   .rule-form[data-einzeln] { grid-template-columns: 1fr 1fr; }

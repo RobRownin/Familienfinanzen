@@ -8,9 +8,11 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.23.0)
+## Stand (v0.24.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
+- Übersicht: mit den Pfeilen zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
+- Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um
@@ -39,6 +41,7 @@ js/config.js          Projekt-URL und Publishable-Key, nie geheime Keys
 js/kategorien.js      Kategorienliste und Umstellung früherer Namen
 js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/fixkosten.js       Wiederkehrende Umsätze zusammenfassen
+js/zeitraum.js        Zeiträume, volle Monate und Vergleiche der Auswertung
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
 js/tresor.js          Verschlüsselung im Browser
 js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)

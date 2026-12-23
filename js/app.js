@@ -3,6 +3,7 @@
   const S = window.Store;
   const K = window.Kategorien;
   const F = window.Fixkosten;
+  const Z = window.Zeitraum;
   const SPERRE_MIN = window.Offenhalten.MINUTEN;
   const $view = document.getElementById('view');
 
@@ -51,14 +52,27 @@
     </button></li>`;
   }
 
+  let monat = ''; // in der Übersicht gewählter Monat, leer = der neueste, beim Seitenwechsel weg
   let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen', 'ausgaben', 'fix' oder 'flexibel', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
   let nurPaypal = false; // Filter unter „Prüfen“, bleibt beim Zuordnen stehen, beim Seitenwechsel weg
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
+  let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
+  let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
+  let verlaufMonat = ''; // im Diagramm angetippter Monat, beim Seitenwechsel weg
+  let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
+  let alleZeilen = false; // lange Händlerliste ganz zeigen
+  let alleUmsaetze = false; // alle Umsätze der aufgeklappten Zeile zeigen
+  let tabelleOffen = false; // „Tabelle nach Monaten“ aufgeklappt
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  function zuruecksetzen() {
+    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = '';
+    pruefOffen = zeileOffen = null;
+    nurPaypal = alleZeilen = alleUmsaetze = tabelleOffen = false;
+  }
   function passt(text, felder) {
     const s = text.toLowerCase();
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
@@ -156,9 +170,11 @@
     dashboard() {
       const txs = S.transactions();
       const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort().reverse();
-      const cur = months[0];
-      if (!cur) return emptyState();
-      const curTx = txs.filter((t) => monthKey(t.date) === cur && K.zaehlt(t));
+      if (!months.length) return emptyState();
+      const cur = months.includes(monat) ? monat : months[0];
+      const stelle = months.indexOf(cur);
+      const imMonat = txs.filter((t) => monthKey(t.date) === cur);
+      const curTx = imMonat.filter((t) => K.zaehlt(t));
       const ausgaben = curTx.filter((t) => K.istAusgabe(t));
       const einnahmen = curTx.filter((t) => !K.istAusgabe(t));
       const income = sum(einnahmen);
@@ -176,7 +192,7 @@
       const open = txs.filter((t) => !t.category).length;
       if (!byCat.some(([k]) => k === katFilter)) katFilter = ''; // z. B. nach dem Umbuchen des letzten Eintrags
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
-      const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : txs.slice(0, 5);
+      const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : imMonat.slice(0, 5);
       const gefiltert = katFilter || (artFilter && art);
       const zeile = (name, wert, farbe) => {
         const an = artFilter === name.toLowerCase();
@@ -188,8 +204,14 @@
         const an = artFilter === name.toLowerCase();
         return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
       };
+      const blaettern = (richtung, ziel, text, pfad) => `<button class="blaettern" type="button" data-blaettern="${richtung}" data-monat="${ziel || ''}" aria-label="${text}${ziel ? `: ${esc(monthLabel(ziel))}` : ''}" ${ziel ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pfad}"/></svg></button>`;
       return `
-        <h1>${esc(monthLabel(cur))}</h1>
+        <div class="monat-kopf">
+          ${blaettern('zurueck', months[stelle + 1], 'Voriger Monat', 'M15 5l-7 7 7 7')}
+          <h1 aria-live="polite">${esc(monthLabel(cur))}</h1>
+          ${blaettern('vor', months[stelle - 1], 'Nächster Monat', 'M9 5l7 7-7 7')}
+          ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Zum neuesten</button>' : ''}
+        </div>
         <div class="bilanz" data-aktiv="${artFilter}">
           ${zeile('Einnahmen', income, 'pos')}
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
@@ -209,7 +231,7 @@
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>
         <div class="liste-kopf" id="liste-kopf">
-          <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : 'Neueste Umsätze'}</h2>
+          <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : `Neueste Umsätze · ${esc(monthLabel(cur))}`}</h2>
           ${gefiltert ? '<button class="link link-edit" type="button" data-filter-weg>Filter aufheben</button>' : ''}
         </div>
         ${liste.length ? `<ul class="tx-list">${liste.map(txRow).join('')}</ul>` : ''}`;
@@ -257,11 +279,11 @@
     },
 
     reports() {
-      const seite = (location.hash.match(/by=(merchant|fix)/) || [])[1] || 'category';
-      const kopf = `
+      const fix = /by=fix/.test(location.hash);
+      return `
         <h1>Auswertung</h1>
-        <div class="seg">${[['category', 'Kategorie'], ['merchant', 'Händler'], ['fix', 'Fixkosten']].map(([k, text]) => `<a href="#/reports?by=${k}" class="${k === seite ? 'active' : ''}">${text}</a>`).join('')}</div>`;
-      return kopf + (seite === 'fix' ? fixkosten() : tabelle(seite));
+        <div class="seg">${[['', 'Entwicklung', !fix], ['?by=fix', 'Fixkosten', fix]].map(([ziel, text, an]) => `<a href="#/reports${ziel}" class="${an ? 'active' : ''}" ${an ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div>
+        ${fix ? fixkosten() : entwicklung()}`;
     },
 
     settings() {
@@ -300,25 +322,167 @@
   };
 
   // ---------- Auswertung ----------
-  // dim: 'category' oder 'merchant'
-  function tabelle(dim) {
-    const txs = S.transactions().filter((t) => K.istAusgabe(t));
-    const months = [...new Set(txs.map((t) => monthKey(t.date)))].sort();
-    const keyOf = (t) => (dim === 'merchant' ? t.merchant || window.Rules.ohneLeer(titel(t.raw)) : t.category || K.OHNE);
-    const name = (k, v) => (dim !== 'merchant' || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => titel(t.raw))));
-    const rows = [...groupBy(txs, keyOf)].map(([k, v]) => {
-      const perMonth = months.map((m) => sum(v.filter((t) => monthKey(t.date) === m)));
-      return { k: name(k, v), perMonth, total: sum(v) };
-    }).sort((a, b) => a.total - b.total);
+  // Ausgaben stehen hier als positive Zahlen, damit „+“ bei der Veränderung „mehr ausgegeben“ heißt.
+  const ausgabenSumme = (arr) => -sum(arr) + 0;
+  const monatKurz = (k) => new Date(k + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '');
+  // „Okt–Nov 2026“, über den Jahreswechsel „Nov 2025–Jan 2026“
+  function spanne(monate) {
+    const [a, b] = [monate[0], monate[monate.length - 1]];
+    if (a === b) return monthLabel(a);
+    return `${a.slice(0, 4) === b.slice(0, 4) ? monatKurz(a) : monthLabel(a)}–${monthLabel(b)}`;
+  }
+
+  // Zeitraum samt den Umsätzen je Monat. null, wenn es noch keine Umsätze gibt.
+  function auswertung() {
+    const alle = S.transactions();
+    const stand = Z.stand(alle, S.accounts());
+    if (!stand) return null;
+    // Das gewählte Jahr kann wegfallen, z. B. nach dem Löschen oder einem Backup.
+    if (typeof zeitraum === 'string' && !Z.jahre(stand).includes(zeitraum)) zeitraum = 6;
+    const fenster = Z.fenster(stand, zeitraum);
+    const jeMonat = groupBy(alle.filter((t) => K.zaehlt(t)), (t) => monthKey(t.date));
+    const werte = (m) => {
+      const txs = jeMonat.get(m) || [];
+      const aus = txs.filter((t) => K.istAusgabe(t));
+      const ein = sum(txs.filter((t) => !K.istAusgabe(t)));
+      return { ein, aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs) };
+    };
+    return { stand, ...fenster, jeMonat, werte };
+  }
+
+  function entwicklung() {
+    const a = auswertung();
+    if (!a) return emptyState();
+    const jahr = typeof zeitraum === 'string';
+    const wahl = `<div class="zeitraum">
+        <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
+        <select id="jahr" class="${jahr ? 'active' : ''}" aria-label="Ganzes Jahr"><option value="">Jahr</option>${Z.jahre(a.stand).map((j) => `<option ${j === zeitraum ? 'selected' : ''}>${j}</option>`).join('')}</select>
+      </div>`;
+    return `${wahl}${verlauf(a)}${rangliste(a)}`;
+  }
+
+  // Werte unter dem Diagramm: der angetippte Monat, sonst der Durchschnitt
+  function verlaufWerte(a, m) {
+    const schnitt = !m && a.voll.length > 0;
+    const monatNr = m || a.monate[a.monate.length - 1];
+    const w = schnitt
+      ? Object.fromEntries(['ein', 'aus', 'fix', 'flexibel', 'saldo'].map((k) => [k, a.voll.reduce((s, x) => s + a.werte(x)[k], 0) / a.voll.length]))
+      : a.werte(monatNr);
+    const luecke = schnitt ? '' : a.stand.luecke(monatNr);
+    const zelle = (name, wert, punkt) => `<div><dt>${punkt ? `<span class="teil-punkt ${punkt}"></span>` : ''}${name}</dt><dd>${money0(wert)}</dd></div>`;
+    return `<div id="verlauf-werte" data-monat="${m || ''}">
+        <div class="verlauf-titel"><b>${schnitt ? 'Durchschnitt pro Monat' : esc(monthLabel(monatNr))}</b><span class="muted small">${schnitt ? esc(spanne(a.voll)) : esc(luecke)}</span></div>
+        <dl class="verlauf-zahlen">${zelle('Einnahmen', w.ein, 'v-ein')}${zelle('Ausgaben', w.aus)}${zelle('Saldo', w.saldo)}${zelle('Fix', w.fix, 'v-fix')}${zelle('Flexibel', w.flexibel, 'v-flexibel')}</dl>
+        <div class="verlauf-fuss">${schnitt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">${esc(monthLabel(monatNr))} in der Übersicht &rsaquo;</a>`}</div>
+      </div>`;
+  }
+
+  // Oben Einnahmen neben Ausgaben (fix und flexibel gestapelt), darunter der Saldo mit eigener Achse.
+  // Größen stehen in data-stil, render() setzt sie, denn style="…" verbietet die CSP.
+  function verlauf(a) {
+    const daten = a.monate.map((m) => ({ m, ...a.werte(m), luecke: a.stand.luecke(m) }));
+    const max = Z.glatt(Math.max(...daten.map((d) => Math.max(d.ein, Math.max(0, d.fix) + Math.max(0, d.flexibel)))));
+    const hoch = Math.max(0, ...daten.map((d) => d.saldo));
+    const tief = Math.min(0, ...daten.map((d) => d.saldo));
+    const [oben, unten] = [hoch > 0 ? Z.glatt(hoch) : 0, tief < 0 ? Z.glatt(-tief) : 0];
+    const spann = oben + unten || 1;
+    const null0 = (unten / spann) * 100;
+    const hoehe = (v, von) => `height:${((Math.max(0, v) / von) * 100).toFixed(2)}%`;
+    const linie = (prozent, wert, text = true) => `<div class="v-linie ${wert ? '' : 'v-null'}" data-stil="bottom:${prozent.toFixed(2)}%">${text ? `<span>${money0(wert)}</span>` : ''}</div>`;
+    // Beschriftung nur, wenn sie genug Abstand zur Nulllinie hat
+    const platz = (v) => v / spann > 0.25;
+    const beschreibung = (d) => `${monthLabel(d.m)}${d.luecke ? `, ${d.luecke}` : ''}: Einnahmen ${money0(d.ein)}, Ausgaben ${money0(d.aus)}, Saldo ${money0(d.saldo)}`;
+    const teilweise = daten.filter((d) => d.luecke);
+    const hinweis = [
+      teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser gezeichnet, zählt nicht in Durchschnitt und Vergleich.` : '',
+      a.voll.length ? '' : 'Durchschnitte gibt es ab zwei vollen Monaten.',
+      a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
+    ].filter(Boolean).join(' ');
     return `
-      <div class="table-wrap">
+      <section class="verlauf ${daten.length > 6 ? 'viele' : ''}" aria-label="Verlauf ${esc(spanne(a.monate))}">
+        <h2>Verlauf · ${esc(spanne(a.monate))}</h2>
+        <div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
+        <div class="v-diagramm">
+          <div class="v-achse v-haupt" aria-hidden="true">${[100, 50, 0].map((p) => linie(p, (max * p) / 100)).join('')}</div>
+          <div class="v-achse v-unten" aria-hidden="true"><b class="v-titel">Saldo</b>${oben ? linie(100, oben, platz(oben)) : ''}${linie(null0, 0)}${unten ? linie(0, -unten, platz(unten)) : ''}</div>
+          <div class="v-monate">${daten.map((d) => `<button type="button" class="v-monat ${d.luecke ? 'v-teil' : ''}" data-verlauf="${d.m}" aria-pressed="${d.m === verlaufMonat}" aria-label="${esc(beschreibung(d))}">
+            <span class="v-haupt"><span class="v-saeule"><span class="v-ein" data-stil="${hoehe(d.ein, max)}"></span></span><span class="v-saeule"><span class="v-flexibel" data-stil="${hoehe(d.flexibel, max)}"></span><span class="v-fix" data-stil="${hoehe(d.fix, max)}"></span></span></span>
+            <span class="v-unten"><span class="v-saldo ${d.saldo < 0 ? 'v-minus' : ''}" data-stil="${d.saldo < 0 ? `top:${(100 - null0).toFixed(2)}%` : `bottom:${null0.toFixed(2)}%`};${hoehe(Math.abs(d.saldo), spann)}"></span></span>
+            <span class="v-name">${esc(monatKurz(d.m))}</span></button>`).join('')}</div>
+        </div>
+        ${verlaufWerte(a, verlaufMonat)}
+        ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
+      </section>`;
+  }
+
+  // Veränderung des Monatsdurchschnitts gegenüber dem Vergleichszeitraum
+  function veraenderung(jetzt, vorher) {
+    const d = Math.round(jetzt - vorher);
+    if (!d) return '<span>unverändert</span>';
+    const zeichen = d > 0 ? '+' : '−';
+    const prozent = vorher > 0 ? Math.round((Math.abs(jetzt - vorher) / vorher) * 100) : null;
+    // Bei winzigem Ausgangswert sagt die Prozentzahl nichts.
+    return `<span class="${d > 0 ? 'neg' : 'pos'}">${zeichen}${money0(Math.abs(d))}${prozent && prozent < 1000 ? ` (${zeichen}${prozent} %)` : ''}</span>`;
+  }
+
+  // Ausgaben nach Kategorie oder Händler, die größten zuerst
+  function rangliste(a) {
+    const schluessel = (t) => (nachHaendler ? t.merchant || window.Rules.ohneLeer(titel(t.raw)) : t.category || K.OHNE);
+    const name = (k, v) => (!nachHaendler || v.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(v.map((t) => titel(t.raw))));
+    const ausgaben = (monate) => monate.flatMap((m) => a.jeMonat.get(m) || []).filter((t) => K.istAusgabe(t));
+    const schnitt = (txs, monate) => ausgabenSumme(txs.filter((t) => monate.includes(monthKey(t.date)))) / monate.length;
+    const davor = groupBy(ausgaben(a.vorher), schluessel);
+    const zeilen = [...groupBy(ausgaben(a.monate), schluessel)].map(([k, v]) => ({
+      k, name: name(k, v), txs: v.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0)), summe: ausgabenSumme(v),
+      jeMonat: a.monate.map((m) => ausgabenSumme(v.filter((t) => monthKey(t.date) === m))),
+      schnitt: a.voll.length ? schnitt(v, a.voll) : null,
+      vorher: a.vorher.length ? schnitt(davor.get(k) || [], a.vorher) : null
+    })).sort((x, y) => y.summe - x.summe);
+    const groesste = Math.max(1, ...zeilen.map((z) => z.summe));
+    const GRENZE = 15;
+    // Eine aufgeklappte Zeile bleibt sichtbar, auch wenn sie im neuen Zeitraum weiter unten steht.
+    const sichtbar = alleZeilen || zeilen.length <= GRENZE + 3 ? zeilen : zeilen.filter((z, i) => i < GRENZE || z.k === zeileOffen);
+    const dim = (wert, text) => `<button type="button" class="${wert === nachHaendler ? 'active' : ''}" data-dim="${wert ? 'merchant' : 'category'}" aria-pressed="${wert === nachHaendler}">${text}</button>`;
+    const zeile = (z) => {
+      const offen = z.k === zeileOffen;
+      return `<li><button class="tx tx-btn rang" type="button" data-zeile="${esc(z.k)}" aria-expanded="${offen}">
+          <span class="tx-main"><span class="tx-merchant">${esc(z.name)}</span><span class="tx-amount">${money0(z.summe)}</span></span>
+          <span class="rang-balken" aria-hidden="true"><span data-stil="width:${((Math.max(0, z.summe) / groesste) * 100).toFixed(2)}%"></span></span>
+          ${z.schnitt === null ? '' : `<span class="tx-sub"><span>Ø ${money0(z.schnitt)} / Monat</span>${z.vorher === null ? '' : veraenderung(z.schnitt, z.vorher)}</span>`}
+        </button>${offen ? details(z) : ''}</li>`;
+    };
+    const details = (z) => {
+      const max = Math.max(1, ...z.jeMonat);
+      const txs = alleUmsaetze ? z.txs : z.txs.slice(0, 10);
+      return `<div class="rang-details">
+          <h3>Verlauf</h3>
+          <ul class="rang-monate">${a.monate.map((m, i) => `<li class="${a.stand.luecke(m) ? 'v-teil' : ''}"><span>${esc(monthLabel(m))}</span><span class="rang-balken"><span data-stil="width:${((Math.max(0, z.jeMonat[i]) / max) * 100).toFixed(2)}%"></span></span><span class="num">${a.stand.luecke(m) === 'keine Daten' ? '–' : money0(z.jeMonat[i])}</span></li>`).join('')}</ul>
+          <h3>Umsätze (${z.txs.length})</h3>
+          <ul class="tx-list">${txs.map(txRow).join('')}</ul>
+          ${txs.length < z.txs.length ? `<button class="btn" type="button" data-alle="umsaetze">Alle ${z.txs.length} anzeigen</button>` : ''}
+        </div>`;
+    };
+    return `
+      <h2>Ausgaben · ${esc(spanne(a.monate))}</h2>
+      <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
+      <p class="muted small">${a.vorher.length ? `Veränderung: Durchschnitt ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt Verlauf und Umsätze.'}</p>
+      ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
+      ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
+      <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
+      <button class="btn" id="export-csv">Alle Umsätze als CSV</button>
+      <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
+  }
+
+  function tabelle(a, zeilen) {
+    const werte = a.monate.map((m) => a.werte(m));
+    const reihe = (text, zahlen, klasse = '') => `<tr class="${klasse}"><td>${esc(text)}</td>${zahlen.map((v) => `<td class="num">${v ? money(v) : '–'}</td>`).join('')}<td class="num strong">${money(Math.round(zahlen.reduce((x, y) => x + y, 0) * 100) / 100)}</td></tr>`;
+    return `<div class="table-wrap">
         <table class="table">
-          <thead><tr><th>${dim === 'merchant' ? 'Händler' : 'Kategorie'}</th>${months.map((m) => `<th class="num">${esc(monthLabel(m))}</th>`).join('')}<th class="num">Summe</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.k)}</td>${r.perMonth.map((v) => `<td class="num">${v ? money(v) : '–'}</td>`).join('')}<td class="num strong">${money(r.total)}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>Monat</th>${a.monate.map((m) => `<th class="num">${esc(monthLabel(m))}${a.stand.luecke(m) ? `<br>${esc(a.stand.luecke(m))}` : ''}</th>`).join('')}<th class="num">Summe</th></tr></thead>
+          <tbody>${[['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo']].map(([text, k]) => reihe(text, werte.map((w) => w[k]), 'strong')).join('')}
+          ${zeilen.map((z) => reihe(z.name, z.jeMonat)).join('')}</tbody>
         </table>
-      </div>
-      <button class="btn" id="export-csv">CSV exportieren</button>
-      <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen. Diagramme und Jahresansicht folgen.</p>`;
+      </div>`;
   }
 
   function fixkosten() {
@@ -408,6 +572,10 @@
     const kachel = e.target.closest('[data-art]');
     if (kachel) filtern(kachel.dataset.art === artFilter ? '' : kachel.dataset.art, '', `[data-art="${kachel.dataset.art}"]`);
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
+    const seite = e.target.closest('[data-blaettern]');
+    if (seite) blaettern(seite);
+    const ausw = e.target.closest('[data-zeitraum], [data-dim], [data-verlauf], [data-zeile], [data-alle]');
+    if (ausw) auswertungWaehlen(ausw);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
     const fixRegel = e.target.closest('[data-fix-regel]');
@@ -433,9 +601,68 @@
   // Merken, was unter „Fixkosten“ aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
   $view.addEventListener('toggle', (e) => {
     const { fix } = e.target.dataset;
+    if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
     if (!fix || !e.target.isConnected) return;
     if (e.target.open) fixOffen = fix; else if (fixOffen === fix) fixOffen = '';
   }, true);
+
+  $view.addEventListener('change', (e) => {
+    if (e.target.id !== 'jahr' || !e.target.value) return;
+    auswertungWaehlen(e.target);
+  });
+
+  // Mit der Maus reicht es, über einen Monat im Diagramm zu fahren.
+  $view.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = document.getElementById('verlauf-werte');
+    if (!el) return;
+    const m = (e.target.closest('[data-verlauf]') || { dataset: {} }).dataset.verlauf || verlaufMonat;
+    if (el.dataset.monat !== m) el.outerHTML = verlaufWerte(auswertung(), m);
+  });
+
+  // Anderer Monat in der Übersicht. Der Filter bleibt, damit sich z. B. eine Kategorie vergleichen lässt.
+  function blaettern(knopf) {
+    const y = window.scrollY;
+    const { blaettern: richtung, monat: ziel } = knopf.dataset;
+    monat = ziel;
+    render();
+    const neu = $view.querySelector(`[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector('[data-blaettern]:not(:disabled)');
+    if (neu) neu.focus({ preventScroll: true });
+    stehenBleiben(y);
+  }
+
+  // Alles Antippbare in der Auswertung. Das angetippte Element bleibt an seiner Stelle.
+  function auswertungWaehlen(el) {
+    const d = el.dataset;
+    const oben = el.getBoundingClientRect().top;
+    let selektor;
+    if (el.id === 'jahr' || d.zeitraum) {
+      zeitraum = d.zeitraum ? Number(d.zeitraum) : el.value;
+      verlaufMonat = '';
+      alleUmsaetze = false;
+      selektor = d.zeitraum ? `[data-zeitraum="${d.zeitraum}"]` : '#jahr';
+    } else if (d.dim) {
+      nachHaendler = d.dim === 'merchant';
+      zeileOffen = null;
+      alleZeilen = alleUmsaetze = false;
+      selektor = `[data-dim="${d.dim}"]`;
+    } else if (d.verlauf) {
+      verlaufMonat = verlaufMonat === d.verlauf ? '' : d.verlauf;
+      selektor = `[data-verlauf="${d.verlauf}"]`;
+    } else if (d.alle) {
+      if (d.alle === 'zeilen') alleZeilen = true; else alleUmsaetze = true;
+    } else {
+      zeileOffen = zeileOffen === d.zeile ? null : d.zeile;
+      alleUmsaetze = false;
+      selektor = `[data-zeile="${CSS.escape(d.zeile)}"]`;
+    }
+    const y = window.scrollY;
+    render();
+    const neu = selektor && $view.querySelector(selektor);
+    if (!neu) return stehenBleiben(y);
+    neu.focus({ preventScroll: true });
+    stehenBleiben(Math.max(0, y + neu.getBoundingClientRect().top + window.scrollY - y - oben));
+  }
 
   // Unterdialog auf- oder zuklappen. Es ist immer höchstens einer offen, und der
   // angetippte Knopf bleibt an seiner Stelle, auch wenn sich darüber einer schließt.
@@ -865,10 +1092,11 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; }
+    if (zu) zuruecksetzen();
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });
+    $view.querySelectorAll('[data-stil]').forEach((el) => { el.style.cssText = el.dataset.stil; });
     if (zu) bindZugang(); else bind(route);
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     const open = S.transactions().filter((t) => !t.category).length;
@@ -877,7 +1105,7 @@
     rc.textContent = open;
   }
 
-  window.addEventListener('hashchange', () => { suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = ''; pruefOffen = null; nurPaypal = false; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { zuruecksetzen(); monat = (location.hash.match(/dashboard\?m=(\d{4}-\d{2})$/) || [])[1] || ''; $view.style.minHeight = ''; render(); $view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   start();
 
   if (cfg.dashboardUrl) {

@@ -1,0 +1,78 @@
+// Zeiträume der Auswertung. Monate sind Texte wie „2026-12“.
+// Durchschnitte und Vergleiche zählen nur volle Monate, sonst sähe z. B. ein halb
+// importierter Monat wie ein sparsamer aus.
+window.Zeitraum = {
+  WAHL: [3, 6, 12],
+
+  plus(monat, n) {
+    const [j, m] = monat.split('-').map(Number);
+    const x = j * 12 + m - 1 + n;
+    return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`;
+  },
+
+  tageIm(monat) {
+    const [j, m] = monat.split('-').map(Number);
+    return new Date(j, m, 0).getDate();
+  },
+
+  heute() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  // Welche Monate gibt es, und welche davon sind voll?
+  // Bargeld wird von Hand erfasst und sagt nichts darüber, wie weit die Bankdaten reichen.
+  stand(umsaetze, konten, heute = this.heute()) {
+    if (!umsaetze.length) return null;
+    const bar = new Set(konten.filter((k) => k.type === 'cash').map((k) => k.id));
+    const alle = umsaetze.map((t) => t.date).sort();
+    const bank = umsaetze.filter((t) => !bar.has(t.accountId)).map((t) => t.date).sort();
+    const tage = bank.length ? bank : alle;
+    const [von, bis] = [tage[0], tage[tage.length - 1]];
+    const monat = (d) => d.slice(0, 7);
+    const kurz = (d) => `${d.slice(8)}.${d.slice(5, 7)}.`;
+    const mitDaten = new Set(tage.map(monat));
+    const mitUmsatz = new Set(alle.map(monat));
+    return {
+      erster: monat(alle[0]),
+      letzter: monat(alle[alle.length - 1]),
+      // Warum ein Monat nicht voll ist, leer bei vollen Monaten
+      luecke: (m) => {
+        if (!mitDaten.has(m)) return mitUmsatz.has(m) ? 'nur Bargeld' : 'keine Daten';
+        // Ein paar Tage Spielraum, denn am Wochenende bucht die Bank nicht.
+        const ab = m === monat(von) && Number(von.slice(8)) > 4 ? `ab ${kurz(von)}` : '';
+        const ende = m === monat(bis) && (m >= monat(heute) || this.tageIm(m) - Number(bis.slice(8)) > 2) ? `bis ${kurz(bis)}` : '';
+        return [ab, ende].filter(Boolean).join(' ');
+      }
+    };
+  },
+
+  jahre(stand) {
+    const [a, b] = [stand.erster, stand.letzter].map((m) => Number(m.slice(0, 4)));
+    return Array.from({ length: b - a + 1 }, (_, i) => String(b - i));
+  },
+
+  // wahl: Anzahl Monate bis zum neuesten Monat oder ein Jahr wie „2026“.
+  // monate: alle gezeigten, voll: zählen für Durchschnitte (leer bei weniger als zwei),
+  // vorher: gleich viele volle Monate zum Vergleich, leer, wenn sie nicht vollständig vorliegen.
+  // Ein Jahr vergleicht mit denselben Monaten im Vorjahr, sonst zählt die Zeit direkt davor.
+  fenster(stand, wahl) {
+    const jahr = typeof wahl === 'string';
+    const monate = [];
+    const start = jahr ? `${wahl}-01` : this.plus(stand.letzter, 1 - wahl);
+    for (let i = 0, m = start; i < (jahr ? 12 : wahl); i++, m = this.plus(m, 1)) {
+      if (m >= stand.erster && m <= stand.letzter) monate.push(m);
+    }
+    const ganz = monate.filter((m) => !stand.luecke(m));
+    const voll = ganz.length > 1 ? ganz : [];
+    const davor = voll.map((m, i) => (jahr ? this.plus(m, -12) : this.plus(voll[0], i - voll.length)));
+    return { monate, voll, vorher: davor.every((m) => !stand.luecke(m)) ? davor : [] };
+  },
+
+  // Glatter Wert für das obere Ende einer Achse
+  glatt(wert) {
+    if (wert <= 0) return 1;
+    const p = 10 ** Math.floor(Math.log10(wert));
+    return [1, 2, 3, 4, 5, 6, 8, 10].map((f) => f * p).find((v) => v >= wert - 1e-9);
+  }
+};

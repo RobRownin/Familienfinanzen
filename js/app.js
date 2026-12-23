@@ -168,9 +168,9 @@
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
       const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : txs.slice(0, 5);
       const gefiltert = katFilter || (artFilter && art);
-      const kachel = (name, wert, farbe) => {
+      const zeile = (name, wert, farbe) => {
         const an = artFilter === name.toLowerCase();
-        return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${name}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
+        return `<button class="bilanz-zeile ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span>${name}</span><span class="bilanz-wert ${farbe}">${money0(wert)}</span></button>`;
       };
       // Anteil in ganzen Prozent. null, wenn es nichts zu teilen gibt, z. B. weil Rückerstattungen überwiegen.
       const anteilFix = spend < 0 && sum(fix) <= 0 && sum(flexibel) <= 0 ? Math.round((sum(fix) / spend) * 100) : null;
@@ -180,21 +180,21 @@
       };
       return `
         <h1>${esc(monthLabel(cur))}</h1>
-        <div class="kpis">
-          ${kachel('Einnahmen', income, 'pos')}
-          <div class="kpi-gruppe ${['ausgaben', 'fix', 'flexibel'].includes(artFilter) ? 'active' : ''}" data-aktiv="${artFilter}" role="group" aria-label="Ausgaben">
-            ${kachel('Ausgaben', spend, 'neg')}
+        <div class="bilanz" data-aktiv="${artFilter}">
+          ${zeile('Einnahmen', income, 'pos')}
+          <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
+            ${zeile('Ausgaben', spend, 'neg')}
             <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" style="flex-grow:${anteilFix}"></span><span class="anteil-flexibel" style="flex-grow:${100 - anteilFix}"></span>`}</div>
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
-          <div class="kpi kpi-saldo"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
+          <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
         </div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2>${art} nach Kategorie</h2>
-        <p class="muted small">${byCat.length ? 'Kachel oder Kategorie antippen, um nur ihre Umsätze zu sehen.' : `Keine ${keine} in diesem Monat.`}</p>
+        <p class="muted small">${byCat.length ? 'Oben oder hier antippen, um nur die passenden Umsätze zu sehen.' : `Keine ${keine} in diesem Monat.`}</p>
         <table class="table" ${byCat.length ? '' : 'hidden'}>
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>

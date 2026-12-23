@@ -782,6 +782,9 @@
     }
   }
 
+  // Erste Auswahl im Feld Kategorie: was per Regel gilt, sonst die Bitte, selbst zu wählen.
+  const katErste = (regel) => (regel ? `${regel.category || K.OHNE} (per Regel)` : 'Bitte wählen…');
+
   // Formular für neue und vorhandene Umsätze. Bei Bank- und Kartenumsätzen bleiben
   // Datum, Betrag und Buchungstext so, wie die Bank sie geliefert hat.
   function txFelder(t) {
@@ -796,8 +799,17 @@
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
-      <label>Kategorie<select name="category"><option value="">${esc(regel ? `${regel.category || K.OHNE} (per Regel)` : '(per Regel)')}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${turnusFeld(t.turnus, regel)}`;
+  }
+  // Bei Bargeld hängt es von Beschreibung und Betrag ab, ob eine Regel passt: beim Tippen nachführen.
+  function katMitfuehren(t) {
+    const form = document.querySelector('dialog form');
+    const { raw, amount, category } = form.elements;
+    if (!raw) return;
+    form.addEventListener('input', () => {
+      category.options[0].textContent = katErste(window.Rules.match({ ...t, raw: raw.value.trim(), amount: -amount.value }, S.rules()));
+    });
   }
   function txWerte(fd, vorzeichen) {
     const w = { category: fd.get('category') || null, turnus: turnusWert(fd) };
@@ -809,7 +821,9 @@
   async function addCash() {
     const konto = S.cashAccount();
     const neu = { date: new Date().toISOString().slice(0, 10), accountId: konto ? konto.id : null, raw: '' };
-    const fd = await dialog('Barausgabe erfassen', txFelder(neu), 'Speichern');
+    const eingabe = dialog('Barausgabe erfassen', txFelder(neu), 'Speichern');
+    katMitfuehren(neu);
+    const fd = await eingabe;
     if (fd) tun(null, () => S.addTransaction({ ...neu, ...txWerte(fd, -1) }));
   }
 
@@ -849,7 +863,9 @@
   async function editTx(id) {
     const t = S.transaction(id);
     if (!t) return;
-    const antwort = await dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', 'Eintrag löschen');
+    const eingabe = dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', 'Eintrag löschen');
+    katMitfuehren(t);
+    const antwort = await eingabe;
     if (!antwort) return;
     if (antwort !== 'extra') {
       tun(null, async () => { await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1)); toast('Eintrag geändert.'); });

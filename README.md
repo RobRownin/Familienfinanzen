@@ -28,7 +28,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Regeln können nur für einen genauen Betrag gelten, z. B. ein Abo für 9,99 €, das die Bank nicht von anderen Käufen unterscheidet. Das Vorzeichen ist egal. Solche Regeln haben Vorrang vor Regeln ohne Betrag
 - Gibt es schon eine Regel mit dem gleichen Text und Betrag, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
 - Regeln haben ein Feld „Wiederkehrend“ (monatlich, vierteljährlich, halbjährlich, jährlich) für Abos und Verträge. Am einzelnen Umsatz lässt es sich von Hand ändern. Ein Symbol in der Umsatzliste zeigt, was fix ist
-- Übersicht teilt die Ausgaben in fix und variabel, „Auswertung“ hat eine Liste „Fixkosten“ mit Summe pro Monat und Jahr. Bleibt eine Abbuchung aus, steht der Eintrag unter „Vermutlich beendet“
+- Übersicht teilt die Kachel „Ausgaben“ in „Fix“ und „Flexibel“, „Auswertung“ hat eine Liste „Fixkosten“ mit Summe pro Monat und Jahr. Bleibt eine Abbuchung aus, steht der Eintrag unter „Vermutlich beendet“
 - Regeln stehen in den Einstellungen alphabetisch und lassen sich durchsuchen (Text, Händler, Kategorie)
 
 ## Aufbau

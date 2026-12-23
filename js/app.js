@@ -51,7 +51,7 @@
     </button></li>`;
   }
 
-  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen', 'ausgaben', 'fix' oder 'variabel', beim Seitenwechsel weg
+  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen', 'ausgaben', 'fix' oder 'flexibel', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
@@ -154,12 +154,12 @@
       const income = sum(einnahmen);
       const spend = sum(ausgaben);
       const fix = ausgaben.filter((t) => t.turnus);
-      const variabel = ausgaben.filter((t) => !t.turnus);
+      const flexibel = ausgaben.filter((t) => !t.turnus);
       const zeigtEinnahmen = artFilter === 'einnahmen';
       const [art, keine, auswahl] = {
         einnahmen: ['Einnahmen', 'Einnahmen', einnahmen],
         fix: ['Fixe Ausgaben', 'fixen Ausgaben', fix],
-        variabel: ['Variable Ausgaben', 'variablen Ausgaben', variabel]
+        flexibel: ['Flexible Ausgaben', 'flexiblen Ausgaben', flexibel]
       }[artFilter] || ['Ausgaben', 'Ausgaben', ausgaben];
       const byCat = [...groupBy(auswahl, (t) => t.category || K.OHNE)]
         .map(([k, v]) => [k, sum(v)]).sort((a, b) => (zeigtEinnahmen ? b[1] - a[1] : a[1] - b[1]));
@@ -168,20 +168,20 @@
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
       const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : txs.slice(0, 5);
       const gefiltert = katFilter || (artFilter && art);
-      const kachel = (name, wert, farbe, text = name) => {
+      const kachel = (name, wert, farbe) => {
         const an = artFilter === name.toLowerCase();
-        return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${text}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
+        return `<button class="kpi kpi-btn ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="kpi-label">${name}</span><span class="kpi-value ${farbe}">${money0(wert)}</span></button>`;
       };
       return `
         <h1>${esc(monthLabel(cur))}</h1>
         <div class="kpis">
           ${kachel('Einnahmen', income, 'pos')}
-          ${kachel('Ausgaben', spend, 'neg')}
           <div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value">${money0(income + spend)}</div></div>
-        </div>
-        <div class="kpis kpis-fix" role="group" aria-label="Ausgaben aufgeteilt">
-          ${kachel('Fix', sum(fix), 'neg', 'Ausgaben fix')}
-          ${kachel('Variabel', sum(variabel), 'neg', 'Ausgaben variabel')}
+          <div class="kpi-gruppe ${artFilter === 'ausgaben' ? 'active' : ''}" role="group" aria-label="Ausgaben">
+            ${kachel('Ausgaben', spend, 'neg')}
+            ${kachel('Fix', sum(fix), 'neg')}
+            ${kachel('Flexibel', sum(flexibel), 'neg')}
+          </div>
         </div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
@@ -322,7 +322,7 @@
       ${f.umsaetze.length > 12 ? `<p class="muted small fix-mehr">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
     </details></li>`;
     return `
-      <div class="kpis kpis-fix">
+      <div class="kpis">
         <div class="kpi"><div class="kpi-label">Pro Monat</div><div class="kpi-value">${money(proMonat)}</div></div>
         <div class="kpi"><div class="kpi-label">Pro Jahr</div><div class="kpi-value">${money(proMonat * 12)}</div></div>
       </div>

@@ -1,7 +1,7 @@
 // Wiederkehrende Umsätze: Abos, Verträge, Beiträge. Der Turnus steht in Monaten in der Regel
-// (turnus: 1, 3, 6, 12) oder von Hand am Umsatz, dort auch 0 für „nein, trotz Regel“.
+// (turnus: 1, 2, 3, 4, 6, 12) oder von Hand am Umsatz, dort auch 0 für „nein, trotz Regel“.
 window.Fixkosten = {
-  NAMEN: { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' },
+  NAMEN: { 1: 'monatlich', 2: 'alle 2 Monate', 3: 'vierteljährlich', 4: 'alle 4 Monate', 6: 'halbjährlich', 12: 'jährlich' },
 
   name(turnus) { return this.NAMEN[turnus] || ''; },
 

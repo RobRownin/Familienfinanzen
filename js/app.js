@@ -75,7 +75,7 @@
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
-  let verlaufMonat = ''; // im Diagramm angetippter Monat, beim Seitenwechsel weg
+  let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
   let alleZeilen = false; // lange Händlerliste ganz zeigen
   let alleUmsaetze = false; // alle Umsätze der aufgeklappten Zeile zeigen
@@ -83,7 +83,7 @@
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
   let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   function zuruecksetzen() {
-    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = verlaufMonat = nurMarke = '';
+    suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = null;
     alleZeilen = alleUmsaetze = tabelleOffen = false;
     gezeigt = STUECK;
@@ -129,11 +129,34 @@
   function umsatzListe() {
     const treffer = gefunden();
     const liste = mitMarke(treffer);
-    return `${markenWahl(S.transactions(), treffer)}
+    return `${markenWahl(imFilter(listenFilter()), treffer)}
         ${liste.length ? inStuecken(liste, txRow) : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
   }
 
-  const gefunden = () => S.transactions().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
+  // Monat und Konto aus Links wie #/transactions?m=2026-11&konto=…, null ohne Einschränkung
+  function listenFilter() {
+    const [, m, id] = location.hash.match(/transactions\?m=(\d{4}-\d{2})(?:&konto=([^&]*))?$/) || [];
+    return m ? { m, konto: S.accounts().find((k) => encodeURIComponent(k.id) === id) } : null;
+  }
+  const imFilter = (f) => S.transactions().filter((t) => !f || (monthKey(t.date) === f.m && (!f.konto || t.accountId === f.konto.id)));
+  const umsatzLink = (m, konto) => `#/transactions?m=${m}${konto ? `&amp;konto=${encodeURIComponent(konto.id)}` : ''}`;
+
+  // Kopf über der Liste eines Monats: dieselben Summen wie in Übersicht und Auswertung, auf den Cent
+  function monatsKopf(f) {
+    const txs = imFilter(f);
+    const zaehlt = txs.filter((t) => K.zaehlt(t));
+    const um = txs.length - zaehlt.length;
+    const zelle = (name, liste) => `<div><dt>${name}</dt><dd>${money(sum(liste))}</dd></div>`;
+    return `<section class="verlauf monats-kopf" aria-label="Gewählter Monat">
+          <div class="verlauf-titel"><b>${esc(monthLabel(f.m))}${f.konto ? ` · ${esc(f.konto.name)}` : ''} (${txs.length})</b><a class="fix-link" href="#/transactions">Alle Monate</a></div>
+          <dl class="verlauf-zahlen">${f.konto
+            ? zelle('Eingänge', txs.filter((t) => t.amount > 0)) + zelle('Abgänge', txs.filter((t) => t.amount < 0)) + zelle('Summe', txs)
+            : zelle('Einnahmen', zaehlt.filter((t) => !K.istAusgabe(t))) + zelle('Ausgaben', zaehlt.filter((t) => K.istAusgabe(t))) + zelle('Saldo', zaehlt)}</dl>
+          ${um && !f.konto ? `<p class="muted small">${um} ${um === 1 ? 'Umbuchung steht' : 'Umbuchungen stehen'} in der Liste, ${um === 1 ? 'zählt' : 'zählen'} aber nicht mit.</p>` : ''}
+        </section>`;
+  }
+
+  const gefunden = () => imFilter(listenFilter()).filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
@@ -314,7 +337,7 @@
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
-        <h2>${art} nach Kategorie</h2>
+        <h2 id="kat-kopf">${art} nach Kategorie</h2>
         <p class="muted small">${byCat.length ? 'Oben oder hier antippen, um nur die passenden Umsätze zu sehen.' : `Keine ${keine} in diesem Monat.`}</p>
         <table class="table" ${byCat.length ? '' : 'hidden'}>
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
@@ -323,12 +346,15 @@
           <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : `Neueste Umsätze · ${esc(monthLabel(cur))}`}</h2>
           ${gefiltert ? '<button class="link link-edit" type="button" data-filter-weg>Filter aufheben</button>' : ''}
         </div>
-        ${liste.length ? `<ul class="tx-list">${liste.map(txRow).join('')}</ul>` : ''}`;
+        ${liste.length ? `<ul class="tx-list">${liste.map(txRow).join('')}</ul>` : ''}
+        ${!gefiltert && imMonat.length > liste.length ? `<a class="fix-link" href="${umsatzLink(cur)}">Alle ${imMonat.length} Umsätze · ${esc(monthLabel(cur))} &rsaquo;</a>` : ''}`;
     },
 
     transactions() {
+      const f = listenFilter();
       return `
         <h1>Umsätze</h1>
+        ${f ? monatsKopf(f) : ''}
         <div class="toolbar">
           <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Händler, Text oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
@@ -449,6 +475,7 @@
   function entwicklung() {
     const a = auswertung();
     if (!a) return emptyState();
+    if (!a.monate.includes(verlaufMonat)) verlaufMonat = ''; // z. B. nach dem Löschen oder einem neuen Import
     const jahr = typeof zeitraum === 'string';
     const wahl = `<div class="zeitraum">
         <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
@@ -465,11 +492,15 @@
       ? Object.fromEntries(['ein', 'aus', 'fix', 'flexibel', 'saldo'].map((k) => [k, a.voll.reduce((s, x) => s + a.werte(x)[k], 0) / a.voll.length]))
       : a.werte(monatNr);
     const luecke = schnitt ? '' : a.stand.luecke(monatNr);
-    const zelle = (name, wert, punkt) => `<div><dt>${punkt ? `<span class="teil-punkt ${punkt}"></span>` : ''}${name}</dt><dd>${money0(wert)}</dd></div>`;
+    // Die Zahlen eines Monats führen zu den Umsätzen, aus denen sie bestehen.
+    const zelle = (name, wert, punkt) => {
+      const ziel = name === 'Saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
+      return `<div><dt>${punkt ? `<span class="teil-punkt ${punkt}"></span>` : ''}${name}</dt><dd>${schnitt ? money0(wert) : `<a class="zahl-link" href="${ziel}" aria-label="${name} ${money0(wert)}, Umsätze zeigen">${money0(wert)}</a>`}</dd></div>`;
+    };
     return `<div id="verlauf-werte" data-monat="${m || ''}">
         <div class="verlauf-titel"><b>${schnitt ? 'Durchschnitt pro Monat' : esc(monthLabel(monatNr))}</b><span class="muted small">${schnitt ? esc(spanne(a.voll)) : esc(luecke)}</span></div>
         <dl class="verlauf-zahlen">${zelle('Einnahmen', w.ein, 'v-ein')}${zelle('Ausgaben', w.aus)}${zelle('Saldo', w.saldo)}${zelle('Fix', w.fix, 'v-fix')}${zelle('Flexibel', w.flexibel, 'v-flexibel')}</dl>
-        <div class="verlauf-fuss">${schnitt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">${esc(monthLabel(monatNr))} in der Übersicht &rsaquo;</a>`}</div>
+        <div class="verlauf-fuss">${schnitt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
       </div>`;
   }
 
@@ -549,6 +580,7 @@
     return `<div class="karten-werte" data-werte="${esc(konto.id)}" data-monat="${m || ''}">
         <div class="verlauf-titel"><b>${esc(m ? monthLabel(m) : spanne(a.monate))}</b><span class="muted small">${p.length ? `bis ${esc(dateDE(p[p.length - 1].datum))}` : 'keine Daten'}</span></div>
         <dl class="verlauf-zahlen stand-zahlen">${zelle('Anfang', werte[0])}${zelle('Ende', werte[werte.length - 1])}${zelle('Tiefster', Math.min(...werte))}${zelle('Höchster', Math.max(...werte))}</dl>
+        <div class="verlauf-fuss">${m ? `<a class="fix-link" href="${umsatzLink(m, konto)}">Umsätze dieses Kontos &rsaquo;</a>` : '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>'}</div>
       </div>`;
   }
 
@@ -1483,16 +1515,18 @@
   }
 
   window.addEventListener('hashchange', () => { zuruecksetzen(); 
-    // Links aus der Auswertung: #/dashboard?m=2026-11, mit &k=… samt Kategorie
-    const [, m, k] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&k=([^&]*))?$/) || [];
+    // Links aus der Auswertung: #/dashboard?m=2026-11, mit &a=… samt Kachel oder &k=… samt Kategorie
+    const [, m, art, k] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|ausgaben|fix|flexibel))?(?:&k=([^&]*))?$/) || [];
     monat = m || '';
+    artFilter = art || '';
     try { katFilter = decodeURIComponent(k || ''); } catch (e) { katFilter = ''; }
     $view.style.minHeight = '';
     render();
     $view.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-    // Mit Kategorie geht es direkt zu ihren Umsätzen. Oben bleibt Platz für die feste Leiste.
-    const kopf = katFilter && document.getElementById('liste-kopf');
+    // Mit Kategorie geht es direkt zu ihren Umsätzen, mit Kachel zur Aufteilung nach Kategorien
+    // (darunter die Umsätze). Oben bleibt Platz für die feste Leiste.
+    const kopf = document.getElementById(katFilter ? 'liste-kopf' : artFilter ? 'kat-kopf' : '');
     const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand'));
     if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
   });

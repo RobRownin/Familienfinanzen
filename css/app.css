@@ -124,6 +124,9 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .seg a, .seg button { padding: 8px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }
 .seg a.active, .seg button.active { background: var(--accent-soft); color: var(--accent); }
 .seg-marken { max-width: 100%; }
+.listen-wahl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.sortieren { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sortieren .seg { margin: 0; }
 @media (max-width: 480px) { .seg-marken button { padding: 8px 10px; } }
 .seg-regeln { margin: 8px 0 4px; max-width: 100%; }
 @media (max-width: 480px) { .seg-regeln { display: flex; } .seg-regeln button { flex: 1 1 auto; padding: 8px 6px; } }

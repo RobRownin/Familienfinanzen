@@ -16,6 +16,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Auswertung „Auffälliges“: Kategorien, die mindestens 30 € und 30 % vom Üblichen (mittlerer Wert der bis zu sechs vollen Monate davor) abweichen
 - Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich
 - Kontostand: Die App liest beim ING-Import die Spalte „Saldo“ (sonst von Hand in den Einstellungen) und rechnet daraus mit den Umsätzen den Verlauf. Er steht in der Übersicht und als Kurve in der Auswertung. Passen Stand und Umsätze nicht zusammen, kommt ein Hinweis
+- Übersicht und Umsätze: Umsatzliste nach Datum (neueste zuerst) oder Betrag (größter zuerst, Einnahmen und Ausgaben gemischt) sortieren
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
 - Knopf oben links zurück zum Family Dashboard (`dashboardUrl` in `js/config.js`)
 - Kategorien in den Einstellungen anlegen, umbenennen und löschen. Regeln und Umsätze ziehen mit um

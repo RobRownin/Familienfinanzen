@@ -128,8 +128,23 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .sortieren { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .sortieren .seg { margin: 0; }
 @media (max-width: 480px) { .seg-marken button { padding: 8px 10px; } }
-.seg-regeln { margin: 8px 0 4px; max-width: 100%; }
-@media (max-width: 480px) { .seg-regeln { display: flex; } .seg-regeln button { flex: 1 1 auto; padding: 8px 6px; } }
+/* Regeln in den Einstellungen */
+.regel-ansicht { margin: 12px 0 0; }
+.regel-ansicht button { white-space: nowrap; }
+@media (max-width: 480px) { .regel-ansicht .seg button { padding: 8px 10px; } }
+.regel-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
+.regel-gruppe { border-top: 1px solid var(--line); }
+.regel-gruppe > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 600; cursor: pointer; list-style: none; }
+.regel-gruppe > summary::-webkit-details-marker { display: none; }
+.regel-gruppe > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 5px 0 3px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.regel-gruppe[open] > summary::before { transform: rotate(45deg); }
+.regel-gruppe > summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.regel-gruppe > summary > .muted { font-weight: 400; font-variant-numeric: tabular-nums; }
+.regel-gruppe > .tx-list { margin-bottom: 12px; }
+.regel-turnus { flex: none; font-size: 13px; color: var(--muted); }
+.regel-texte { min-width: 0; overflow-wrap: anywhere; }
+.regel-gruppe .tx-sub { flex-wrap: wrap; gap: 4px 8px; }
+.regel-gruppe .tx-sub > .chip { margin-left: auto; }
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; background: var(--surface); border-top: 1px solid var(--line);

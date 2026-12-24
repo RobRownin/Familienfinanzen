@@ -85,10 +85,13 @@
   let filter = { ...KEIN_FILTER }; // unter „Umsätze“, zeit: Monat, Jahr oder 'eigen' (dann gelten von und bis), beim Seitenwechsel weg
   let filterOffen = false; // Filtersektion aufgeklappt, beim Seitenwechsel wieder zu, sonst verdeckt sie am Handy die Liste
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
-  let regelArt = ''; // Filter der Regeln: '' (alle), 'fix' (wiederkehrend) oder 'sonstige', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  let regelArt = ''; // Filter der Regeln, siehe REGEL_ARTEN, bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
+  const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = null;
+    regelAuf.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
     alleZeilen = alleUmsaetze = tabelleOffen = false;
@@ -220,21 +223,65 @@
     return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
   }
 
-  const REGEL_ARTEN = { '': 'Alle', fix: 'Regelmäßig wiederkehrend', sonstige: 'Sonstige' };
-  const regelnDerArt = (art, regeln) => regeln.filter((r) => !art || (art === 'fix') === !!r.turnus);
+  // Filter nach Rhythmus: alle, alle regelmäßigen, ein einzelner Rhythmus (Schlüssel = Monate) oder der Rest
+  const gross = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  const REGEL_ARTEN = [['', 'Alle Regeln'], ['fix', 'Regelmäßig wiederkehrend'], ...Object.entries(F.NAMEN).map(([m, name]) => [m, gross(name)]), ['sonstige', 'Sonstige']];
+  const regelnDerArt = (art, regeln) => regeln.filter((r) => !art || (art === 'fix' ? !!r.turnus : art === 'sonstige' ? !r.turnus : String(r.turnus) === art));
+  const REGEL_ANSICHTEN = { kategorie: 'Kategorie', rhythmus: 'Rhythmus', abc: 'A–Z' };
 
-  function regelArtWahl() {
-    return `<div class="seg seg-regeln" role="group" aria-label="Regeln filtern">${Object.entries(REGEL_ARTEN).map(([art, text]) => `<button type="button" class="${art === regelArt ? 'active' : ''}" data-regel-art="${art}" aria-pressed="${art === regelArt}">${text} (${regelnDerArt(art, S.rules()).length})</button>`).join('')}</div>`;
+  function regelWahl() {
+    const optionen = (arten) => arten.map(([art, text]) => `<option value="${art}" ${art === regelArt ? 'selected' : ''}>${text} (${regelnDerArt(art, S.rules()).length})</option>`).join('');
+    return `<label>Rhythmus<select id="rule-art">${optionen(REGEL_ARTEN.slice(0, 2))}<optgroup label="Einzelner Rhythmus">${optionen(REGEL_ARTEN.slice(2, -1))}</optgroup>${optionen(REGEL_ARTEN.slice(-1))}</select></label>
+      <div class="sortieren regel-ansicht" role="group" aria-label="Regeln ordnen"><span class="muted small">Ordnen:</span><div class="seg">${Object.entries(REGEL_ANSICHTEN).map(([k, text]) => `<button type="button" class="${k === regelAnsicht ? 'active' : ''}" data-regel-ansicht="${k}" aria-pressed="${k === regelAnsicht}">${text}</button>`).join('')}</div></div>`;
+  }
+
+  // Eine Zeile je Regel, Antippen öffnet sie. Der Händler steht vorn, danach sucht man.
+  function regelZeile(r, doppelt) {
+    const texte = [r.pattern, r.pattern2].filter(Boolean).map((x) => `„${esc(x)}“`).join(' und ');
+    const kategorie = regelAnsicht !== 'kategorie' || doppelt; // sonst steht sie schon über der Gruppe
+    return `<li><button class="tx tx-btn" type="button" data-edit-rule="${esc(r.id)}">
+      <span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span>${doppelt ? '<span class="chip chip-warn">doppelt</span>' : ''}${r.turnus ? `<span class="regel-turnus">${F.name(r.turnus)}${fixSymbol(r.turnus)}</span>` : ''}</span>
+      <span class="tx-sub"><span class="regel-texte">${texte}${r.amount ? ` · nur ${money(r.amount)}` : ''}</span>${kategorie ? `<span class="chip ${r.category ? '' : 'chip-warn'}">${esc(r.category || K.OHNE)}</span>` : ''}</span>
+    </button></li>`;
+  }
+
+  // [Schlüssel, Überschrift, Regeln]. Doppelte stehen immer zuerst.
+  function regelGruppen(regeln, doppelt) {
+    const rest = regeln.filter((r) => !doppelt.includes(r));
+    const abc = [...rest].sort((a, b) => nachText.compare(a.merchant, b.merchant)); // sonst bleibt die Ordnung nach Text
+    const gruppen = regelAnsicht === 'abc' ? [['abc', 'Alle von A bis Z', abc]]
+      : regelAnsicht === 'rhythmus' ? REGEL_ARTEN.filter(([art]) => art && art !== 'fix').map(([art, text]) => [art, text, regelnDerArt(art, abc)])
+      : [...groupBy(abc, (r) => r.category || '')].sort((a, b) => nachText.compare(a[0], b[0])).map(([k, liste]) => [`k ${k}`, k || K.OHNE, liste]);
+    return [['doppelt', 'Doppelte Regeln', regeln.filter((r) => doppelt.includes(r))], ...gruppen].filter(([, , liste]) => liste.length);
+  }
+
+  // Gruppen sind anfangs zu, beim Suchen und Filtern offen. Was man selbst auf- oder zuklappt, gilt je Fall getrennt.
+  const regelnEng = () => !!(regelSuche.trim() || regelArt);
+  const gruppeId = (key) => `${regelnEng()} ${regelAnsicht} ${key}`;
+  const gruppeOffen = (key) => regelAuf.get(gruppeId(key)) ?? (regelnEng() || key === 'doppelt' || key === 'abc');
+  function regelnGezeigt() {
+    const { doppelt, regeln: alle } = regelnSortiert();
+    const s = regelSuche.trim();
+    const regeln = regelnDerArt(regelArt, alle).filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
+    return { alle, regeln, doppelt, gruppen: regelGruppen(regeln, doppelt) };
   }
 
   function regelListe() {
-    const { doppelt, regeln: alle } = regelnSortiert();
-    const regeln = regelnDerArt(regelArt, alle);
-    if (alle.length && !regeln.length) return `<p class="muted small" role="status">${regelArt === 'fix' ? 'Noch keine regelmäßig wiederkehrende Regel. Den Rhythmus wählst du beim Bearbeiten einer Regel unter „Regelmäßig wiederkehrend“.' : 'Alle Regeln sind regelmäßig wiederkehrend.'}</p>`;
-    const s = regelSuche.trim();
-    const treffer = regeln.filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
-    return `${s ? `<p class="muted small" role="status">${treffer.length ? `${treffer.length} von ${regeln.length} Regeln` : 'Keine Regel gefunden.'}</p>` : ''}
-      <ul class="rule-list">${treffer.map((r) => `<li><span>${regelText(r)}${doppelt.includes(r) ? ' <span class="chip chip-warn">doppelt</span>' : ''}</span><span class="rule-actions"><button class="link link-edit" type="button" data-edit-rule="${esc(r.id)}">Bearbeiten</button><button class="link" type="button" data-del-rule="${esc(r.id)}">Löschen</button></span></li>`).join('')}</ul>`;
+    const { alle, regeln, doppelt, gruppen } = regelnGezeigt();
+    if (!alle.length) return '';
+    if (!regeln.length) return `<p class="muted small" role="status">Keine Regel gefunden.${regelArt && !regelSuche.trim() ? ' Den Rhythmus wählst du in einer Regel unter „Regelmäßig wiederkehrend“.' : ''}</p>`;
+    const alleOffen = gruppen.every(([key]) => gruppeOffen(key));
+    return `<div class="regel-kopf"><span class="muted small" role="status">${regelnEng() ? `${regeln.length} von ${alle.length} Regeln` : 'Antippen zum Bearbeiten'}</span>${gruppen.length > 1 ? `<button class="link link-edit" type="button" data-regel-alle="${alleOffen ? 'zu' : 'auf'}">${alleOffen ? 'Alle zuklappen' : 'Alle aufklappen'}</button>` : ''}</div>
+      ${gruppen.map(([key, name, liste]) => `<details class="regel-gruppe" data-regel-gruppe="${esc(key)}" ${gruppeOffen(key) ? 'open' : ''}>
+        <summary><span>${esc(name)}</span><span class="muted">${liste.length}</span></summary>
+        <ul class="tx-list">${liste.map((r) => regelZeile(r, doppelt.includes(r))).join('')}</ul>
+      </details>`).join('')}`;
+  }
+
+  function regelnZeigen() {
+    const y = window.scrollY;
+    document.getElementById('rule-list').innerHTML = regelListe();
+    stehenBleiben(y);
   }
 
   // Gleicher Buchungstext (Leerzeichen egal) = ein Eintrag unter „Prüfen“. PayPal und Amazon getrennt, damit die Zeichen stimmen.
@@ -488,8 +535,8 @@
         </section>
         <section class="card">
           <h2>Regeln (${S.rules().length})</h2>
-          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen ${regelArt ? 'unter „Alle“ ' : ''}oben, lösche die überzähligen.</p>` : ''}
-          ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelArtWahl()}` : ''}
+          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche sie.</p>` : ''}
+          ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
         </section>
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
@@ -927,14 +974,6 @@
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
-    const art = e.target.closest('[data-regel-art]');
-    if (art) {
-      const y = window.scrollY;
-      regelArt = art.dataset.regelArt;
-      render();
-      stehenBleiben(y);
-      $view.querySelector(`[data-regel-art="${regelArt}"]`).focus({ preventScroll: true });
-    }
     const weg = e.target.closest('[data-filter-loeschen]');
     if (weg) {
       const y = window.scrollY;
@@ -1229,17 +1268,27 @@
       document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
       document.querySelectorAll('[data-del-cat]').forEach((b) => b.addEventListener('click', () => deleteCategory(b.dataset.delCat)));
       const regelFeld = document.getElementById('rule-q');
-      if (regelFeld) regelFeld.addEventListener('input', () => {
-        const y = window.scrollY;
-        regelSuche = regelFeld.value;
-        document.getElementById('rule-list').innerHTML = regelListe();
-        stehenBleiben(y);
-      });
+      if (regelFeld) {
+        regelFeld.addEventListener('input', () => { regelSuche = regelFeld.value; regelnZeigen(); });
+        const artFeld = document.getElementById('rule-art');
+        artFeld.addEventListener('change', () => { regelArt = artFeld.value; regelnZeigen(); });
+        document.querySelectorAll('[data-regel-ansicht]').forEach((b) => b.addEventListener('click', () => {
+          regelAnsicht = b.dataset.regelAnsicht;
+          document.querySelectorAll('[data-regel-ansicht]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
+          regelnZeigen();
+        }));
+      }
       document.getElementById('rule-list').addEventListener('click', (e) => {
-        const b = e.target.closest('button');
-        if (!b) return;
-        if (b.dataset.editRule) editRule(b.dataset.editRule);
-        if (b.dataset.delRule) tun(b, () => S.deleteRule(b.dataset.delRule));
+        const b = e.target.closest('[data-edit-rule]');
+        if (b) editRule(b.dataset.editRule, null, true);
+        const alle = e.target.closest('[data-regel-alle]');
+        if (alle) {
+          regelnGezeigt().gruppen.forEach(([key]) => regelAuf.set(gruppeId(key), alle.dataset.regelAlle === 'auf'));
+          regelnZeigen();
+          document.querySelector('[data-regel-alle]').focus({ preventScroll: true });
+        }
+        const kopf = e.target.closest('summary'); // der Klick kommt vor dem Umschalten
+        if (kopf) regelAuf.set(gruppeId(kopf.parentElement.dataset.regelGruppe), !kopf.parentElement.open);
       });
     }
   }
@@ -1394,7 +1443,8 @@
   }
 
   // gruppe: Eintrag unter „Prüfen“, von dem aus eine schon vorhandene Regel geändert wird
-  async function editRule(id, gruppe) {
+  // mitLoeschen: aus der Regelliste, dort gibt es keinen eigenen Knopf zum Löschen
+  async function editRule(id, gruppe, mitLoeschen) {
     const r = S.rule(id);
     if (!r) return;
     const cats = S.categories();
@@ -1408,10 +1458,14 @@
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${turnusFeld(r.turnus)}
-      <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern');
+      <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern', mitLoeschen && 'Regel löschen');
     doppelteMelden(document.querySelector('dialog form'), id);
     const fd = await antwort;
     if (!fd) return;
+    if (fd === 'extra') {
+      if (await dialog('Regel löschen?', `<p>${regelText(r)}</p><p class="muted small">${passtAuf(id)} Was dann zu keiner anderen Regel passt, steht wieder unter „Prüfen“. Was von Hand zugeordnet ist, bleibt.</p>`, 'Löschen')) tun(null, async () => { await S.deleteRule(id); toast('Regel gelöscht.'); });
+      return;
+    }
     const knopf = $view.querySelector(gruppe ? `[data-key="${CSS.escape(gruppe.key)}"] [data-pruef]` : '[data-korrektur]');
     pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
       await S.updateRule(id, regelWerte(fd));

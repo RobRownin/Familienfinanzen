@@ -72,6 +72,7 @@
   // zum Korrigieren stehen, bis das nächste gespeichert wird, auch beim Seitenwechsel. vorher: Stand davor, null bei neuer Regel.
   let erledigt = null;
   let nurMarke = ''; // Filter unter „Prüfen“ und „Umsätze“: '' (alle), 'PayPal' oder 'Amazon', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
+  let nachBetrag = false; // Umsatzlisten in „Übersicht“ und „Umsätze“: größter Betrag statt neuestes Datum zuerst, bleibt beim Seitenwechsel stehen
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
@@ -99,6 +100,13 @@
     if (!da.length) return '';
     return `<div class="seg seg-marken" role="group" aria-label="Umsätze filtern">${['', ...da].map((m) => `<button type="button" class="${m === nurMarke ? 'active' : ''}" data-marke="${m}" aria-pressed="${m === nurMarke}">${m || 'Alle'} (${mitMarke(txs, m).length})</button>`).join('')}</div>`;
   }
+
+  // Größter Betrag zuerst, Vorzeichen egal. Bei gleichem Betrag bleibt der neueste oben, denn txs kommt nach Datum sortiert.
+  const sortiert = (txs) => (nachBetrag ? [...txs].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)) : txs);
+  const sortierWahl = () => `<div class="sortieren" role="group" aria-label="Umsätze sortieren"><span class="muted small">Sortieren:</span><div class="seg">${[['datum', 'Datum'], ['betrag', 'Betrag']].map(([k, name]) => {
+    const an = nachBetrag === (k === 'betrag');
+    return `<button type="button" class="${an ? 'active' : ''}" data-sortieren="${k}" aria-pressed="${an}">${name}</button>`;
+  }).join('')}</div></div>`;
 
   // Lange Listen („Umsätze“, „Prüfen“) kommen in Stücken, der Rest beim Scrollen. Alles auf
   // einmal dauert am Handy bei einem ganzen Jahr spürbar lang.
@@ -128,8 +136,8 @@
 
   function umsatzListe() {
     const treffer = gefunden();
-    const liste = mitMarke(treffer);
-    return `${markenWahl(S.transactions(), treffer)}
+    const liste = sortiert(mitMarke(treffer));
+    return `<div class="listen-wahl">${markenWahl(S.transactions(), treffer)}${liste.length > 1 ? sortierWahl() : ''}</div>
         ${liste.length ? inStuecken(liste, txRow) : '<p class="muted" role="status">Keine Umsätze gefunden.</p>'}`;
   }
 
@@ -271,8 +279,9 @@
       const open = txs.filter((t) => !t.category).length;
       if (!byCat.some(([k]) => k === katFilter)) katFilter = ''; // z. B. nach dem Umbuchen des letzten Eintrags
       // Dieselben Umsätze, aus denen die Summe der Kategorie oder Kachel besteht
-      const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : imMonat.slice(0, 5);
+      const liste = katFilter ? auswahl.filter((t) => (t.category || K.OHNE) === katFilter) : artFilter ? auswahl : imMonat;
       const gefiltert = katFilter || (artFilter && art);
+      const gezeigte = gefiltert ? sortiert(liste) : sortiert(liste).slice(0, 5);
       const vor = Z.vormonat(Z.stand(txs, S.accounts()), cur);
       // Mehr Einnahmen sind grün, mehr Ausgaben rot. Beträge ohne Vorzeichen, „+“ heißt immer „mehr“.
       const vergleich = (istAusgabe) => {
@@ -320,10 +329,11 @@
           <tbody>${byCat.map(([k, v]) => `<tr class="kat-zeile ${k === katFilter ? 'active' : ''}" data-kat="${esc(k)}"><td><button class="kat-knopf" type="button" aria-pressed="${k === katFilter}">${esc(k)}</button></td><td class="num">${money(v)}</td></tr>`).join('')}</tbody>
         </table>
         <div class="liste-kopf" id="liste-kopf">
-          <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : `Neueste Umsätze · ${esc(monthLabel(cur))}`}</h2>
+          <h2>${gefiltert ? `${esc(gefiltert)} · ${esc(monthLabel(cur))} (${liste.length})` : `${nachBetrag ? 'Größte' : 'Neueste'} Umsätze · ${esc(monthLabel(cur))}`}</h2>
           ${gefiltert ? '<button class="link link-edit" type="button" data-filter-weg>Filter aufheben</button>' : ''}
         </div>
-        ${liste.length ? `<ul class="tx-list">${liste.map(txRow).join('')}</ul>` : ''}`;
+        ${liste.length > 1 ? sortierWahl() : ''}
+        ${gezeigte.length ? `<ul class="tx-list">${gezeigte.map(txRow).join('')}</ul>` : ''}`;
     },
 
     transactions() {
@@ -841,6 +851,15 @@
       render();
       stehenBleiben(y);
       $view.querySelector(`[data-regel-art="${regelArt}"]`).focus({ preventScroll: true });
+    }
+    const sortieren = e.target.closest('[data-sortieren]');
+    if (sortieren) {
+      const y = window.scrollY;
+      nachBetrag = sortieren.dataset.sortieren === 'betrag';
+      gezeigt = STUECK;
+      render();
+      stehenBleiben(y);
+      $view.querySelector(`[data-sortieren="${sortieren.dataset.sortieren}"]`).focus({ preventScroll: true });
     }
     const mk = e.target.closest('[data-marke]');
     if (mk) {

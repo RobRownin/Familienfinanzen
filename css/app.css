@@ -220,13 +220,42 @@ button.bilanz-zeile { cursor: pointer; }
 .fix-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
 .fix-symbol { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .tx-sub .fix-symbol { margin: 0 6px 0 0; }
-.fix > summary { display: block; cursor: pointer; }
-.fix > summary::-webkit-details-marker { display: none; }
-.fix > .tx-list { margin: 0 12px 12px; }
-.fix-regel { display: block; margin: 4px 8px; min-height: 40px; }
-.fix-mehr { margin: 0 12px 12px; }
-.tx-list > li:last-child > .fix:not([open]) > summary { border-bottom: 0; }
-@media (hover: hover) { .fix > summary:hover { background: var(--bg); } }
+.fix-regel { min-height: 40px; }
+/* Fixkosten als Tabelle, der Name bleibt beim Wischen zu den Monaten stehen */
+.fix-tabelle { container-type: inline-size; }
+.fix-tabelle .table { border-collapse: separate; border-spacing: 0; }
+.fix-tabelle .table tr > th, .fix-tabelle .table tr > td { padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.fix-tabelle .table thead tr > th { font-size: 12px; }
+.fix-tabelle tr > :first-child { width: 142px; min-width: 142px; max-width: 142px; padding-left: 10px !important; white-space: normal !important; overflow-wrap: anywhere; z-index: 1; }
+.fix-tabelle .kat-knopf { display: block; width: 100%; }
+.fix-name { display: block; font-weight: 600; }
+.fix-schmal { display: block; font-size: 12px; color: var(--muted); }
+.fix-breit { display: none; }
+.fix-summe > td { font-weight: 700; }
+.fix-tabelle .table tr.fix-gruppe > * { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.fix-tabelle .table tr > .fix-monat { min-width: 38px; padding: 8px 2px; text-align: center; font-variant-numeric: tabular-nums; border-left: 1px solid var(--line); }
+.fix-tabelle .table tr:not(.fix-zeile) > .fix-monat { font-size: 12px; }
+.fix-tabelle .table thead tr > .fix-monat { padding: 0; }
+.fix-tabelle thead button { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fix-tabelle thead .fix-jetzt button { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.fix-tabelle .table tr > .fix-monat.active, .fix-tabelle .table tr.fix-zeile.active > td { background: var(--accent-soft); }
+.fix-zeile { cursor: pointer; }
+@media (hover: hover) { .fix-tabelle .table tr.fix-zeile:not(.active):hover > td { background: var(--bg); } }
+.fix-beendet > td, .fix-beendet .fix-name { color: var(--muted); font-style: italic; }
+.fix-ende { color: var(--warn); font-style: italic; }
+.fix-tabelle .table .fix-details > td { position: static; width: auto; max-width: none; padding: 0 !important; box-shadow: none; }
+.fix-details > td > div { position: sticky; left: 0; width: 100cqw; padding: 4px 10px 12px; }
+.fix-tabelle > .table > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+.fix-ohne > p { margin: 0 12px 8px; }
+.fix-ohne > .tx-list { margin: 0 12px 12px; }
+@media (min-width: 720px) {
+  .fix-breit { display: table-cell; }
+  .fix-schmal { display: none; }
+  .fix-tabelle tr > :first-child { width: 136px; min-width: 136px; max-width: 136px; }
+  .fix-tabelle .table tr > .fix-monat { min-width: 32px; padding: 8px 1px; }
+  .fix-tabelle .table tr:not(.fix-zeile) > .fix-monat { font-size: 11px; }
+  .fix-tabelle .table tr > th:not(.fix-monat), .fix-tabelle .table tr > td:not(.fix-monat) { padding-left: 4px; padding-right: 4px; }
+}
 
 .monat-kopf { display: flex; align-items: center; gap: 4px; margin: 0 0 12px -10px; }
 .monat-kopf h1 { margin: 0; min-width: 128px; text-align: center; }

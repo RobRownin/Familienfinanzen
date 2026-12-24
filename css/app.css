@@ -94,6 +94,7 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; margin: 4px 4px 4px 0; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-breit { width: 100%; margin-top: 12px; }
 .btn-danger { width: 100%; margin-top: 12px; color: var(--neg); background: transparent; }
 .btn-ghost { background: transparent; }
 .link { background: none; border: 0; color: var(--neg); font: inherit; cursor: pointer; padding: 4px; }

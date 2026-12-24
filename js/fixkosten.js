@@ -21,7 +21,7 @@ window.Fixkosten = {
   ohneAbbuchung(liste, rules) {
     const da = new Set(liste.map((f) => f.regel && f.regel.id));
     const K = window.Kategorien;
-    return rules.filter((r) => r.turnus && !da.has(r.id) && r.category !== K.UMBUCHUNG && !K.istEinnahme(r.category));
+    return rules.filter((r) => r.turnus && !r.bis && !da.has(r.id) && r.category !== K.UMBUCHUNG && !K.istEinnahme(r.category));
   },
 
   // Ein Eintrag je Regel. Von Hand markierte Umsätze ohne solche Regel gehören über den Händler,
@@ -50,8 +50,8 @@ window.Fixkosten = {
       const betrag = Math.round(aktuell.reduce((a, t) => a - t.amount, 0) * 100) / 100;
       return {
         ...g, neu, betrag, anzahl: aktuell.length, proMonat: betrag / g.turnus, jeMonat: this.jeMonat(aktuell, g.turnus),
-        // Die nächste Abbuchung ist überfällig, obwohl das Konto schon neuere Umsätze hat.
-        beendet: this.tage(neu.date, stand.get(neu.accountId)) > periode * 1.1 + 15
+        // Regel archiviert, oder die nächste Abbuchung ist überfällig, obwohl das Konto schon neuere Umsätze hat.
+        beendet: !!(g.regel && g.regel.bis) || this.tage(neu.date, stand.get(neu.accountId)) > periode * 1.1 + 15
       };
     }).sort((a, b) => b.proMonat - a.proMonat);
   }

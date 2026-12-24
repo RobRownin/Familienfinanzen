@@ -56,5 +56,18 @@ window.Kontostand = (function () {
     };
   }
 
-  return { ausDatei, zusammen, verlauf };
+  // Summe mehrerer Verläufe (mit name). Sie beginnt, sobald alle bekannt sind. Danach gilt je Konto
+  // der letzte bekannte Stand weiter, denn die Konten sind verschieden weit importiert.
+  function gesamt(verlaeufe) {
+    const spaetester = verlaeufe.reduce((a, b) => (b.von > a.von ? b : a));
+    return {
+      von: spaetester.von,
+      zuletzt: spaetester.name, // Konto, dessen Daten zuletzt beginnen
+      bis: verlaeufe.map((v) => v.bis).sort().pop(),
+      am: (d) => verlaeufe.reduce((s, v) => s + cent(v.am(d)), 0) / 100,
+      luecken: verlaeufe.flatMap((v) => v.luecken.map((l) => ({ ...l, name: v.name })))
+    };
+  }
+
+  return { ausDatei, zusammen, verlauf, gesamt };
 })();

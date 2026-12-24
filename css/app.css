@@ -278,6 +278,14 @@ button.bilanz-zeile { cursor: pointer; }
 .blaettern:disabled { color: var(--muted); opacity: .35; cursor: default; }
 @media (hover: hover) { .blaettern:not(:disabled):hover { background: var(--accent-soft); } }
 
+.konto-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.konto-wahl button { max-width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.konto-wahl button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.konto-mehr { flex: none; font-size: 14px; font-weight: 600; color: var(--accent); }
+.konto-werte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 6px; }
+.konto-werte > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 13px; color: var(--muted); }
+.konto-werte b { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (min-width: 640px) { .konto-werte { grid-template-columns: repeat(4, minmax(0, 1fr)); } .konto-werte > span { flex-direction: column; } }
 .zeitraum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .zeitraum .seg { margin: 0; }
 .zeitraum .seg button { padding: 8px 10px; }
@@ -330,6 +338,7 @@ button.bilanz-zeile { cursor: pointer; }
 .verlauf-zahlen { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
 .verlauf-zahlen > div { grid-column: span 2; }
 .verlauf-zahlen dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.zeitraum-werte .umbuchungen > * { font-weight: 400; color: var(--muted); }
 .zeitraum-werte tbody td { position: relative; }
 .zahl-link { color: var(--accent); text-decoration: none; }
 .zahl-link::after { content: " ›"; }

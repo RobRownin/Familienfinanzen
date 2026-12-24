@@ -74,6 +74,8 @@
   let nurMarke = ''; // Filter unter „Prüfen“ und „Umsätze“: '' (alle), 'PayPal' oder 'Amazon', bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let nachBetrag = false; // Umsatzlisten in „Übersicht“ und „Umsätze“: größter Betrag statt neuestes Datum zuerst, bleibt beim Seitenwechsel stehen
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
+  let fixMonat = null; // unter „Fixkosten“ angetippter Monat (0 bis 11), beim Seitenwechsel weg
+  let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
@@ -90,7 +92,8 @@
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
-    pruefOffen = zeileOffen = null;
+    pruefOffen = zeileOffen = fixMonat = null;
+    fixOhneOffen = false;
     regelAuf.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
@@ -874,33 +877,77 @@
       </div>`;
   }
 
+  const MONATE = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' }));
+  const zahl0 = new Intl.NumberFormat(cfg.locale, { maximumFractionDigits: 0 });
+  const summe = (arr, wert) => Math.round(arr.reduce((a, x) => a + wert(x), 0) * 100) / 100;
+
+  // Tabelle wie früher in Excel: je Kategorie die Verträge mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und
+  // einem x in jedem Monat mit Abbuchung. Am Handy stehen Rhythmus und Betrag unter dem Namen.
   function fixkosten() {
     const alle = F.liste(S.transactions(), S.rules());
+    const ohne = F.ohneAbbuchung(alle, S.rules()).sort((a, b) => nachText.compare(a.merchant, b.merchant));
+    const ohneListe = ohne.length ? `<details class="filter fix-ohne" id="fix-ohne" ${fixOhneOffen ? 'open' : ''}><summary>Noch ohne Abbuchung (${ohne.length})</summary>
+        <p class="muted small">Regeln mit Rhythmus, zu denen noch kein Umsatz da ist. Sie fehlen in den Summen.</p>
+        <ul class="tx-list">${ohne.map((r) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(r.id)}"><span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span><span class="regel-turnus">${F.name(r.turnus)}</span></span></button></li>`).join('')}</ul>
+      </details>` : '';
+    if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${ohneListe}`;
+
     const aktiv = alle.filter((f) => !f.beendet);
-    const beendet = alle.filter((f) => f.beendet);
-    const proMonat = aktiv.reduce((a, f) => a + f.proMonat, 0);
-    if (!alle.length) return '<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>';
-    const zeile = (f) => `<li><details class="fix" data-fix="${esc(f.key)}" ${f.key === fixOffen ? 'open' : ''}>
-      <summary class="tx">
-        <span class="tx-main"><span class="tx-merchant">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="tx-amount">${money(f.proMonat)}<span class="muted small"> / Monat</span></span></span>
-        <span class="tx-sub"><span>${money(f.betrag)} ${F.name(f.turnus)}${f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : ''}</span><span class="chip ${f.neu.category ? '' : 'chip-warn'}">${esc(f.neu.category || K.OHNE)}</span></span>
-        <span class="tx-raw">${f.regel ? `${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}</span>
-      </summary>
-      ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
-      <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
-      ${f.umsaetze.length > 12 ? `<p class="muted small fix-mehr">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
-    </details></li>`;
+    const proMonat = summe(aktiv, (f) => f.proMonat);
+    const proJahr = summe(aktiv, (f) => f.proMonat * 12);
+    const jetzt = Number(Z.heute().slice(5, 7)) - 1;
+    const gezeigte = fixMonat === null ? alle : aktiv.filter((f) => f.jeMonat[fixMonat]);
+    const gruppen = [...groupBy(gezeigte, (f) => f.neu.category || K.OHNE)]
+      .map(([name, liste]) => ({ name, liste: [...liste].sort((a, b) => a.beendet - b.beendet), aktiv: liste.filter((f) => !f.beendet) }))
+      .sort((a, b) => summe(b.aktiv, (f) => f.proMonat) - summe(a.aktiv, (f) => f.proMonat));
+
+    const spalte = (i) => `fix-monat ${i === fixMonat ? 'active' : ''}`;
+    const summen = (liste) => `<td class="fix-breit"></td><td class="fix-breit"></td>
+      <td class="num">${money(summe(liste, (f) => f.proMonat))}</td><td class="num">${money(summe(liste, (f) => f.proMonat * 12))}</td>
+      ${MONATE.map((_, i) => { const v = summe(liste, (f) => f.jeMonat[i]); return `<td class="${spalte(i)}">${v ? zahl0.format(v) : ''}</td>`; }).join('')}`;
+    const zeile = (f) => {
+      const an = f.key === fixOffen;
+      const rhythmus = f.beendet ? '<span class="fix-ende">vermutlich beendet</span>' : F.name(f.turnus);
+      const mal = f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : '';
+      return `<tr class="fix-zeile ${an ? 'active' : ''} ${f.beendet ? 'fix-beendet' : ''}" data-fix="${esc(f.key)}">
+        <td><button class="kat-knopf" type="button" aria-expanded="${an}"><span class="fix-name">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="fix-schmal">${rhythmus}<br>${money(f.betrag)}${mal}</span></button></td>
+        <td class="fix-breit">${rhythmus}</td><td class="num fix-breit">${money(f.betrag)}</td>
+        <td class="num">${f.beendet ? '–' : money(f.proMonat)}</td><td class="num">${f.beendet ? '–' : money(f.proMonat * 12)}</td>
+        ${MONATE.map((name, i) => `<td class="${spalte(i)}">${!f.beendet && f.jeMonat[i] ? `<span title="${name}: ${money(f.jeMonat[i])}">x</span>` : ''}</td>`).join('')}
+      </tr>${an ? `<tr class="fix-details"><td colspan="17"><div>
+        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit.' : ''}</p>
+        ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
+        <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
+        ${f.umsaetze.length > 12 ? `<p class="muted small">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
+      </div></td></tr>` : ''}`;
+    };
     return `
       <div class="kpis">
-        <div class="kpi"><div class="kpi-label">Pro Monat</div><div class="kpi-value">${money(proMonat)}</div></div>
-        <div class="kpi"><div class="kpi-label">Pro Jahr</div><div class="kpi-value">${money(proMonat * 12)}</div></div>
+        <div class="kpi"><div class="kpi-label">Ø pro Monat</div><div class="kpi-value">${money(proMonat)}</div></div>
+        <div class="kpi"><div class="kpi-label">Pro Jahr</div><div class="kpi-value">${money(proJahr)}</div></div>
       </div>
-      <h2>Abos und Verträge (${aktiv.length})</h2>
-      ${aktiv.length ? `<ul class="tx-list">${aktiv.map(zeile).join('')}</ul>` : ''}
-      ${beendet.length ? `<h2>Vermutlich beendet (${beendet.length})</h2>
-        <p class="muted small">Die nächste Abbuchung ist ausgeblieben. Zählt oben nicht mit.</p>
-        <ul class="tx-list">${beendet.map(zeile).join('')}</ul>` : ''}
-      <p class="muted small">Es zählt der Betrag der letzten Abbuchung, auf den Monat umgerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
+      <div class="liste-kopf"><h2>${fixMonat === null ? `Abos und Verträge (${aktiv.length})` : `Abbuchungen im ${MONATE[fixMonat]}: ${money(summe(aktiv, (f) => f.jeMonat[fixMonat]))} (${gezeigte.length})`}</h2>
+        ${fixMonat === null ? '' : `<button class="link link-edit" type="button" data-fix-monat="${fixMonat}">Alle zeigen</button>`}</div>
+      <p class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</p>
+      <div class="table-wrap fix-tabelle" id="fix-tabelle"><table class="table">
+        <thead><tr><th>Fixkosten</th><th class="fix-breit">Rhythmus</th><th class="num fix-breit">Betrag</th><th class="num">Ø pro Monat</th><th class="num">pro Jahr</th>
+          ${MONATE.map((name, i) => `<th class="${spalte(i)} ${i === jetzt ? 'fix-jetzt' : ''}"><button type="button" data-fix-monat="${i}" aria-pressed="${i === fixMonat}" aria-label="${name}">${name.slice(0, 3)}</button></th>`).join('')}</tr></thead>
+        <tbody><tr class="fix-summe"><td>Summe</td>${summen(gezeigte.filter((f) => !f.beendet))}</tr></tbody>
+        ${gruppen.map((g) => `<tbody><tr class="fix-gruppe"><th scope="rowgroup">${esc(g.name)}</th>${summen(g.aktiv)}</tr>${g.liste.map(zeile).join('')}</tbody>`).join('')}
+      </table></div>
+      ${ohneListe}
+      <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
+  }
+
+  // Neu zeichnen, ohne dass Seite oder Tabelle verspringen
+  function fixZeigen(fokus) {
+    const y = window.scrollY;
+    const x = document.getElementById('fix-tabelle').scrollLeft;
+    render();
+    document.getElementById('fix-tabelle').scrollLeft = x;
+    const el = $view.querySelector(fokus);
+    if (el) el.focus({ preventScroll: true });
+    stehenBleiben(y);
   }
 
   const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
@@ -972,6 +1019,18 @@
     if (korrektur) korrigieren(korrektur);
     const fixRegel = e.target.closest('[data-fix-regel]');
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
+    const fixKopf = e.target.closest('[data-fix-monat]');
+    if (fixKopf) {
+      const m = Number(fixKopf.dataset.fixMonat);
+      fixMonat = fixMonat === m ? null : m;
+      fixZeigen(`th [data-fix-monat="${m}"]`);
+    }
+    const fixZeile = e.target.closest('tr[data-fix]');
+    if (fixZeile) {
+      const { fix } = fixZeile.dataset;
+      fixOffen = fixOffen === fix ? '' : fix;
+      fixZeigen(`tr[data-fix="${CSS.escape(fix)}"] button`);
+    }
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
     const weg = e.target.closest('[data-filter-loeschen]');
@@ -1004,13 +1063,11 @@
     }
   });
 
-  // Merken, was unter „Fixkosten“ aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
+  // Merken, was aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
   $view.addEventListener('toggle', (e) => {
-    const { fix } = e.target.dataset;
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
-    if (!fix || !e.target.isConnected) return;
-    if (e.target.open) fixOffen = fix; else if (fixOffen === fix) fixOffen = '';
+    if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
   }, true);
 
   $view.addEventListener('change', (e) => {

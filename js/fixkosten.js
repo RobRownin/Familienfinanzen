@@ -7,6 +7,23 @@ window.Fixkosten = {
 
   tage(von, bis) { return (Date.parse(bis) - Date.parse(von)) / 86400000; },
 
+  // Was in den Monaten Januar bis Dezember abgebucht wird, vom Monat der letzten Abbuchung aus
+  // im Rhythmus weitergezählt. 0 = in diesem Monat nichts.
+  jeMonat(aktuell, turnus) {
+    const monate = Array(12).fill(0);
+    for (const t of aktuell) {
+      for (let m = Number(t.date.slice(5, 7)) - 1, i = 0; i < 12; i += turnus) monate[(m + i) % 12] -= t.amount;
+    }
+    return monate.map((v) => Math.round(v * 100) / 100);
+  },
+
+  // Regeln mit Rhythmus, zu denen es noch keine Abbuchung gibt. Sie fehlen in den Summen.
+  ohneAbbuchung(liste, rules) {
+    const da = new Set(liste.map((f) => f.regel && f.regel.id));
+    const K = window.Kategorien;
+    return rules.filter((r) => r.turnus && !da.has(r.id) && r.category !== K.UMBUCHUNG && !K.istEinnahme(r.category));
+  },
+
   // Ein Eintrag je Regel. Von Hand markierte Umsätze ohne solche Regel gehören über den Händler,
   // sonst die Beschreibung oder den Buchungstext zusammen.
   // umsaetze: mit angewandten Regeln. Zählt nur Abbuchungen, keine Rückerstattungen.
@@ -32,7 +49,7 @@ window.Fixkosten = {
       const aktuell = txs.filter((t) => this.tage(t.date, neu.date) <= periode * 0.8);
       const betrag = Math.round(aktuell.reduce((a, t) => a - t.amount, 0) * 100) / 100;
       return {
-        ...g, neu, betrag, anzahl: aktuell.length, proMonat: betrag / g.turnus,
+        ...g, neu, betrag, anzahl: aktuell.length, proMonat: betrag / g.turnus, jeMonat: this.jeMonat(aktuell, g.turnus),
         // Die nächste Abbuchung ist überfällig, obwohl das Konto schon neuere Umsätze hat.
         beendet: this.tage(neu.date, stand.get(neu.accountId)) > periode * 1.1 + 15
       };

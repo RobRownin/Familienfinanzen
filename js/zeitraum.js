@@ -70,14 +70,31 @@ window.Zeitraum = {
     return Array.from({ length: b - a + 1 }, (_, i) => String(b - i));
   },
 
+  // Wohin sich vom gezeigten Zeitraum aus blättern lässt, null am Rand. Monate liegen in
+  // Abschnitten ohne Überschneidung hintereinander, versatz 0 ist der neueste.
+  nachbarn(stand, wahl, versatz) {
+    if (typeof wahl === 'string') {
+      const jahre = this.jahre(stand); // neuestes zuerst
+      const i = jahre.indexOf(wahl);
+      return { zurueck: jahre[i + 1] || null, vor: jahre[i - 1] || null };
+    }
+    return { zurueck: versatz < this.letzterVersatz(stand, wahl) ? versatz + 1 : null, vor: versatz > 0 ? versatz - 1 : null };
+  },
+
+  letzterVersatz(stand, wahl) {
+    const nr = (m) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
+    return Math.floor((nr(stand.letzter) - nr(stand.erster)) / wahl);
+  },
+
   // wahl: Anzahl Monate bis zum neuesten Monat oder ein Jahr wie „2026“.
+  // versatz: so viele Abschnitte weiter zurück, nur bei einer Anzahl Monate.
   // monate: alle gezeigten, voll: zählen für Durchschnitte (leer bei weniger als zwei),
   // vorher: gleich viele volle Monate zum Vergleich, leer, wenn sie nicht vollständig vorliegen.
   // Ein Jahr vergleicht mit denselben Monaten im Vorjahr, sonst zählt die Zeit direkt davor.
-  fenster(stand, wahl) {
+  fenster(stand, wahl, versatz = 0) {
     const jahr = typeof wahl === 'string';
     const monate = [];
-    const start = jahr ? `${wahl}-01` : this.plus(stand.letzter, 1 - wahl);
+    const start = jahr ? `${wahl}-01` : this.plus(stand.letzter, 1 - wahl * (versatz + 1));
     for (let i = 0, m = start; i < (jahr ? 12 : wahl); i++, m = this.plus(m, 1)) {
       if (m >= stand.erster && m <= stand.letzter) monate.push(m);
     }

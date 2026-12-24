@@ -48,6 +48,27 @@ window.Zeitraum = {
     };
   },
 
+  // Dasselbe für ein einzelnes Konto, mit den Monaten aller Konten (gesamt). Monate ohne Umsatz mitten
+  // in seinen Daten sind voll, denn z. B. auf einem Sparkonto passiert nicht jeden Monat etwas.
+  kontoStand(gesamt, umsaetze, konto, heute = this.heute()) {
+    const tage = umsaetze.map((t) => t.date).sort();
+    if (!tage.length) return { ...gesamt, von: '', bis: '', luecke: () => 'keine Daten' };
+    const [von, bis] = [tage[0].slice(0, 7), tage[tage.length - 1].slice(0, 7)];
+    const eigen = this.stand(umsaetze, [], heute);
+    return {
+      ...gesamt,
+      von: tage[0],
+      bis: eigen.bis,
+      luecke: (m) => {
+        if (m < von) return 'keine Daten';
+        // Bargeld wird von Hand erfasst: Nur der laufende Monat ist noch nicht fertig.
+        if (konto.type === 'cash') return m >= heute.slice(0, 7) ? `bis ${heute.slice(8)}.${heute.slice(5, 7)}.` : '';
+        if (m > bis) return 'keine Daten';
+        return m === von || m === bis ? eigen.luecke(m) : '';
+      }
+    };
+  },
+
   // Vormonat zum Vergleichen. tag: Läuft der Monat noch, zählen in beiden Monaten nur die Tage bis dahin.
   // null, wenn der Vergleich nicht fair wäre, z. B. weil der Vormonat nur teilweise importiert ist.
   vormonat(stand, monat) {

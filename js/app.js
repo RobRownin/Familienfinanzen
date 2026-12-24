@@ -80,6 +80,7 @@
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let versatz = 0; // Auswertung: so viele Abschnitte (z. B. je 3 Monate) vor dem neuesten, bleibt beim Seitenwechsel stehen
+  let auswKonto = ''; // Auswertung: gewähltes Konto, leer = alle zusammen, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
@@ -171,7 +172,8 @@
   };
   const gesetzt = () => Object.keys(FILTER).filter((k) => filter[k] && FILTER[k][1](filter[k]));
   const imFilter = () => { const an = gesetzt(); return S.transactions().filter((t) => an.every((k) => FILTER[k][0](t, filter[k]))); };
-  const umsatzLink = (m, konto) => `#/transactions?m=${m}${konto ? `&amp;konto=${encodeURIComponent(konto.id)}` : ''}`;
+  // Umsätze eines Monats, auf Wunsch nur von einem Konto, einer Art (siehe ARTEN) oder Kategorie
+  const umsatzLink = (m, konto, art, kategorie) => `#/transactions?m=${m}${Object.entries({ konto: konto && konto.id, art, kategorie }).map(([k, v]) => (v ? `&amp;${k}=${encodeURIComponent(v)}` : '')).join('')}`;
 
   function filterFelder() {
     const monate = [...new Set(S.transactions().map((t) => monthKey(t.date)))].sort().reverse();
@@ -557,35 +559,48 @@
   // Ausgaben stehen hier als positive Zahlen, damit „+“ bei der Veränderung „mehr ausgegeben“ heißt.
   const ausgabenSumme = (arr) => -sum(arr) + 0;
   const monatKurz = (k) => new Date(k + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '');
-  // „Okt–Nov 2026“, über den Jahreswechsel „Nov 2025–Jan 2026“
   // Pfeil zum Blättern. ziel: Attribut mit dem Ziel für blaettern(), leer am Rand.
   function blaetterKnopf(richtung, ziel, text) {
     return `<button class="blaettern" type="button" data-blaettern="${richtung}" ${ziel || 'disabled'} aria-label="${esc(text)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${richtung === 'vor' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'}"/></svg></button>`;
   }
 
+  // „Okt–Nov 2026“, über den Jahreswechsel „Nov 2025–Jan 2026“
   function spanne(monate) {
     const [a, b] = [monate[0], monate[monate.length - 1]];
     if (a === b) return monthLabel(a);
     return `${a.slice(0, 4) === b.slice(0, 4) ? monatKurz(a) : monthLabel(a)}–${monthLabel(b)}`;
   }
 
-  // Zeitraum samt den Umsätzen je Monat. null, wenn es noch keine Umsätze gibt.
-  function auswertung() {
+  // Konten, zu denen es etwas zu zeigen gibt
+  function kontenMitDaten() {
+    const da = new Set(S.transactions().map((t) => t.accountId));
+    return S.accounts().filter((k) => da.has(k.id) || (k.staende || []).length);
+  }
+
+  // Zeitraum samt den Umsätzen je Monat, für alle Konten zusammen oder nur für eines.
+  // Der Zeitraum ist immer derselbe, damit sich die Konten vergleichen lassen.
+  // null, wenn es noch keine Umsätze gibt.
+  function auswertung(kontoId = auswKonto) {
     const alle = S.transactions();
-    const stand = Z.stand(alle, S.accounts());
-    if (!stand) return null;
+    const konten = kontenMitDaten();
+    const konto = (konten.length > 1 && konten.find((k) => k.id === kontoId)) || null; // es kann inzwischen gelöscht sein
+    const gesamt = Z.stand(alle, S.accounts());
+    if (!gesamt) return null;
+    const eigene = konto ? alle.filter((t) => t.accountId === konto.id) : alle;
+    const stand = konto ? Z.kontoStand(gesamt, eigene, konto) : gesamt;
     // Das gewählte Jahr kann wegfallen, z. B. nach dem Löschen oder einem Backup.
     if (typeof zeitraum === 'string' && !Z.jahre(stand).includes(zeitraum)) zeitraum = 6;
     versatz = typeof zeitraum === 'string' ? 0 : Math.min(versatz, Z.letzterVersatz(stand, zeitraum));
     const fenster = Z.fenster(stand, zeitraum, versatz);
-    const jeMonat = groupBy(alle.filter((t) => K.zaehlt(t)), (t) => monthKey(t.date));
+    const jeMonat = groupBy(eigene.filter((t) => K.zaehlt(t)), (t) => monthKey(t.date));
+    const umbuchungen = groupBy(eigene.filter((t) => !K.zaehlt(t)), (t) => monthKey(t.date));
     const werte = (m) => {
       const txs = jeMonat.get(m) || [];
       const aus = txs.filter((t) => K.istAusgabe(t));
       const ein = sum(txs.filter((t) => !K.istAusgabe(t)));
-      return { ein, aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs) };
+      return { ein, aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs), um: sum(umbuchungen.get(m) || []) };
     };
-    return { alle, stand, ...fenster, jeMonat, werte };
+    return { alle, konten, konto, stand, ...fenster, jeMonat, werte };
   }
 
   function entwicklung() {
@@ -609,7 +624,34 @@
         ${pfeil('vor', 'Späterer Zeitraum')}
         ${versatz ? '<button class="link link-edit" type="button" data-blaettern="neu" data-abschnitt="0">Neueste</button>' : ''}
       </div>`;
-    return `${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${auffaelliges(a)}${rangliste(a)}`;
+    return `${kontoWahl(a)}${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${einzelneKonten(a)}${auffaelliges(a)}${rangliste(a)}`;
+  }
+
+  // Umschalter ganz oben. Alles darunter gilt für die Auswahl.
+  function kontoWahl(a) {
+    if (a.konten.length < 2) return '';
+    const an = a.konto ? a.konto.id : '';
+    return `<div class="konto-wahl" role="group" aria-label="Konto">${[{ id: '', name: 'Alle Konten' }, ...a.konten].map((k) => `<button type="button" class="${k.id === an ? 'active' : ''}" data-konto-wahl="${esc(k.id)}" aria-pressed="${k.id === an}">${esc(k.name)}</button>`).join('')}</div>`;
+  }
+
+  // Unter den Gesamtzahlen: dieselben Werte je Konto. Antippen zeigt das Konto mit seinen Diagrammen.
+  function einzelneKonten(a) {
+    if (a.konto || a.konten.length < 2) return '';
+    const staende = new Map(mitStand(a.alle).map(({ konto, v }) => [konto.id, v]));
+    const zeile = (k) => {
+      const b = auswertung(k.id);
+      const summe = (name) => a.monate.reduce((s, m) => s + b.werte(m)[name], 0);
+      const v = staende.get(k.id);
+      const tag = v && frueher(monatsende(a.monate[a.monate.length - 1]), v.bis);
+      const zelle = (name, wert) => `<span><span>${name}</span><b>${wert}</b></span>`;
+      return `<li><button class="tx tx-btn konto-zeile" type="button" data-konto-wahl="${esc(k.id)}">
+          <span class="tx-main"><span class="tx-merchant">${esc(k.name)}</span><span class="konto-mehr">Diagramme &rsaquo;</span></span>
+          <span class="konto-werte">${zelle('Einnahmen', money0(summe('ein')))}${zelle('Ausgaben', money0(summe('aus')))}${zelle('Saldo', money0(summe('saldo')))}${k.type === 'cash' ? '' : v && tag >= v.von ? zelle(`Stand ${dateDE(tag).slice(0, 6)}`, money0(v.am(tag))) : zelle('Kontostand', '–')}</span>
+        </button></li>`;
+    };
+    return `<h2>Einzelne Konten · ${esc(spanne(a.monate))}</h2>
+      <ul class="tx-list">${a.konten.map(zeile).join('')}</ul>
+      <p class="muted small">Umbuchungen zwischen den Konten zählen nicht als Einnahme oder Ausgabe.</p>`;
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst Durchschnitt und Summe des Zeitraums.
@@ -626,17 +668,18 @@
       : [{ titel: monthLabel(monatNr), zeit: a.stand.luecke(monatNr) || 'ganzer Monat', wert: (k) => money0(a.werte(monatNr)[k]) }];
     // Die Zahlen eines Monats führen zu den Umsätzen, aus denen sie bestehen.
     const zelle = (name, k, text) => {
-      if (gesamt) return text;
-      const ziel = k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
+      // Der Saldo eines Kontos hat keine eigene Liste: Die Umsätze des Kontos enthalten auch Umbuchungen.
+      if (gesamt || (a.konto && k === 'saldo')) return text;
+      const ziel = a.konto ? umsatzLink(monatNr, a.konto, k === 'um' ? 'umbuchung' : name.toLowerCase()) : k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
       return `<a class="zahl-link" href="${ziel}" aria-label="${name} ${text}, Umsätze zeigen">${text}</a>`;
     };
     const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => `<td>${zelle(name, k, x.wert(k))}</td>`).join('')}</tr>`;
     return `<div id="verlauf-werte" data-monat="${m || ''}">
         <table class="zeitraum-werte">
           <thead><tr><td></td>${spalten.map((x) => `<th scope="col">${esc(x.titel)}<span>${esc(x.zeit)}</span></th>`).join('')}</tr></thead>
-          <tbody>${zeile('Einnahmen', 'ein')}${zeile('Ausgaben', 'aus')}${zeile('Fix', 'fix', 'davon')}${zeile('Flexibel', 'flexibel', 'davon')}${zeile('Saldo', 'saldo', 'saldo')}</tbody>
+          <tbody>${zeile('Einnahmen', 'ein')}${zeile('Ausgaben', 'aus')}${zeile('Fix', 'fix', 'davon')}${zeile('Flexibel', 'flexibel', 'davon')}${zeile('Saldo', 'saldo', 'saldo')}${a.konto ? zeile('Umbuchungen', 'um', 'umbuchungen') : ''}</tbody>
         </table>
-        <div class="verlauf-fuss">${gesamt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
+        <div class="verlauf-fuss">${gesamt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : a.konto ? `<a class="fix-link" href="${umsatzLink(monatNr, a.konto)}">Umsätze dieses Kontos &rsaquo;</a>` : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
       </div>`;
   }
 
@@ -655,9 +698,11 @@
     // Beschriftung nur, wenn sie genug Abstand zur Nulllinie hat
     const platz = (v) => v / spann > 0.25;
     const beschreibung = (d) => `${monthLabel(d.m)}${d.luecke ? `, ${d.luecke}` : ''}: Einnahmen ${money0(d.ein)}, Ausgaben ${money0(d.aus)}, Saldo ${money0(d.saldo)}`;
-    const teilweise = daten.filter((d) => d.luecke);
+    const ohneDaten = a.konto && a.stand.bis && daten.some((d) => d.luecke === 'keine Daten');
+    const teilweise = daten.filter((d) => d.luecke && !(ohneDaten && d.luecke === 'keine Daten'));
     const hinweis = [
       teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser gezeichnet, ${teilweise.length > 1 ? 'zählen' : 'zählt'} nicht in Durchschnitt und Vergleich${a.monate.length > 1 ? ', aber in „Gesamt“' : ''}.` : '',
+      ohneDaten ? `Umsätze auf diesem Konto gibt es vom ${dateDE(a.stand.von)} bis ${dateDE(a.stand.bis)}.` : '',
       a.voll.length ? '' : 'Durchschnitte gibt es ab zwei vollen Monaten.',
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
@@ -685,12 +730,19 @@
   const monatsende = (m) => `${m}-${Z.tageIm(m)}`;
   const frueher = (a, b) => (a < b ? a : b);
 
+  // Verläufe für die Auswertung: das gewählte Konto oder alle Konten mit bekanntem Stand als Summe
+  function gezeigteStaende(a) {
+    const liste = mitStand(a.alle);
+    if (a.konto) return liste.filter(({ konto }) => konto.id === a.konto.id);
+    return liste.length > 1 ? [{ konto: { id: '', name: 'alle Konten' }, v: window.Kontostand.gesamt(liste.map(({ konto, v }) => ({ ...v, name: konto.name }))) }] : liste;
+  }
+
   // Übersicht: Stand am Ende des gezeigten Monats, im neuesten Monat der letzte bekannte
   function kontostandZeilen(txs, m) {
     const konten = mitStand(txs);
     return konten.filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
       const tag = frueher(monatsende(m), v.bis);
-      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
+      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
     }).join('');
   }
 
@@ -713,28 +765,38 @@
     const p = tagesstaende(v, m ? [m] : a.monate);
     const werte = p.map((x) => x.wert);
     const zelle = (name, wert) => `<div><dt>${name}</dt><dd>${p.length ? money0(wert) : '–'}</dd></div>`;
-    return `<div class="karten-werte" data-werte="${esc(konto.id)}" data-monat="${m || ''}">
+    return `<div class="karten-werte" data-werte="stand-${esc(konto.id)}" data-monat="${m || ''}">
         <div class="verlauf-titel"><b>${esc(m ? monthLabel(m) : spanne(a.monate))}</b><span class="muted small">${p.length ? `bis ${esc(dateDE(p[p.length - 1].datum))}` : 'keine Daten'}</span></div>
         <dl class="verlauf-zahlen stand-zahlen">${zelle('Anfang', werte[0])}${zelle('Ende', werte[werte.length - 1])}${zelle('Tiefster', Math.min(...werte))}${zelle('Höchster', Math.max(...werte))}</dl>
-        <div class="verlauf-fuss">${m ? `<a class="fix-link" href="${umsatzLink(m, konto)}">Umsätze dieses Kontos &rsaquo;</a>` : '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>'}</div>
+        <div class="verlauf-fuss">${m ? `<a class="fix-link" href="${umsatzLink(m, konto)}">${konto.id ? 'Umsätze dieses Kontos' : 'Alle Umsätze'} &rsaquo;</a>` : '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>'}</div>
       </div>`;
   }
 
   function kontostaende(a) {
-    const konten = mitStand(a.alle);
+    const konten = gezeigteStaende(a);
     if (!konten.length) {
-      return bankkonten().length ? `<section class="verlauf" id="kontostand"><h2>Kontostand</h2>
+      return (a.konto ? a.konto.type !== 'cash' : bankkonten().length) ? `<section class="verlauf" id="kontostand"><h2>Kontostand</h2>
         <p>Noch kein Kontostand bekannt.</p>
         <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings">Einstellungen</a> ein.</p></section>` : '';
     }
-    return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v)).join('')}</div>`;
+    return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v)).join('')}${a.konto ? '' : ohneStand(a)}</div>`;
+  }
+
+  // Was im Gesamtstand fehlt
+  function ohneStand(a) {
+    const bekannt = new Set(mitStand(a.alle).map(({ konto }) => konto.id));
+    const fehlt = a.konten.filter((k) => !bekannt.has(k.id));
+    if (!fehlt.length) return '';
+    return `<p class="muted small">Nicht im Kontostand enthalten: ${esc(fehlt.map((k) => k.name).join(', '))}.${fehlt.some((k) => k.type !== 'cash') ? ' Den Stand eines Bankkontos kannst du in den <a href="#/settings">Einstellungen</a> eintragen.' : ''}</p>`;
   }
 
   // Stufenlinie, denn zwischen zwei Buchungen ändert sich der Stand nicht.
   function kontostandKarte(a, konto, v) {
     const titelText = `<h2>Kontostand · ${esc(konto.name)}</h2>`;
     const punkte = tagesstaende(v, a.monate);
-    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section></div>`;
+    // Die Summe beginnt erst, wenn der Stand aller Konten bekannt ist, sonst sähe ein neues Konto wie ein Geldeingang aus.
+    const spaeter = v.zuletzt && v.von > `${a.monate[0]}-01` ? `<p class="muted small">Die Summe beginnt am ${esc(dateDE(v.von))}, denn vorher gibt es keine Daten zu ${esc(v.zuletzt)}.</p>` : '';
+    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="stand-${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p>${spaeter}</section></div>`;
     const werte = punkte.map((p) => p.wert);
     const hoch = Math.max(...werte);
     let tief = Math.min(...werte);
@@ -752,7 +814,7 @@
       return `${monthLabel(m)}: ${p.length ? `Kontostand am ${dateDE(p[p.length - 1].datum)} ${money0(p[p.length - 1].wert)}` : 'keine Daten'}`;
     };
     return `
-      <div class="wisch-feld"><section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
+      <div class="wisch-feld"><section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="stand-${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
         ${titelText}
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
@@ -760,7 +822,8 @@
           <div class="v-monate">${a.monate.map((m) => `<button type="button" class="v-monat" data-verlauf="${m}" aria-pressed="${m === verlaufMonat}" aria-label="${esc(beschreibung(m))}"><span class="v-haupt"></span><span class="v-name">${esc(monatKurz(m))}</span></button>`).join('')}</div>
         </div>
         ${kontostandWerte(a, konto, v, verlaufMonat)}
-        ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
+        ${spaeter}
+        ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze${l.name ? ` bei ${esc(l.name)}` : ''} nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
       </section></div>`;
   }
 
@@ -823,7 +886,7 @@
       if (x.neu <= 0) return 'diesmal keine Ausgaben';
       return `${Math.round((Math.abs(x.d) / x.alt) * 100)} % ${x.d > 0 ? 'über' : 'unter'} dem Üblichen`;
     };
-    const eintrag = (m, x) => `<li><${x.leer ? 'div class="tx auffaellig"' : `a class="tx tx-btn auffaellig" href="#/dashboard?m=${m}&amp;k=${encodeURIComponent(x.k)}"`}>
+    const eintrag = (m, x) => `<li><${x.leer ? 'div class="tx auffaellig"' : `a class="tx tx-btn auffaellig" href="${a.konto ? umsatzLink(m, a.konto, 'ausgaben', x.k) : `#/dashboard?m=${m}&amp;k=${encodeURIComponent(x.k)}`}"`}>
         <span class="tx-main"><span class="tx-merchant">${esc(x.k)}</span><span class="tx-amount">${money0(x.neu)}</span></span>
         <span class="tx-sub"><span class="${x.d > 0 ? 'neg' : 'pos'}">${x.d > 0 ? '▲' : '▼'} ${satz(x)}</span><span>üblich ${money0(x.alt)}</span></span>
       </${x.leer ? 'div' : 'a'}></li>`;
@@ -886,7 +949,7 @@
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
       <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
-      <button class="btn" id="export-csv">Alle Umsätze als CSV</button>
+      ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
       <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
   }
 
@@ -896,7 +959,7 @@
     return `<div class="table-wrap">
         <table class="table">
           <thead><tr><th>Monat</th>${a.monate.map((m) => `<th class="num">${esc(monthLabel(m))}${a.stand.luecke(m) ? `<br>${esc(a.stand.luecke(m))}` : ''}</th>`).join('')}<th class="num">Summe</th></tr></thead>
-          <tbody>${[['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo']].map(([text, k]) => reihe(text, werte.map((w) => w[k]), 'strong')).join('')}
+          <tbody>${[['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um']] : [])].map(([text, k]) => reihe(text, werte.map((w) => w[k]), 'strong')).join('')}
           ${zeilen.map((z) => reihe(z.name, z.jeMonat)).join('')}</tbody>
         </table>
       </div>`;
@@ -1046,7 +1109,7 @@
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
     const seite = e.target.closest('[data-blaettern]');
     if (seite) blaettern(seite);
-    const ausw = e.target.closest('[data-zeitraum], [data-dim], [data-verlauf], [data-zeile], [data-alle]');
+    const ausw = e.target.closest('[data-konto-wahl], [data-zeitraum], [data-dim], [data-verlauf], [data-zeile], [data-alle]');
     if (ausw) auswertungWaehlen(ausw);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
@@ -1132,8 +1195,8 @@
     if (el.dataset.monat === m) return;
     const a = auswertung();
     el.outerHTML = verlaufWerte(a, m);
-    for (const { konto, v } of mitStand(a.alle)) {
-      const werte = $view.querySelector(`[data-werte="${CSS.escape(konto.id)}"]`);
+    for (const { konto, v } of gezeigteStaende(a)) {
+      const werte = $view.querySelector(`[data-werte="${CSS.escape(`stand-${konto.id}`)}"]`);
       if (werte) werte.outerHTML = kontostandWerte(a, konto, v, m);
     }
   });
@@ -1218,7 +1281,18 @@
     const d = el.dataset;
     const oben = el.getBoundingClientRect().top;
     let selektor;
-    if (el.id === 'jahr' || d.zeitraum) {
+    if (d.kontoWahl !== undefined) {
+      auswKonto = d.kontoWahl;
+      zeileOffen = null;
+      alleZeilen = alleUmsaetze = false;
+      selektor = `.konto-wahl [data-konto-wahl="${CSS.escape(d.kontoWahl)}"]`;
+      if (!el.closest('.konto-wahl')) { // aus der Liste der Konten: von oben anfangen
+        render();
+        $view.querySelector(selektor).focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+        return;
+      }
+    } else if (el.id === 'jahr' || d.zeitraum) {
       zeitraum = d.zeitraum ? Number(d.zeitraum) : el.value;
       versatz = 0;
       verlaufMonat = '';
@@ -1825,9 +1899,13 @@
     monat = m || '';
     artFilter = art || '';
     try { katFilter = decodeURIComponent(k || ''); } catch (e) { katFilter = ''; }
-    // Umsätze eines Monats: #/transactions?m=2026-11, mit &konto=… nur von diesem Konto. Füllt den Filter vor.
-    const [, zeit, konto] = location.hash.match(/transactions\?m=(\d{4}-\d{2})(?:&konto=([^&]*))?$/) || [];
-    if (zeit) filter = { ...KEIN_FILTER, zeit, konto: (S.accounts().find((x) => encodeURIComponent(x.id) === konto) || { id: '' }).id };
+    // Umsätze eines Monats: #/transactions?m=2026-11, auch mit &konto=…, &art=…, &kategorie=…. Füllt den Filter vor.
+    // Kontostand eines Kontos: #/reports?ziel=kontostand&konto=…
+    const [seite, angaben] = location.hash.split('?');
+    const wert = (k) => new URLSearchParams(angaben).get(k) || '';
+    const konto = (S.accounts().find((x) => x.id === wert('konto')) || { id: '' }).id;
+    if (seite === '#/transactions' && /^\d{4}-\d{2}$/.test(wert('m'))) filter = { ...KEIN_FILTER, zeit: wert('m'), konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie') };
+    if (seite === '#/reports' && konto) auswKonto = konto;
     $view.style.minHeight = '';
     render();
     $view.focus({ preventScroll: true });

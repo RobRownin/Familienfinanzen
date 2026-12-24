@@ -75,6 +75,7 @@
   let nachBetrag = false; // Umsatzlisten in „Übersicht“ und „Umsätze“: größter Betrag statt neuestes Datum zuerst, bleibt beim Seitenwechsel stehen
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let fixMonat = null; // unter „Fixkosten“ angetippter Monat (0 bis 11), beim Seitenwechsel weg
+  const fixZu = new Set(); // zugeklappte Kategorien der Fixkosten, bleibt beim Seitenwechsel stehen
   let fixArchivOffen = false; // dasselbe für das Archiv der Fixkosten
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
@@ -913,6 +914,7 @@
       .map(([name, liste]) => ({ name, liste: [...liste].sort((a, b) => a.beendet - b.beendet), aktiv: liste.filter((f) => !f.beendet) }))
       .sort((a, b) => summe(b.aktiv, (f) => f.proMonat) - summe(a.aktiv, (f) => f.proMonat));
 
+    const alleZu = gruppen.every((g) => fixZu.has(g.name));
     const spalte = (i) => `fix-monat ${i === fixMonat ? 'active' : ''}`;
     const summen = (liste) => `<td class="fix-breit"></td><td class="fix-breit"></td>
       <td class="num">${money(summe(liste, (f) => f.proMonat))}</td><td class="num">${money(summe(liste, (f) => f.proMonat * 12))}</td>
@@ -940,12 +942,13 @@
       </div>
       <div class="liste-kopf"><h2>${fixMonat === null ? `Abos und Verträge (${aktiv.length})` : `Abbuchungen im ${MONATE[fixMonat]}: ${money(summe(aktiv, (f) => f.jeMonat[fixMonat]))} (${gezeigte.length})`}</h2>
         ${fixMonat === null ? '' : `<button class="link link-edit" type="button" data-fix-monat="${fixMonat}">Alle zeigen</button>`}</div>
-      <p class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</p>
+      <div class="regel-kopf"><span class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</span>
+        ${gruppen.length > 1 ? `<button class="link link-edit fix-alle" type="button" data-fix-alle="${alleZu ? 'auf' : 'zu'}">${alleZu ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : ''}</div>
       <div class="table-wrap fix-tabelle" id="fix-tabelle"><table class="table">
         <thead><tr><th>Fixkosten</th><th class="fix-breit">Rhythmus</th><th class="num fix-breit">Betrag</th><th class="num">Ø pro Monat</th><th class="num">pro Jahr</th>
           ${MONATE.map((name, i) => `<th class="${spalte(i)} ${i === jetzt ? 'fix-jetzt' : ''}"><button type="button" data-fix-monat="${i}" aria-pressed="${i === fixMonat}" aria-label="${name}">${name.slice(0, 3)}</button></th>`).join('')}</tr></thead>
         <tbody><tr class="fix-summe"><td>Summe</td>${summen(gezeigte.filter((f) => !f.beendet))}</tr></tbody>
-        ${gruppen.map((g) => `<tbody><tr class="fix-gruppe"><th scope="rowgroup">${esc(g.name)}</th>${summen(g.aktiv)}</tr>${g.liste.map(zeile).join('')}</tbody>`).join('')}
+        ${gruppen.map((g) => `<tbody><tr class="fix-gruppe" data-fix-gruppe="${esc(g.name)}"><th scope="rowgroup"><button class="kat-knopf" type="button" aria-expanded="${!fixZu.has(g.name)}">${esc(g.name)}</button></th>${summen(g.aktiv)}</tr>${fixZu.has(g.name) ? '' : g.liste.map(zeile).join('')}</tbody>`).join('')}
       </table></div>
       ${ohneListe}
       ${archivListe}
@@ -1037,6 +1040,18 @@
       const m = Number(fixKopf.dataset.fixMonat);
       fixMonat = fixMonat === m ? null : m;
       fixZeigen(`th [data-fix-monat="${m}"]`);
+    }
+    const fixGruppe = e.target.closest('[data-fix-gruppe]');
+    if (fixGruppe) {
+      const name = fixGruppe.dataset.fixGruppe;
+      if (!fixZu.delete(name)) fixZu.add(name);
+      fixZeigen(`[data-fix-gruppe="${CSS.escape(name)}"] button`);
+    }
+    const fixAlle = e.target.closest('[data-fix-alle]');
+    if (fixAlle) {
+      const namen = [...$view.querySelectorAll('[data-fix-gruppe]')].map((x) => x.dataset.fixGruppe);
+      for (const name of namen) { if (fixAlle.dataset.fixAlle === 'zu') fixZu.add(name); else fixZu.delete(name); }
+      fixZeigen('[data-fix-alle]');
     }
     const fixZeile = e.target.closest('tr[data-fix]');
     if (fixZeile) {
@@ -1757,7 +1772,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { zuruecksetzen(); erledigt = null; }
+    if (zu) { zuruecksetzen(); erledigt = null; fixZu.clear(); }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });

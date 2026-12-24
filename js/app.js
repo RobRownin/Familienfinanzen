@@ -75,6 +75,8 @@
   let nachBetrag = false; // Umsatzlisten in „Übersicht“ und „Umsätze“: größter Betrag statt neuestes Datum zuerst, bleibt beim Seitenwechsel stehen
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let fixMonat = null; // unter „Fixkosten“ angetippter Monat (0 bis 11), beim Seitenwechsel weg
+  const fixZu = new Set(); // zugeklappte Kategorien der Fixkosten, bleibt beim Seitenwechsel stehen
+  let fixArchivOffen = false; // dasselbe für das Archiv der Fixkosten
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
@@ -93,7 +95,7 @@
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
-    fixOhneOffen = false;
+    fixOhneOffen = fixArchivOffen = false;
     regelAuf.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
@@ -216,12 +218,14 @@
 
   const gefunden = () => imFilter().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
 
+  const aktiveRegeln = () => S.rules().filter((r) => !r.bis); // ohne die archivierten
+
   // Nur für die Anzeige alphabetisch. Die Reihenfolge in S.rules() entscheidet, welche Regel gewinnt.
   // Doppelte Regeln stehen oben und direkt untereinander.
   const nachText = new Intl.Collator('de', { numeric: true });
   function regelnSortiert() {
     const abc = (a, b) => nachText.compare(`${a.pattern} ${a.pattern2 || ''}`, `${b.pattern} ${b.pattern2 || ''}`) || (a.amount || 0) - (b.amount || 0);
-    const gruppen = [...groupBy([...S.rules()].sort(abc), (r) => window.Rules.schluessel(r) || r.id).values()];
+    const gruppen = [...groupBy(aktiveRegeln().sort(abc), (r) => window.Rules.schluessel(r) || r.id).values()];
     const doppelt = gruppen.filter((g) => g.length > 1).flat();
     return { doppelt, regeln: [...doppelt, ...gruppen.filter((g) => g.length === 1).flat()] };
   }
@@ -233,7 +237,7 @@
   const REGEL_ANSICHTEN = { kategorie: 'Kategorie', rhythmus: 'Rhythmus', abc: 'A–Z' };
 
   function regelWahl() {
-    const optionen = (arten) => arten.map(([art, text]) => `<option value="${art}" ${art === regelArt ? 'selected' : ''}>${text} (${regelnDerArt(art, S.rules()).length})</option>`).join('');
+    const optionen = (arten) => arten.map(([art, text]) => `<option value="${art}" ${art === regelArt ? 'selected' : ''}>${text} (${regelnDerArt(art, aktiveRegeln()).length})</option>`).join('');
     return `<label>Rhythmus<select id="rule-art">${optionen(REGEL_ARTEN.slice(0, 2))}<optgroup label="Einzelner Rhythmus">${optionen(REGEL_ARTEN.slice(2, -1))}</optgroup>${optionen(REGEL_ARTEN.slice(-1))}</select></label>
       <div class="sortieren regel-ansicht" role="group" aria-label="Regeln ordnen"><span class="muted small">Ordnen:</span><div class="seg">${Object.entries(REGEL_ANSICHTEN).map(([k, text]) => `<button type="button" class="${k === regelAnsicht ? 'active' : ''}" data-regel-ansicht="${k}" aria-pressed="${k === regelAnsicht}">${text}</button>`).join('')}</div></div>`;
   }
@@ -241,21 +245,21 @@
   // Eine Zeile je Regel, Antippen öffnet sie. Der Händler steht vorn, danach sucht man.
   function regelZeile(r, doppelt) {
     const texte = [r.pattern, r.pattern2].filter(Boolean).map((x) => `„${esc(x)}“`).join(' und ');
-    const kategorie = regelAnsicht !== 'kategorie' || doppelt; // sonst steht sie schon über der Gruppe
+    const kategorie = regelAnsicht !== 'kategorie' || doppelt || r.bis; // sonst steht sie schon über der Gruppe
     return `<li><button class="tx tx-btn" type="button" data-edit-rule="${esc(r.id)}">
       <span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span>${doppelt ? '<span class="chip chip-warn">doppelt</span>' : ''}${r.turnus ? `<span class="regel-turnus">${F.name(r.turnus)}${fixSymbol(r.turnus)}</span>` : ''}</span>
-      <span class="tx-sub"><span class="regel-texte">${texte}${r.amount ? ` · nur ${money(r.amount)}` : ''}</span>${kategorie ? `<span class="chip ${r.category ? '' : 'chip-warn'}">${esc(r.category || K.OHNE)}</span>` : ''}</span>
+      <span class="tx-sub"><span class="regel-texte">${texte}${r.amount ? ` · nur ${money(r.amount)}` : ''}${r.bis ? ` · gilt bis ${esc(dateDE(r.bis))}` : ''}</span>${kategorie ? `<span class="chip ${r.category ? '' : 'chip-warn'}">${esc(r.category || K.OHNE)}</span>` : ''}</span>
     </button></li>`;
   }
 
-  // [Schlüssel, Überschrift, Regeln]. Doppelte stehen immer zuerst.
-  function regelGruppen(regeln, doppelt) {
+  // [Schlüssel, Überschrift, Regeln]. Doppelte stehen immer zuerst, archivierte zuletzt.
+  function regelGruppen(regeln, doppelt, archiv) {
     const rest = regeln.filter((r) => !doppelt.includes(r));
     const abc = [...rest].sort((a, b) => nachText.compare(a.merchant, b.merchant)); // sonst bleibt die Ordnung nach Text
     const gruppen = regelAnsicht === 'abc' ? [['abc', 'Alle von A bis Z', abc]]
       : regelAnsicht === 'rhythmus' ? REGEL_ARTEN.filter(([art]) => art && art !== 'fix').map(([art, text]) => [art, text, regelnDerArt(art, abc)])
       : [...groupBy(abc, (r) => r.category || '')].sort((a, b) => nachText.compare(a[0], b[0])).map(([k, liste]) => [`k ${k}`, k || K.OHNE, liste]);
-    return [['doppelt', 'Doppelte Regeln', regeln.filter((r) => doppelt.includes(r))], ...gruppen].filter(([, , liste]) => liste.length);
+    return [['doppelt', 'Doppelte Regeln', regeln.filter((r) => doppelt.includes(r))], ...gruppen, ['archiv', 'Archiv', archiv]].filter(([, , liste]) => liste.length);
   }
 
   // Gruppen sind anfangs zu, beim Suchen und Filtern offen. Was man selbst auf- oder zuklappt, gilt je Fall getrennt.
@@ -265,14 +269,16 @@
   function regelnGezeigt() {
     const { doppelt, regeln: alle } = regelnSortiert();
     const s = regelSuche.trim();
-    const regeln = regelnDerArt(regelArt, alle).filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
-    return { alle, regeln, doppelt, gruppen: regelGruppen(regeln, doppelt) };
+    const gesucht = (liste) => regelnDerArt(regelArt, liste).filter((r) => passt(s, [r.pattern, r.pattern2, r.amount && money(r.amount), r.merchant, r.category || K.OHNE, F.name(r.turnus)]));
+    const regeln = gesucht(alle);
+    const archiv = gesucht(S.rules().filter((r) => r.bis)).sort((a, b) => nachText.compare(a.merchant, b.merchant));
+    return { alle, regeln, doppelt, gruppen: regelGruppen(regeln, doppelt, archiv) };
   }
 
   function regelListe() {
     const { alle, regeln, doppelt, gruppen } = regelnGezeigt();
-    if (!alle.length) return '';
-    if (!regeln.length) return `<p class="muted small" role="status">Keine Regel gefunden.${regelArt && !regelSuche.trim() ? ' Den Rhythmus wählst du in einer Regel unter „Regelmäßig wiederkehrend“.' : ''}</p>`;
+    if (!S.rules().length) return '';
+    if (!gruppen.length) return `<p class="muted small" role="status">Keine Regel gefunden.${regelArt && !regelSuche.trim() ? ' Den Rhythmus wählst du in einer Regel unter „Regelmäßig wiederkehrend“.' : ''}</p>`;
     const alleOffen = gruppen.every(([key]) => gruppeOffen(key));
     return `<div class="regel-kopf"><span class="muted small" role="status">${regelnEng() ? `${regeln.length} von ${alle.length} Regeln` : 'Antippen zum Bearbeiten'}</span>${gruppen.length > 1 ? `<button class="link link-edit" type="button" data-regel-alle="${alleOffen ? 'zu' : 'auf'}">${alleOffen ? 'Alle zuklappen' : 'Alle aufklappen'}</button>` : ''}</div>
       ${gruppen.map(([key, name, liste]) => `<details class="regel-gruppe" data-regel-gruppe="${esc(key)}" ${gruppeOffen(key) ? 'open' : ''}>
@@ -537,8 +543,8 @@
           <button class="btn" id="add-cat">+ Kategorie</button>`}
         </section>
         <section class="card">
-          <h2>Regeln (${S.rules().length})</h2>
-          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche sie.</p>` : ''}
+          <h2>Regeln (${aktiveRegeln().length})</h2>
+          ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche oder archiviere sie.</p>` : ''}
           ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
         </section>
@@ -884,12 +890,19 @@
   // Tabelle wie früher in Excel: je Kategorie die Verträge mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und
   // einem x in jedem Monat mit Abbuchung. Am Handy stehen Rhythmus und Betrag unter dem Namen.
   function fixkosten() {
-    const alle = F.liste(S.transactions(), S.rules());
+    const vertraege = F.liste(S.transactions(), S.rules());
+    const archiv = vertraege.filter((f) => f.regel && f.regel.bis).sort((a, b) => (a.neu.date < b.neu.date ? 1 : -1));
+    const alle = vertraege.filter((f) => !archiv.includes(f));
     const ohne = F.ohneAbbuchung(alle, S.rules()).sort((a, b) => nachText.compare(a.merchant, b.merchant));
     const ohneListe = ohne.length ? `<details class="filter fix-ohne" id="fix-ohne" ${fixOhneOffen ? 'open' : ''}><summary>Noch ohne Abbuchung (${ohne.length})</summary>
         <p class="muted small">Regeln mit Rhythmus, zu denen noch kein Umsatz da ist. Sie fehlen in den Summen.</p>
         <ul class="tx-list">${ohne.map((r) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(r.id)}"><span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span><span class="regel-turnus">${F.name(r.turnus)}</span></span></button></li>`).join('')}</ul>
       </details>` : '';
+    const archivListe = archiv.length ? `<details class="filter fix-ohne" id="fix-archiv" ${fixArchivOffen ? 'open' : ''}><summary>Archiv (${archiv.length})</summary>
+        <p class="muted small">Beendete Verträge, deren Regel archiviert ist. Sie zählen in den Summen oben nicht mit. Antippen zeigt die Regel, dort lässt sie sich zurückholen.</p>
+        <ul class="tx-list">${archiv.map((f) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(f.regel.id)}"><span class="tx-main"><span class="tx-merchant">${esc(f.regel.merchant)}</span><span class="tx-amount">${money(f.betrag)}</span></span><span class="tx-sub"><span>zuletzt ${esc(dateDE(f.neu.date))}</span><span>${F.name(f.turnus)}</span></span></button></li>`).join('')}</ul>
+      </details>` : '';
+    if (!alle.length && archiv.length) return `<p>Keine laufenden Fixkosten.</p>${ohneListe}${archivListe}`;
     if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${ohneListe}`;
 
     const aktiv = alle.filter((f) => !f.beendet);
@@ -901,6 +914,7 @@
       .map(([name, liste]) => ({ name, liste: [...liste].sort((a, b) => a.beendet - b.beendet), aktiv: liste.filter((f) => !f.beendet) }))
       .sort((a, b) => summe(b.aktiv, (f) => f.proMonat) - summe(a.aktiv, (f) => f.proMonat));
 
+    const alleZu = gruppen.every((g) => fixZu.has(g.name));
     const spalte = (i) => `fix-monat ${i === fixMonat ? 'active' : ''}`;
     const summen = (liste) => `<td class="fix-breit"></td><td class="fix-breit"></td>
       <td class="num">${money(summe(liste, (f) => f.proMonat))}</td><td class="num">${money(summe(liste, (f) => f.proMonat * 12))}</td>
@@ -915,7 +929,7 @@
         <td class="num">${f.beendet ? '–' : money(f.proMonat)}</td><td class="num">${f.beendet ? '–' : money(f.proMonat * 12)}</td>
         ${MONATE.map((name, i) => `<td class="${spalte(i)}">${!f.beendet && f.jeMonat[i] ? `<span title="${name}: ${money(f.jeMonat[i])}">x</span>` : ''}</td>`).join('')}
       </tr>${an ? `<tr class="fix-details"><td colspan="17"><div>
-        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit.' : ''}</p>
+        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
         ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
         <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
         ${f.umsaetze.length > 12 ? `<p class="muted small">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
@@ -928,14 +942,16 @@
       </div>
       <div class="liste-kopf"><h2>${fixMonat === null ? `Abos und Verträge (${aktiv.length})` : `Abbuchungen im ${MONATE[fixMonat]}: ${money(summe(aktiv, (f) => f.jeMonat[fixMonat]))} (${gezeigte.length})`}</h2>
         ${fixMonat === null ? '' : `<button class="link link-edit" type="button" data-fix-monat="${fixMonat}">Alle zeigen</button>`}</div>
-      <p class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</p>
+      <div class="regel-kopf"><span class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</span>
+        ${gruppen.length > 1 ? `<button class="link link-edit fix-alle" type="button" data-fix-alle="${alleZu ? 'auf' : 'zu'}">${alleZu ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : ''}</div>
       <div class="table-wrap fix-tabelle" id="fix-tabelle"><table class="table">
         <thead><tr><th>Fixkosten</th><th class="fix-breit">Rhythmus</th><th class="num fix-breit">Betrag</th><th class="num">Ø pro Monat</th><th class="num">pro Jahr</th>
           ${MONATE.map((name, i) => `<th class="${spalte(i)} ${i === jetzt ? 'fix-jetzt' : ''}"><button type="button" data-fix-monat="${i}" aria-pressed="${i === fixMonat}" aria-label="${name}">${name.slice(0, 3)}</button></th>`).join('')}</tr></thead>
         <tbody><tr class="fix-summe"><td>Summe</td>${summen(gezeigte.filter((f) => !f.beendet))}</tr></tbody>
-        ${gruppen.map((g) => `<tbody><tr class="fix-gruppe"><th scope="rowgroup">${esc(g.name)}</th>${summen(g.aktiv)}</tr>${g.liste.map(zeile).join('')}</tbody>`).join('')}
+        ${gruppen.map((g) => `<tbody><tr class="fix-gruppe" data-fix-gruppe="${esc(g.name)}"><th scope="rowgroup"><button class="kat-knopf" type="button" aria-expanded="${!fixZu.has(g.name)}">${esc(g.name)}</button></th>${summen(g.aktiv)}</tr>${fixZu.has(g.name) ? '' : g.liste.map(zeile).join('')}</tbody>`).join('')}
       </table></div>
       ${ohneListe}
+      ${archivListe}
       <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
   }
 
@@ -967,7 +983,7 @@
     const hinweis = form.querySelector('[data-doppelt]');
     const pruefen = () => {
       const texte = { pattern: feld.value, pattern2: feld2.value, amount: parseFloat(betrag.value) || null };
-      const [r] = window.Rules.gleiche(texte, S.rules(), eigene);
+      const [r] = window.Rules.gleiche(texte, aktiveRegeln(), eigene);
       const alt = S.rule(eigene);
       const unveraendert = alt && window.Rules.schluessel(alt) === window.Rules.schluessel(texte);
       feld.setCustomValidity(r && !unveraendert ? 'Diese Regel existiert schon.' : '');
@@ -1025,6 +1041,18 @@
       fixMonat = fixMonat === m ? null : m;
       fixZeigen(`th [data-fix-monat="${m}"]`);
     }
+    const fixGruppe = e.target.closest('[data-fix-gruppe]');
+    if (fixGruppe) {
+      const name = fixGruppe.dataset.fixGruppe;
+      if (!fixZu.delete(name)) fixZu.add(name);
+      fixZeigen(`[data-fix-gruppe="${CSS.escape(name)}"] button`);
+    }
+    const fixAlle = e.target.closest('[data-fix-alle]');
+    if (fixAlle) {
+      const namen = [...$view.querySelectorAll('[data-fix-gruppe]')].map((x) => x.dataset.fixGruppe);
+      for (const name of namen) { if (fixAlle.dataset.fixAlle === 'zu') fixZu.add(name); else fixZu.delete(name); }
+      fixZeigen('[data-fix-alle]');
+    }
     const fixZeile = e.target.closest('tr[data-fix]');
     if (fixZeile) {
       const { fix } = fixZeile.dataset;
@@ -1068,6 +1096,7 @@
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
+    if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;
   }, true);
 
   $view.addEventListener('change', (e) => {
@@ -1373,10 +1402,10 @@
   // Bei Bargeld hängt es von Beschreibung und Betrag ab, ob eine Regel passt: beim Tippen nachführen.
   function katMitfuehren(t) {
     const form = document.querySelector('dialog form');
-    const { raw, amount, category } = form.elements;
+    const { date, raw, amount, category } = form.elements;
     if (!raw) return;
     form.addEventListener('input', () => {
-      category.options[0].textContent = katErste(window.Rules.match({ ...t, raw: raw.value.trim(), amount: -amount.value }, S.rules()));
+      category.options[0].textContent = katErste(window.Rules.match({ ...t, date: date.value, raw: raw.value.trim(), amount: -amount.value }, S.rules()));
     });
   }
   function txWerte(fd, vorzeichen) {
@@ -1437,11 +1466,11 @@
     if (!t) return;
     const inPruefen = $view.querySelector('.review-item');
     const offen = inPruefen && S.transactions().find((x) => x.id === id && !x.category);
-    const eingabe = dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', 'Eintrag löschen');
+    const eingabe = dialog('Eintrag bearbeiten', txFelder(t), 'Speichern', [['loeschen', 'Eintrag löschen', 'btn-danger']]);
     katMitfuehren(t);
     const antwort = await eingabe;
     if (!antwort) return;
-    if (antwort !== 'extra') {
+    if (antwort !== 'loeschen') {
       const knopf = inPruefen && ($view.querySelector(`[data-tx="${CSS.escape(id)}"]`) || $view.querySelector('[data-korrektur]'));
       pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
         await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1));
@@ -1500,10 +1529,11 @@
   }
 
   // gruppe: Eintrag unter „Prüfen“, von dem aus eine schon vorhandene Regel geändert wird
-  // mitLoeschen: aus der Regelliste, dort gibt es keinen eigenen Knopf zum Löschen
+  // mitLoeschen: aus der Regelliste. Archivieren geht überall außer unter „Prüfen“.
   async function editRule(id, gruppe, mitLoeschen) {
     const r = S.rule(id);
     if (!r) return;
+    if (r.bis) { archivRegel(r); return; }
     const cats = S.categories();
     const liste = !r.category || cats.includes(r.category) ? cats : [r.category, ...cats];
     const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
@@ -1515,20 +1545,60 @@
       <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${turnusFeld(r.turnus)}
-      <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern', mitLoeschen && 'Regel löschen');
+      <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern', [!gruppe && ['archiv', 'Archivieren', 'btn-breit'], mitLoeschen && ['loeschen', 'Regel löschen', 'btn-danger']]);
     doppelteMelden(document.querySelector('dialog form'), id);
     const fd = await antwort;
     if (!fd) return;
-    if (fd === 'extra') {
-      if (await dialog('Regel löschen?', `<p>${regelText(r)}</p><p class="muted small">${passtAuf(id)} Was dann zu keiner anderen Regel passt, steht wieder unter „Prüfen“. Was von Hand zugeordnet ist, bleibt.</p>`, 'Löschen')) tun(null, async () => { await S.deleteRule(id); toast('Regel gelöscht.'); });
-      return;
-    }
+    if (fd === 'archiv') { regelArchivieren(r); return; }
+    if (fd === 'loeschen') { regelLoeschen(r); return; }
     const knopf = $view.querySelector(gruppe ? `[data-key="${CSS.escape(gruppe.key)}"] [data-pruef]` : '[data-korrektur]');
     pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
       await S.updateRule(id, regelWerte(fd));
       if (gruppe) erledigtMerken('regel', id, r, gruppe);
       toast(`Regel geändert. ${passtAuf(id)}`);
     });
+  }
+
+  async function regelLoeschen(r) {
+    if (await dialog('Regel löschen?', `<p>${regelText(r)}</p><p class="muted small">${passtAuf(r.id)} Was dann zu keiner anderen Regel passt, steht wieder unter „Prüfen“. Was von Hand zugeordnet ist, bleibt.</p>${r.bis ? '' : '<p class="muted small">Sollen die alten Zuordnungen bleiben, archiviere die Regel stattdessen.</p>'}`, 'Löschen')) tun(null, async () => { await S.deleteRule(r.id); toast('Regel gelöscht.'); });
+  }
+
+  // Letzter Tag einer archivierten Regel, darunter steht, was mit ihren Umsätzen geschieht
+  const bisFeld = (r) => `<label>Gilt für Umsätze bis<input name="bis" type="date" value="${esc(r.bis || Z.heute())}" max="${Z.heute()}" required></label>
+      <p class="small" id="bis-folge" role="status"></p>`;
+  function bisMitfuehren(r) {
+    const feld = document.querySelector('dialog [name=bis]');
+    const txs = S.transactions().filter((t) => t.ruleId === r.id);
+    const zeigen = () => {
+      const danach = txs.filter((t) => t.date > feld.value).length;
+      const n = txs.length - danach;
+      document.getElementById('bis-folge').textContent = !feld.value ? ''
+        : `${n} ${n === 1 ? 'Umsatz behält seine' : 'Umsätze behalten ihre'} Zuordnung.${danach ? ` ${danach} ${danach === 1 ? 'späterer verliert' : 'spätere verlieren'} sie und ${danach === 1 ? 'steht' : 'stehen'} unter „Prüfen“, wenn keine andere Regel passt.` : ''}`;
+    };
+    feld.addEventListener('input', zeigen);
+    zeigen();
+  }
+
+  async function regelArchivieren(r) {
+    const antwort = dialog('Regel archivieren?', `<p>${regelText(r)}</p>${bisFeld(r)}
+      <p class="muted small">Für neuere Umsätze gilt sie nicht mehr. Du findest sie in den Einstellungen unter „Archiv“ und kannst sie dort zurückholen.</p>`, 'Archivieren');
+    bisMitfuehren(r);
+    const fd = await antwort;
+    if (fd) tun(null, async () => { await S.archiviereRegel(r.id, fd.get('bis')); toast('Regel archiviert.'); });
+  }
+
+  // Eine archivierte Regel: Datum ändern, zurückholen oder löschen
+  async function archivRegel(r) {
+    const [neue] = window.Rules.gleiche(r, aktiveRegeln());
+    const antwort = dialog('Archivierte Regel', `<p>${regelText(r)}</p>${bisFeld(r)}
+      <p class="muted small">${neue ? `Zurückholen geht nicht, denn es gibt schon eine neuere Regel mit gleichem Text: ${regelText(neue)}` : 'Zurückgeholt gilt sie wieder für alle Umsätze, auch für neue.'}</p>`,
+    'Speichern', [!neue && ['zurueck', 'Zurückholen', 'btn-breit'], ['loeschen', 'Regel löschen', 'btn-danger']]);
+    bisMitfuehren(r);
+    const fd = await antwort;
+    if (!fd) return;
+    if (fd === 'loeschen') { regelLoeschen(r); return; }
+    if (fd === 'zurueck') tun(null, async () => { await S.regelZurueckholen(r.id); toast('Regel gilt wieder.'); });
+    else tun(null, async () => { await S.archiviereRegel(r.id, fd.get('bis')); toast('Gespeichert.'); });
   }
 
   function toast(msg) {
@@ -1554,19 +1624,19 @@
   }
 
   // Dialog mit Formularfeldern. Liefert FormData, null bei Abbruch
-  // oder 'extra', wenn der zusätzliche Knopf gedrückt wurde.
-  function dialog(titel, inhalt, ok, extra) {
+  // oder den Wert des zusätzlichen Knopfs. extra: [[Wert, Text, Klasse]], falsche Einträge fallen weg.
+  function dialog(titel, inhalt, ok, extra = []) {
     return new Promise((fertig) => {
       const dlg = document.createElement('dialog');
       dlg.className = 'dialog';
       dlg.innerHTML = `<form method="dialog" class="stack"><h2>${esc(titel)}</h2>${inhalt}
         <div class="row"><button class="btn" type="button" data-cancel>Abbrechen</button><button class="btn btn-primary" value="ok">${esc(ok)}</button></div>
-        ${extra ? `<button class="btn btn-danger" type="button" data-extra>${esc(extra)}</button>` : ''}</form>`;
+        ${extra.filter(Boolean).map(([wert, text, klasse = '']) => `<button class="btn ${klasse}" type="button" data-extra="${wert}">${esc(text)}</button>`).join('')}</form>`;
       document.body.appendChild(dlg);
       dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close(''));
-      if (extra) dlg.querySelector('[data-extra]').addEventListener('click', () => dlg.close('extra'));
+      dlg.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', () => dlg.close(b.dataset.extra)));
       dlg.addEventListener('close', () => {
-        const fd = dlg.returnValue === 'ok' ? new FormData(dlg.querySelector('form')) : dlg.returnValue === 'extra' ? 'extra' : null;
+        const fd = dlg.returnValue === 'ok' ? new FormData(dlg.querySelector('form')) : dlg.returnValue || null;
         dlg.remove();
         fertig(fd);
       });
@@ -1702,7 +1772,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { zuruecksetzen(); erledigt = null; }
+    if (zu) { zuruecksetzen(); erledigt = null; fixZu.clear(); }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });

@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.30.0)
+## Stand (v0.36.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
@@ -36,8 +36,9 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Regeln können nur für einen genauen Betrag gelten, z. B. ein Abo für 9,99 €, das die Bank nicht von anderen Käufen unterscheidet. Das Vorzeichen ist egal. Solche Regeln haben Vorrang vor Regeln ohne Betrag
 - Gibt es schon eine Regel mit dem gleichen Text und Betrag, sagt die App das beim Eintippen. Vorhandene doppelte Regeln sind in den Einstellungen markiert
 - Regeln haben ein Feld „Regelmäßig wiederkehrend“ (monatlich, alle 2 Monate, vierteljährlich, alle 4 Monate, halbjährlich, jährlich) für Abos und Verträge. Am einzelnen Umsatz lässt es sich von Hand ändern. Ein Symbol in der Umsatzliste zeigt, was fix ist
-- Übersicht teilt die Ausgaben in „Fix“ und „Flexibel“, „Auswertung“ hat unter „Fixkosten“ eine Tabelle nach Kategorie mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und den Abbuchungsmonaten. Ein Monat lässt sich antippen, dann stehen nur dessen Abbuchungen da. Bleibt eine Abbuchung aus, steht am Eintrag „vermutlich beendet“ und er zählt nicht mit
+- Übersicht teilt die Ausgaben in „Fix“ und „Flexibel“, „Auswertung“ hat unter „Fixkosten“ eine Tabelle nach Kategorie mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und den Abbuchungsmonaten. Kategorien lassen sich auf- und zuklappen. Ein Monat lässt sich antippen, dann stehen nur dessen Abbuchungen da. Bleibt eine Abbuchung aus, steht am Eintrag „vermutlich beendet“ und er zählt nicht mit
 - Regeln stehen in den Einstellungen in aufklappbaren Gruppen nach Kategorie oder Rhythmus, wahlweise als Liste von A bis Z. Suche (Text, Händler, Kategorie) und Filter nach einzelnem Rhythmus gelten zusammen. Antippen öffnet eine Regel zum Bearbeiten oder Löschen
+- Regeln archivieren statt löschen: Sie gelten nur noch für Umsätze bis zu einem Datum, deren Zuordnung bleibt, auch wenn später eine neue Regel passt. Archivierte Regeln stehen in der Regelliste unter „Archiv“ und lassen sich zurückholen. Ihre Fixkosten zählen nicht mehr mit und stehen unter der Tabelle im „Archiv“
 
 ## Aufbau
 ```

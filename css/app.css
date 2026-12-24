@@ -94,6 +94,7 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; margin: 4px 4px 4px 0; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-breit { width: 100%; margin-top: 12px; }
 .btn-danger { width: 100%; margin-top: 12px; color: var(--neg); background: transparent; }
 .btn-ghost { background: transparent; }
 .link { background: none; border: 0; color: var(--neg); font: inherit; cursor: pointer; padding: 4px; }
@@ -231,14 +232,24 @@ button.bilanz-zeile { cursor: pointer; }
 .fix-name { display: block; font-weight: 600; }
 .fix-schmal { display: block; font-size: 12px; color: var(--muted); }
 .fix-breit { display: none; }
-.fix-summe > td { font-weight: 700; }
+/* Drei Stufen: Kopf voll in Akzentfarbe, Summe kräftig, Kategorien zart */
+.fix-tabelle .table thead tr > th, .fix-tabelle .table thead tr > th:first-child { background: var(--accent); color: var(--surface); font-weight: 700; border-bottom: 0; }
+.fix-tabelle .table tr.fix-summe > td { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); color: var(--text); font-weight: 700; padding-top: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--accent); }
+.fix-tabelle .table tr.fix-summe > td:not(.fix-monat) { font-size: 14px; }
+.fix-gruppe { cursor: pointer; }
+.fix-gruppe .kat-knopf { position: relative; min-height: 28px; padding-left: 16px; }
+.fix-gruppe .kat-knopf::before { content: ""; position: absolute; left: 1px; top: 50%; width: 6px; height: 6px; margin-top: -4px; border: solid; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.fix-gruppe .kat-knopf[aria-expanded=true]::before { transform: rotate(45deg); }
+.fix-alle { flex: none; }
+.regel-kopf:has(> .fix-alle) { margin-bottom: 8px; }
 .fix-tabelle .table tr.fix-gruppe > * { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .fix-tabelle .table tr > .fix-monat { min-width: 38px; padding: 8px 2px; text-align: center; font-variant-numeric: tabular-nums; border-left: 1px solid var(--line); }
 .fix-tabelle .table tr:not(.fix-zeile) > .fix-monat { font-size: 12px; }
 .fix-tabelle .table thead tr > .fix-monat { padding: 0; }
 .fix-tabelle thead button { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.fix-tabelle thead .fix-jetzt button { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.fix-tabelle thead .fix-jetzt button { text-decoration: underline; text-underline-offset: 4px; }
 .fix-tabelle .table tr > .fix-monat.active, .fix-tabelle .table tr.fix-zeile.active > td { background: var(--accent-soft); }
+.fix-tabelle .table thead tr > .fix-monat.active { color: var(--accent); }
 .fix-zeile { cursor: pointer; }
 @media (hover: hover) { .fix-tabelle .table tr.fix-zeile:not(.active):hover > td { background: var(--bg); } }
 .fix-beendet > td, .fix-beendet .fix-name { color: var(--muted); font-style: italic; }

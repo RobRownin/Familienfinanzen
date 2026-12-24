@@ -252,6 +252,13 @@ window.Store = (function () {
       geaendert();
     },
 
+    // bis: letzter Tag, für den die Regel noch gilt. Ihre Umsätze bis dahin bleiben, wie sie sind.
+    archiviereRegel: (id, bis) => {
+      const { archiviertAm } = data.rules.find((r) => r.id === id);
+      return aendern('regel', id, { bis, archiviertAm: archiviertAm || Date.now() });
+    },
+    regelZurueckholen: (id) => aendern('regel', id, { bis: null, archiviertAm: null }),
+
     async deleteRule(id) {
       await window.Supa.loeschen([id]);
       data.rules = data.rules.filter((r) => r.id !== id);

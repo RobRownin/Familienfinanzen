@@ -6,6 +6,8 @@
 // others because they are more specific. Rules with an amount (always positive, the
 // sign is ignored) need that exact amount and go before all rules without one. Manual overrides on a
 // transaction (merchant/category set by hand) always win over rules.
+// Archived rules (bis: last day, archiviertAm: time of archiving) only match transactions up to
+// that day. Those keep the rule even if a newer rule would fit as well.
 window.Rules = {
   // Prepared texts, because every rule is compared with every transaction. Holds plain
   // text, so the Store empties it when locking.
@@ -105,8 +107,21 @@ window.Rules = {
     return z.norm.includes(p.norm) || (p.eng.length > 4 && z.eng.includes(p.eng)) || this.locker(z, p);
   },
 
-  // Rules sorted for matching many transactions: by amount, with one or two texts.
+  gilt(rule, tx) { return !rule.bis || tx.date <= rule.bis; },
+
+  // Rules prepared for matching many transactions. archiv: archived rules that newer rules could
+  // take transactions from, earliest first, each alone (nur) and with all rules from the time it was archived (damals).
   vorbereiten(rules) {
+    const neueste = Math.max(0, ...rules.map((r) => r.erstellt || 0));
+    const archiv = rules.filter((r) => r.bis && r.category && r.archiviertAm < neueste).sort((a, b) => a.archiviertAm - b.archiviertAm);
+    return {
+      ...this.gruppiert(rules),
+      archiv: archiv.map((r) => ({ r, nur: this.gruppiert([r]), damals: this.gruppiert(rules.filter((x) => (x.erstellt || 0) <= r.archiviertAm)) }))
+    };
+  },
+
+  // By amount, with one or two texts.
+  gruppiert(rules) {
     const gruppe = (liste) => ({
       zwei: liste.filter((r) => r.pattern && r.pattern2).map((r) => ({ r, p: this.aufbereitet(r.pattern), p2: this.aufbereitet(r.pattern2) })),
       eins: liste.filter((r) => r.pattern && !r.pattern2).map((r) => ({ r, p: this.aufbereitet(r.pattern) }))
@@ -123,6 +138,13 @@ window.Rules = {
 
   // bereit: from vorbereiten(). For many transactions prepare the rules only once.
   match(tx, rules, bereit = this.vorbereiten(rules)) {
+    const r = this.erste(tx, bereit);
+    // Does a newer rule take a transaction that belonged to a rule when that was archived?
+    const alt = r && bereit.archiv.find((a) => r.erstellt > a.r.archiviertAm && this.erste(tx, a.nur) && this.erste(tx, a.damals) === a.r);
+    return alt ? alt.r : r;
+  },
+
+  erste(tx, bereit) {
     const genau = bereit.mitBetrag.get(this.cent(tx.amount));
     return (genau && this.matchText(tx, genau)) || this.matchText(tx, bereit.ohneBetrag);
   },
@@ -131,11 +153,11 @@ window.Rules = {
     const raw = this.aufbereitet(tx.raw);
     const zweck = tx.zweck ? this.aufbereitet(tx.zweck) : null;
     const irgendwo = (p) => raw.norm.includes(p.norm) || this.locker(raw, p) || (!!zweck && this.imZweck(zweck, p));
-    const treffer = zwei.find((x) => irgendwo(x.p) && irgendwo(x.p2))
+    const treffer = zwei.find((x) => this.gilt(x.r, tx) && irgendwo(x.p) && irgendwo(x.p2))
       // An exact hit beats one that ignores spaces, whatever the order of the rules.
-      || eins.find((x) => raw.norm.includes(x.p.norm))
-      || eins.find((x) => this.locker(raw, x.p))
-      || (zweck && eins.find((x) => this.imZweck(zweck, x.p)));
+      || eins.find((x) => this.gilt(x.r, tx) && raw.norm.includes(x.p.norm))
+      || eins.find((x) => this.gilt(x.r, tx) && this.locker(raw, x.p))
+      || (zweck && eins.find((x) => this.gilt(x.r, tx) && this.imZweck(zweck, x.p)));
     return treffer ? treffer.r : null;
   },
 

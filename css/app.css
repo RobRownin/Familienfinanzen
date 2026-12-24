@@ -265,10 +265,9 @@ button.bilanz-zeile { cursor: pointer; }
 .zahl-link { color: var(--accent); text-decoration: none; }
 .zahl-link::after { content: " ›"; }
 .zahl-link::before { content: ""; position: absolute; inset: -4px 0; } /* ganze Zelle antippbar */
-.monats-kopf { margin-bottom: 12px; }
-.monats-kopf .verlauf-titel { align-items: center; }
-.monats-kopf .verlauf-zahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
-.monats-kopf .verlauf-zahlen > div { grid-column: auto; }
+.summen { margin-bottom: 12px; }
+.summen .verlauf-zahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 4px; }
+.summen .verlauf-zahlen > div { grid-column: auto; }
 .verlauf-zahlen dd { margin: 0; font-weight: 700; white-space: nowrap; }
 @media (min-width: 640px) { .verlauf-zahlen { grid-template-columns: repeat(5, minmax(0, 1fr)); } .verlauf-zahlen > div { grid-column: auto; } }
 
@@ -296,3 +295,13 @@ button.bilanz-zeile { cursor: pointer; }
 .verlauf-zahlen.stand-zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stand-zahlen > div { grid-column: auto; }
 @media (min-width: 640px) { .verlauf-zahlen.stand-zahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Umsätze: Filter */
+.filter { margin-bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.filter > summary { min-height: 44px; padding: 0 12px; line-height: 44px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.filter-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 0 12px 8px; }
+@media (min-width: 720px) { .filter-felder { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.filter-paar { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.filter-paar[hidden] { display: none; }
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.filter-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

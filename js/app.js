@@ -537,23 +537,31 @@
     return `${wahl}${verlauf(a)}${kontostaende(a)}${auffaelliges(a)}${rangliste(a)}`;
   }
 
-  // Werte unter dem Diagramm: der angetippte Monat, sonst der Durchschnitt
+  // Werte unter dem Diagramm: der angetippte Monat, sonst Durchschnitt und Summe des Zeitraums.
+  // Immer gleich viele Zeilen, damit beim Antippen darunter nichts springt.
   function verlaufWerte(a, m) {
-    const schnitt = !m && a.voll.length > 0;
+    const gesamt = !m && a.monate.length > 1;
     const monatNr = m || a.monate[a.monate.length - 1];
-    const w = schnitt
-      ? Object.fromEntries(['ein', 'aus', 'fix', 'flexibel', 'saldo'].map((k) => [k, a.voll.reduce((s, x) => s + a.werte(x)[k], 0) / a.voll.length]))
-      : a.werte(monatNr);
-    const luecke = schnitt ? '' : a.stand.luecke(monatNr);
+    const summe = (monate, k) => monate.reduce((s, x) => s + a.werte(x)[k], 0);
+    const spalten = gesamt
+      ? [
+        { titel: 'Ø pro Monat', zeit: a.voll.length ? spanne(a.voll) : 'zu wenig Monate', wert: (k) => (a.voll.length ? money0(summe(a.voll, k) / a.voll.length) : '–') },
+        { titel: 'Gesamt', zeit: spanne(a.monate), wert: (k) => money0(summe(a.monate, k)) }
+      ]
+      : [{ titel: monthLabel(monatNr), zeit: a.stand.luecke(monatNr) || 'ganzer Monat', wert: (k) => money0(a.werte(monatNr)[k]) }];
     // Die Zahlen eines Monats führen zu den Umsätzen, aus denen sie bestehen.
-    const zelle = (name, wert, punkt) => {
-      const ziel = name === 'Saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
-      return `<div><dt>${punkt ? `<span class="teil-punkt ${punkt}"></span>` : ''}${name}</dt><dd>${schnitt ? money0(wert) : `<a class="zahl-link" href="${ziel}" aria-label="${name} ${money0(wert)}, Umsätze zeigen">${money0(wert)}</a>`}</dd></div>`;
+    const zelle = (name, k, text) => {
+      if (gesamt) return text;
+      const ziel = k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
+      return `<a class="zahl-link" href="${ziel}" aria-label="${name} ${text}, Umsätze zeigen">${text}</a>`;
     };
+    const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => `<td>${zelle(name, k, x.wert(k))}</td>`).join('')}</tr>`;
     return `<div id="verlauf-werte" data-monat="${m || ''}">
-        <div class="verlauf-titel"><b>${schnitt ? 'Durchschnitt pro Monat' : esc(monthLabel(monatNr))}</b><span class="muted small">${schnitt ? esc(spanne(a.voll)) : esc(luecke)}</span></div>
-        <dl class="verlauf-zahlen">${zelle('Einnahmen', w.ein, 'v-ein')}${zelle('Ausgaben', w.aus)}${zelle('Saldo', w.saldo)}${zelle('Fix', w.fix, 'v-fix')}${zelle('Flexibel', w.flexibel, 'v-flexibel')}</dl>
-        <div class="verlauf-fuss">${schnitt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
+        <table class="zeitraum-werte">
+          <thead><tr><td></td>${spalten.map((x) => `<th scope="col">${esc(x.titel)}<span>${esc(x.zeit)}</span></th>`).join('')}</tr></thead>
+          <tbody>${zeile('Einnahmen', 'ein')}${zeile('Ausgaben', 'aus')}${zeile('Fix', 'fix', 'davon')}${zeile('Flexibel', 'flexibel', 'davon')}${zeile('Saldo', 'saldo', 'saldo')}</tbody>
+        </table>
+        <div class="verlauf-fuss">${gesamt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
       </div>`;
   }
 
@@ -574,7 +582,7 @@
     const beschreibung = (d) => `${monthLabel(d.m)}${d.luecke ? `, ${d.luecke}` : ''}: Einnahmen ${money0(d.ein)}, Ausgaben ${money0(d.aus)}, Saldo ${money0(d.saldo)}`;
     const teilweise = daten.filter((d) => d.luecke);
     const hinweis = [
-      teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser gezeichnet, zählt nicht in Durchschnitt und Vergleich.` : '',
+      teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser gezeichnet, ${teilweise.length > 1 ? 'zählen' : 'zählt'} nicht in Durchschnitt und Vergleich${a.monate.length > 1 ? ', aber in „Gesamt“' : ''}.` : '',
       a.voll.length ? '' : 'Durchschnitte gibt es ab zwei vollen Monaten.',
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');

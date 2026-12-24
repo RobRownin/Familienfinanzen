@@ -14,7 +14,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
 - Übersicht vergleicht Einnahmen und Ausgaben mit dem Vormonat, im laufenden Monat nur bis zum gleichen Tag
 - Auswertung „Auffälliges“: Kategorien, die mindestens 30 € und 30 % vom Üblichen (mittlerer Wert der bis zu sechs vollen Monate davor) abweichen
-- Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich
+- Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, darunter Durchschnitt pro Monat und Gesamt nebeneinander, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt Monate und Umsätze. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich, aber in „Gesamt“
 - Kontostand: Die App liest beim ING-Import die Spalte „Saldo“ (sonst von Hand in den Einstellungen) und rechnet daraus mit den Umsätzen den Verlauf. Er steht in der Übersicht und als Kurve in der Auswertung. Passen Stand und Umsätze nicht zusammen, kommt ein Hinweis
 - Übersicht und Umsätze: Umsatzliste nach Datum (neueste zuerst) oder Betrag (größter zuerst, Einnahmen und Ausgaben gemischt) sortieren
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats

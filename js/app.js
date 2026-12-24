@@ -75,6 +75,7 @@
   let nachBetrag = false; // Umsatzlisten in „Übersicht“ und „Umsätze“: größter Betrag statt neuestes Datum zuerst, bleibt beim Seitenwechsel stehen
   let fixOffen = ''; // unter „Fixkosten“ aufgeklappter Eintrag, beim Seitenwechsel weg
   let fixMonat = null; // unter „Fixkosten“ angetippter Monat (0 bis 11), beim Seitenwechsel weg
+  let fixArchivOffen = false; // dasselbe für das Archiv der Fixkosten
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
@@ -93,7 +94,7 @@
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
-    fixOhneOffen = false;
+    fixOhneOffen = fixArchivOffen = false;
     regelAuf.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
@@ -888,12 +889,19 @@
   // Tabelle wie früher in Excel: je Kategorie die Verträge mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und
   // einem x in jedem Monat mit Abbuchung. Am Handy stehen Rhythmus und Betrag unter dem Namen.
   function fixkosten() {
-    const alle = F.liste(S.transactions(), S.rules());
+    const vertraege = F.liste(S.transactions(), S.rules());
+    const archiv = vertraege.filter((f) => f.regel && f.regel.bis).sort((a, b) => (a.neu.date < b.neu.date ? 1 : -1));
+    const alle = vertraege.filter((f) => !archiv.includes(f));
     const ohne = F.ohneAbbuchung(alle, S.rules()).sort((a, b) => nachText.compare(a.merchant, b.merchant));
     const ohneListe = ohne.length ? `<details class="filter fix-ohne" id="fix-ohne" ${fixOhneOffen ? 'open' : ''}><summary>Noch ohne Abbuchung (${ohne.length})</summary>
         <p class="muted small">Regeln mit Rhythmus, zu denen noch kein Umsatz da ist. Sie fehlen in den Summen.</p>
         <ul class="tx-list">${ohne.map((r) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(r.id)}"><span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span><span class="regel-turnus">${F.name(r.turnus)}</span></span></button></li>`).join('')}</ul>
       </details>` : '';
+    const archivListe = archiv.length ? `<details class="filter fix-ohne" id="fix-archiv" ${fixArchivOffen ? 'open' : ''}><summary>Archiv (${archiv.length})</summary>
+        <p class="muted small">Beendete Verträge, deren Regel archiviert ist. Sie zählen in den Summen oben nicht mit. Antippen zeigt die Regel, dort lässt sie sich zurückholen.</p>
+        <ul class="tx-list">${archiv.map((f) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(f.regel.id)}"><span class="tx-main"><span class="tx-merchant">${esc(f.regel.merchant)}</span><span class="tx-amount">${money(f.betrag)}</span></span><span class="tx-sub"><span>zuletzt ${esc(dateDE(f.neu.date))}</span><span>${F.name(f.turnus)}</span></span></button></li>`).join('')}</ul>
+      </details>` : '';
+    if (!alle.length && archiv.length) return `<p>Keine laufenden Fixkosten.</p>${ohneListe}${archivListe}`;
     if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${ohneListe}`;
 
     const aktiv = alle.filter((f) => !f.beendet);
@@ -911,7 +919,7 @@
       ${MONATE.map((_, i) => { const v = summe(liste, (f) => f.jeMonat[i]); return `<td class="${spalte(i)}">${v ? zahl0.format(v) : ''}</td>`; }).join('')}`;
     const zeile = (f) => {
       const an = f.key === fixOffen;
-      const rhythmus = f.beendet ? `<span class="fix-ende">${f.regel && f.regel.bis ? 'beendet' : 'vermutlich beendet'}</span>` : F.name(f.turnus);
+      const rhythmus = f.beendet ? '<span class="fix-ende">vermutlich beendet</span>' : F.name(f.turnus);
       const mal = f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : '';
       return `<tr class="fix-zeile ${an ? 'active' : ''} ${f.beendet ? 'fix-beendet' : ''}" data-fix="${esc(f.key)}">
         <td><button class="kat-knopf" type="button" aria-expanded="${an}"><span class="fix-name">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="fix-schmal">${rhythmus}<br>${money(f.betrag)}${mal}</span></button></td>
@@ -919,8 +927,8 @@
         <td class="num">${f.beendet ? '–' : money(f.proMonat)}</td><td class="num">${f.beendet ? '–' : money(f.proMonat * 12)}</td>
         ${MONATE.map((name, i) => `<td class="${spalte(i)}">${!f.beendet && f.jeMonat[i] ? `<span title="${name}: ${money(f.jeMonat[i])}">x</span>` : ''}</td>`).join('')}
       </tr>${an ? `<tr class="fix-details"><td colspan="17"><div>
-        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${!f.beendet ? '' : f.regel && f.regel.bis ? `. Die Regel ist archiviert (gilt bis ${esc(dateDE(f.regel.bis))}), der Eintrag zählt deshalb nicht mit.` : '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit.'}</p>
-        ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">${f.regel.bis ? 'Regel ansehen' : 'Regel bearbeiten'}</button>` : ''}
+        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
+        ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
         <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
         ${f.umsaetze.length > 12 ? `<p class="muted small">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
       </div></td></tr>` : ''}`;
@@ -940,6 +948,7 @@
         ${gruppen.map((g) => `<tbody><tr class="fix-gruppe"><th scope="rowgroup">${esc(g.name)}</th>${summen(g.aktiv)}</tr>${g.liste.map(zeile).join('')}</tbody>`).join('')}
       </table></div>
       ${ohneListe}
+      ${archivListe}
       <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
   }
 
@@ -1072,6 +1081,7 @@
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
+    if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;
   }, true);
 
   $view.addEventListener('change', (e) => {

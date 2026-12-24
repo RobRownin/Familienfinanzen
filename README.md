@@ -38,7 +38,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Regeln haben ein Feld „Regelmäßig wiederkehrend“ (monatlich, alle 2 Monate, vierteljährlich, alle 4 Monate, halbjährlich, jährlich) für Abos und Verträge. Am einzelnen Umsatz lässt es sich von Hand ändern. Ein Symbol in der Umsatzliste zeigt, was fix ist
 - Übersicht teilt die Ausgaben in „Fix“ und „Flexibel“, „Auswertung“ hat unter „Fixkosten“ eine Tabelle nach Kategorie mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und den Abbuchungsmonaten. Ein Monat lässt sich antippen, dann stehen nur dessen Abbuchungen da. Bleibt eine Abbuchung aus, steht am Eintrag „vermutlich beendet“ und er zählt nicht mit
 - Regeln stehen in den Einstellungen in aufklappbaren Gruppen nach Kategorie oder Rhythmus, wahlweise als Liste von A bis Z. Suche (Text, Händler, Kategorie) und Filter nach einzelnem Rhythmus gelten zusammen. Antippen öffnet eine Regel zum Bearbeiten oder Löschen
-- Regeln archivieren statt löschen: Sie gelten nur noch für Umsätze bis zu einem Datum, deren Zuordnung bleibt, auch wenn später eine neue Regel passt. Archivierte Regeln stehen in der Regelliste unter „Archiv“ und lassen sich zurückholen. Fixkosten einer archivierten Regel gelten als beendet
+- Regeln archivieren statt löschen: Sie gelten nur noch für Umsätze bis zu einem Datum, deren Zuordnung bleibt, auch wenn später eine neue Regel passt. Archivierte Regeln stehen in der Regelliste unter „Archiv“ und lassen sich zurückholen. Ihre Fixkosten zählen nicht mehr mit und stehen unter der Tabelle im „Archiv“
 
 ## Aufbau
 ```

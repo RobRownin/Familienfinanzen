@@ -1,6 +1,6 @@
 // Service worker: caches only the app shell (code, styles, icons).
 // Financial data is never cached here. Bump CACHE on every release.
-const CACHE = 'ff-shell-v0.36.0';
+const CACHE = 'ff-shell-v0.37.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/config.js', 'js/kategorien.js', 'js/rules.js', 'js/fixkosten.js', 'js/zeitraum.js', 'js/kontostand.js', 'js/bank-csv.js', 'js/tresor.js', 'js/offenhalten.js', 'js/supabase.js', 'js/store.js', 'js/app.js',

@@ -24,7 +24,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
-.view { overflow-x: clip; } /* die Karte in der Übersicht gleitet beim Wischen über den Rand */
+.view { overflow-x: clip; } /* die Karte in der Übersicht gleitet beim Wischen über den Rand, ebenso die Diagramme der Auswertung */
 body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); font-size: 16px; line-height: 1.4; }
 
 .topbar {
@@ -196,7 +196,7 @@ label > input, label > select { margin-top: 4px; color: var(--text); }
 .liste-kopf .link { flex: none; }
 
 .bilanz { --fix: var(--accent); --flexibel: color-mix(in srgb, var(--accent) 38%, var(--surface)); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.wisch-feld { touch-action: pan-y pinch-zoom; } /* waagerecht wischen wechselt den Monat */
+.wisch-feld { touch-action: pan-y pinch-zoom; } /* waagerecht wischen wechselt den Monat oder Zeitraum */
 .bilanz-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; }
 button.bilanz-zeile { cursor: pointer; }
 .bilanz-wert { font-size: 20px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -270,6 +270,8 @@ button.bilanz-zeile { cursor: pointer; }
 
 .monat-kopf { display: flex; align-items: center; gap: 4px; margin: 0 0 12px -10px; }
 .monat-kopf h1 { margin: 0; min-width: 128px; text-align: center; }
+.zeit-kopf { margin-bottom: 8px; }
+.zeit-kopf h2 { margin: 0; min-width: 150px; text-align: center; font-size: 17px; }
 .monat-kopf .link { margin-left: auto; min-height: 44px; }
 .blaettern { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }
 .blaettern svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -353,7 +355,7 @@ button.bilanz-zeile { cursor: pointer; }
 .auffaellig { text-decoration: none; }
 .bilanz-stand { text-decoration: none; }
 @media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
-#kontostand, #kontostand > .verlauf + .verlauf { margin-top: 12px; }
+#kontostand, #kontostand > * + * { margin-top: 12px; }
 .v-kurve { position: absolute; left: 52px; right: 0; top: 0; z-index: 1; pointer-events: none; }
 .v-kurve svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .v-kurve path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }

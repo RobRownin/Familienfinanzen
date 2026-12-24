@@ -79,6 +79,7 @@
   let fixArchivOffen = false; // dasselbe für das Archiv der Fixkosten
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
+  let versatz = 0; // Auswertung: so viele Abschnitte (z. B. je 3 Monate) vor dem neuesten, bleibt beim Seitenwechsel stehen
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
@@ -424,12 +425,12 @@
         const an = artFilter === name.toLowerCase();
         return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
       };
-      const blaettern = (richtung, ziel, text, pfad) => `<button class="blaettern" type="button" data-blaettern="${richtung}" data-monat="${ziel || ''}" aria-label="${text}${ziel ? `: ${esc(monthLabel(ziel))}` : ''}" ${ziel ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pfad}"/></svg></button>`;
+      const pfeil = (richtung, ziel, text) => blaetterKnopf(richtung, ziel && `data-monat="${ziel}"`, `${text}${ziel ? `: ${monthLabel(ziel)}` : ''}`);
       return `
         <div class="monat-kopf">
-          ${blaettern('zurueck', months[stelle + 1], 'Voriger Monat', 'M15 5l-7 7 7 7')}
+          ${pfeil('zurueck', months[stelle + 1], 'Voriger Monat')}
           <h1 aria-live="polite">${esc(monthLabel(cur))}</h1>
-          ${blaettern('vor', months[stelle - 1], 'Nächster Monat', 'M9 5l7 7-7 7')}
+          ${pfeil('vor', months[stelle - 1], 'Nächster Monat')}
           ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Neuester</button>' : ''}
         </div>
         <div class="wisch-feld"><div class="bilanz" data-aktiv="${artFilter}">
@@ -557,6 +558,11 @@
   const ausgabenSumme = (arr) => -sum(arr) + 0;
   const monatKurz = (k) => new Date(k + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '');
   // „Okt–Nov 2026“, über den Jahreswechsel „Nov 2025–Jan 2026“
+  // Pfeil zum Blättern. ziel: Attribut mit dem Ziel für blaettern(), leer am Rand.
+  function blaetterKnopf(richtung, ziel, text) {
+    return `<button class="blaettern" type="button" data-blaettern="${richtung}" ${ziel || 'disabled'} aria-label="${esc(text)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${richtung === 'vor' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'}"/></svg></button>`;
+  }
+
   function spanne(monate) {
     const [a, b] = [monate[0], monate[monate.length - 1]];
     if (a === b) return monthLabel(a);
@@ -570,7 +576,8 @@
     if (!stand) return null;
     // Das gewählte Jahr kann wegfallen, z. B. nach dem Löschen oder einem Backup.
     if (typeof zeitraum === 'string' && !Z.jahre(stand).includes(zeitraum)) zeitraum = 6;
-    const fenster = Z.fenster(stand, zeitraum);
+    versatz = typeof zeitraum === 'string' ? 0 : Math.min(versatz, Z.letzterVersatz(stand, zeitraum));
+    const fenster = Z.fenster(stand, zeitraum, versatz);
     const jeMonat = groupBy(alle.filter((t) => K.zaehlt(t)), (t) => monthKey(t.date));
     const werte = (m) => {
       const txs = jeMonat.get(m) || [];
@@ -590,7 +597,19 @@
         <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
         <select id="jahr" class="${jahr ? 'active' : ''}" aria-label="Ganzes Jahr"><option value="">Jahr</option>${Z.jahre(a.stand).map((j) => `<option ${j === zeitraum ? 'selected' : ''}>${j}</option>`).join('')}</select>
       </div>`;
-    return `${wahl}${verlauf(a)}${kontostaende(a)}${auffaelliges(a)}${rangliste(a)}`;
+    const ziele = Z.nachbarn(a.stand, zeitraum, versatz);
+    const pfeil = (richtung, text) => {
+      const ziel = ziele[richtung];
+      const monate = ziel === null ? [] : (jahr ? Z.fenster(a.stand, ziel) : Z.fenster(a.stand, zeitraum, ziel)).monate;
+      return blaetterKnopf(richtung, monate.length && `data-abschnitt="${ziel}"`, `${text}${monate.length ? `: ${spanne(monate)}` : ''}`);
+    };
+    const kopf = `<div class="monat-kopf zeit-kopf">
+        ${pfeil('zurueck', 'Früherer Zeitraum')}
+        <h2 aria-live="polite">${esc(spanne(a.monate))}</h2>
+        ${pfeil('vor', 'Späterer Zeitraum')}
+        ${versatz ? '<button class="link link-edit" type="button" data-blaettern="neu" data-abschnitt="0">Neueste</button>' : ''}
+      </div>`;
+    return `${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${auffaelliges(a)}${rangliste(a)}`;
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst Durchschnitt und Summe des Zeitraums.
@@ -643,8 +662,8 @@
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
-      <section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
-        <h2>Verlauf · ${esc(spanne(a.monate))}</h2>
+      <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
+        <h2>Verlauf</h2>
         <div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${[100, 50, 0].map((p) => linie(p, (max * p) / 100)).join('')}</div>
@@ -656,7 +675,7 @@
         </div>
         ${verlaufWerte(a, verlaufMonat)}
         ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
-      </section>`;
+      </section></div>`;
   }
 
   // ---------- Kontostand ----------
@@ -715,7 +734,7 @@
   function kontostandKarte(a, konto, v) {
     const titelText = `<h2>Kontostand · ${esc(konto.name)}</h2>`;
     const punkte = tagesstaende(v, a.monate);
-    if (!punkte.length) return `<section class="verlauf">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section>`;
+    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section></div>`;
     const werte = punkte.map((p) => p.wert);
     const hoch = Math.max(...werte);
     let tief = Math.min(...werte);
@@ -733,7 +752,7 @@
       return `${monthLabel(m)}: ${p.length ? `Kontostand am ${dateDE(p[p.length - 1].datum)} ${money0(p[p.length - 1].wert)}` : 'keine Daten'}`;
     };
     return `
-      <section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
+      <div class="wisch-feld"><section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
         ${titelText}
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
@@ -742,7 +761,7 @@
         </div>
         ${kontostandWerte(a, konto, v, verlaufMonat)}
         ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
-      </section>`;
+      </section></div>`;
   }
 
   async function kontostandEintragen(id) {
@@ -1119,21 +1138,27 @@
     }
   });
 
-  // Anderer Monat in der Übersicht. Der Filter bleibt, damit sich z. B. eine Kategorie vergleichen lässt.
+  // Anderer Monat in der Übersicht oder anderer Zeitraum in der Auswertung. Filter und aufgeklappte
+  // Kategorie bleiben, damit sie sich vergleichen lassen.
   function blaettern(knopf, fokus = true) {
     const y = window.scrollY;
-    const { blaettern: richtung, monat: ziel } = knopf.dataset;
-    monat = ziel;
+    const { blaettern: richtung, monat: ziel, abschnitt } = knopf.dataset;
+    if (abschnitt === undefined) monat = ziel;
+    else {
+      if (typeof zeitraum === 'string') zeitraum = abschnitt; else versatz = Number(abschnitt);
+      verlaufMonat = '';
+      alleUmsaetze = false;
+    }
     render();
     const neu = fokus && ($view.querySelector(`[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector('[data-blaettern]:not(:disabled)'));
     if (neu) neu.focus({ preventScroll: true });
     stehenBleiben(y);
   }
 
-  // Wischen über der Karte mit dem Saldo blättert wie die Pfeile: nach links zum nächsten Monat,
-  // nach rechts zum vorigen. Senkrecht scrollt der Browser weiter selbst (touch-action in app.css).
+  // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme in der Auswertung)
+  // blättert wie die Pfeile: nach links zum nächsten Monat oder Zeitraum, nach rechts zum vorigen. Senkrecht scrollt der Browser weiter selbst (touch-action in app.css).
   let wisch = null; // laufende Geste
-  let gewischt = false; // nach dem Wischen soll der Finger keinen Filter auslösen
+  let gewischt = false; // nach dem Wischen soll der Finger nichts antippen
   const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
   const wischKnopf = (dx) => $view.querySelector(`[data-blaettern="${dx < 0 ? 'vor' : 'zurueck'}"]:not(:disabled)`);
   function gleiten(karte, von) {
@@ -1151,8 +1176,15 @@
     const knopf = !abbruch && reicht && wischKnopf(dx);
     if (!knopf) { gleiten(karte, weg); return; }
     const breite = karte.offsetWidth; // nach dem Blättern ist die alte Karte weg
+    const oben = karte.getBoundingClientRect().top;
+    const { karte: name } = karte.dataset;
     blaettern(knopf, false);
-    gleiten($view.querySelector('.bilanz'), -Math.sign(dx) * breite);
+    const neu = $view.querySelector(name ? `.wisch-feld > [data-karte="${CSS.escape(name)}"]` : '.wisch-feld > *');
+    if (!neu) return;
+    // Die Karte bleibt unter dem Finger, auch wenn eine darüber jetzt höher oder niedriger ist.
+    const versetzt = neu.getBoundingClientRect().top - oben;
+    if (Math.abs(versetzt) >= 1) stehenBleiben(Math.max(0, window.scrollY + versetzt));
+    gleiten(neu, -Math.sign(dx) * breite);
   }
   $view.addEventListener('pointerdown', (e) => {
     if (e.isPrimary) gewischt = false;
@@ -1169,7 +1201,7 @@
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - wisch.y)) return;
       wisch.zieht = gewischt = true;
     }
-    wisch.weg = wischKnopf(dx) ? dx : dx / 5; // am ersten und letzten Monat nur ein kleiner Widerstand
+    wisch.weg = wischKnopf(dx) ? dx : dx / 5; // am Anfang und Ende nur ein kleiner Widerstand
     if (!ruhig.matches) wisch.karte.style.transform = `translateX(${wisch.weg}px)`;
   });
   // Sonst verschluckt Chrome nach dem Wischen kurz jedes Antippen, z. B. auf die Pfeile.
@@ -1177,7 +1209,7 @@
   $view.addEventListener('pointerup', (e) => wischEnde(e, false));
   $view.addEventListener('pointercancel', (e) => wischEnde(e, true));
   $view.addEventListener('click', (e) => {
-    if (gewischt && e.target.closest('.bilanz') && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (gewischt && e.target.closest('.wisch-feld') && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
     gewischt = false;
   }, true);
 
@@ -1188,6 +1220,7 @@
     let selektor;
     if (el.id === 'jahr' || d.zeitraum) {
       zeitraum = d.zeitraum ? Number(d.zeitraum) : el.value;
+      versatz = 0;
       verlaufMonat = '';
       alleUmsaetze = false;
       selektor = d.zeitraum ? `[data-zeitraum="${d.zeitraum}"]` : '#jahr';

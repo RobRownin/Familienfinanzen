@@ -725,7 +725,16 @@
 
   // ---------- Kontostand ----------
   const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash');
-  const mitStand = (txs) => bankkonten().map((konto) => ({ konto, v: window.Kontostand.verlauf(konto, txs) })).filter((x) => x.v);
+  // Alle Verläufe reichen bis zum ersten Umsatz oder Stand irgendeines Bankkontos zurück.
+  function mitStand(txs) {
+    const konten = bankkonten();
+    const ids = new Set(konten.map((k) => k.id));
+    let ab = '';
+    const pruefen = (d) => { if (!ab || d < ab) ab = d; };
+    for (const t of txs) if (ids.has(t.accountId)) pruefen(t.date);
+    for (const k of konten) for (const s of k.staende || []) pruefen(s.datum);
+    return konten.map((konto) => ({ konto, v: window.Kontostand.verlauf(konto, txs, ab) })).filter((x) => x.v);
+  }
   const vortag = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
   const monatsende = (m) => `${m}-${Z.tageIm(m)}`;
   const frueher = (a, b) => (a < b ? a : b);
@@ -742,7 +751,7 @@
     const konten = mitStand(txs);
     return konten.filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
       const tag = frueher(monatsende(m), v.bis);
-      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
+      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}${tag < v.belegtAb ? ', angenommen' : ''}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
     }).join('');
   }
 
@@ -794,9 +803,9 @@
   function kontostandKarte(a, konto, v) {
     const titelText = `<h2>Kontostand · ${esc(konto.name)}</h2>`;
     const punkte = tagesstaende(v, a.monate);
-    // Die Summe beginnt erst, wenn der Stand aller Konten bekannt ist, sonst sähe ein neues Konto wie ein Geldeingang aus.
-    const spaeter = v.zuletzt && v.von > `${a.monate[0]}-01` ? `<p class="muted small">Die Summe beginnt am ${esc(dateDE(v.von))}, denn vorher gibt es keine Daten zu ${esc(v.zuletzt)}.</p>` : '';
-    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="stand-${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p>${spaeter}</section></div>`;
+    const teile = (v.teile || [v]).filter((t) => t.von < t.belegtAb && t.belegtAb > `${a.monate[0]}-01`);
+    const angenommen = teile.map((t) => `<p class="muted small">Gestrichelt: ${t.name ? `Von ${esc(t.name)}` : 'Von diesem Konto'} gibt es vor dem ${esc(dateDE(t.belegtAb))} keine Umsätze. Bis dahin nimmt die App den Stand vor der ersten Buchung an (${money0(t.am(vortag(t.belegtAb)))}).</p>`).join('');
+    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="stand-${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section></div>`;
     const werte = punkte.map((p) => p.wert);
     const hoch = Math.max(...werte);
     let tief = Math.min(...werte);
@@ -807,7 +816,10 @@
     const y = (w) => ((w - unten) / (oben - unten)) * 100;
     const x = (p) => (p.x / a.monate.length) * 100;
     const linien = Array.from({ length: Math.round((oben - unten) / schritt) + 1 }, (_, i) => unten + i * schritt);
-    const pfad = punkte.map((p, i) => (i ? `H${x(p).toFixed(2)}V${(100 - y(p.wert)).toFixed(2)}` : `M${x(p).toFixed(2)} ${(100 - y(p.wert)).toFixed(2)}`)).join('');
+    const pfad = (liste) => liste.map((p, i) => (i ? `H${x(p).toFixed(2)}V${(100 - y(p.wert)).toFixed(2)}` : `M${x(p).toFixed(2)} ${(100 - y(p.wert)).toFixed(2)}`)).join('');
+    // Gestrichelt, solange der Stand mindestens eines Kontos nur angenommen ist
+    const grenze = punkte.filter((p) => (p.datum || a.monate[0]) < v.belegtAb).length;
+    const ohneDaten = punkte.slice(0, grenze), mitDaten = punkte.slice(Math.max(0, grenze - 1));
     const letzter = punkte[punkte.length - 1];
     const beschreibung = (m) => {
       const p = tagesstaende(v, [m]);
@@ -818,11 +830,11 @@
         ${titelText}
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
-          <div class="v-kurve v-haupt" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${pfad}"/></svg><span class="v-punkt" data-stil="left:${x(letzter).toFixed(2)}%;bottom:${y(letzter.wert).toFixed(2)}%"></span></div>
+          <div class="v-kurve v-haupt" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${ohneDaten.length > 1 ? `<path class="v-angenommen" d="${pfad(ohneDaten)}"/>` : ''}${mitDaten.length > 1 ? `<path d="${pfad(mitDaten)}"/>` : ''}</svg><span class="v-punkt" data-stil="left:${x(letzter).toFixed(2)}%;bottom:${y(letzter.wert).toFixed(2)}%"></span></div>
           <div class="v-monate">${a.monate.map((m) => `<button type="button" class="v-monat" data-verlauf="${m}" aria-pressed="${m === verlaufMonat}" aria-label="${esc(beschreibung(m))}"><span class="v-haupt"></span><span class="v-name">${esc(monatKurz(m))}</span></button>`).join('')}</div>
         </div>
         ${kontostandWerte(a, konto, v, verlaufMonat)}
-        ${spaeter}
+        ${angenommen}
         ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze${l.name ? ` bei ${esc(l.name)}` : ''} nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
       </section></div>`;
   }

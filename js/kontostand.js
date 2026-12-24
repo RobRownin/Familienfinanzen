@@ -30,8 +30,9 @@ window.Kontostand = (function () {
     return [...(alt || []).filter((s) => s.datum < von || s.datum > bis), ...neu].sort((a, b) => (a.datum < b.datum ? -1 : 1));
   }
 
-  // null, solange kein Stand bekannt ist.
-  function verlauf(konto, umsaetze) {
+  // null, solange kein Stand bekannt ist. ab: So weit zurück reicht der Verlauf mindestens. Vor den
+  // ersten Daten des Kontos (belegtAb) gilt der Stand vor seiner ersten Buchung.
+  function verlauf(konto, umsaetze, ab) {
     const staende = konto.staende || [];
     if (!staende.length) return null;
     const jeTag = new Map();
@@ -48,7 +49,8 @@ window.Kontostand = (function () {
     const am = (d) => (summeBis(d) + (anker.find((x) => x.datum >= d) || anker[anker.length - 1]).versatz) / 100;
     const alle = [...tage.map((t) => t.datum), ...staende.map((s) => s.datum)].sort();
     return {
-      von: alle[0],
+      von: ab && ab < alle[0] ? ab : alle[0],
+      belegtAb: alle[0],
       bis: alle[alle.length - 1],
       am, // Stand am Ende eines Tages
       // Hier passen die Stände nicht zu den Umsätzen dazwischen
@@ -56,13 +58,14 @@ window.Kontostand = (function () {
     };
   }
 
-  // Summe mehrerer Verläufe (mit name). Sie beginnt, sobald alle bekannt sind. Danach gilt je Konto
-  // der letzte bekannte Stand weiter, denn die Konten sind verschieden weit importiert.
+  // Summe mehrerer Verläufe (mit name). Sie beginnt mit dem ersten Konto. Für die anderen gilt bis zu
+  // ihren ersten Daten der Stand davor und nach ihren letzten Daten der letzte bekannte weiter, denn
+  // die Konten sind verschieden weit importiert.
   function gesamt(verlaeufe) {
-    const spaetester = verlaeufe.reduce((a, b) => (b.von > a.von ? b : a));
     return {
-      von: spaetester.von,
-      zuletzt: spaetester.name, // Konto, dessen Daten zuletzt beginnen
+      von: verlaeufe.map((v) => v.von).sort()[0],
+      belegtAb: verlaeufe.map((v) => v.belegtAb).sort().pop(),
+      teile: verlaeufe,
       bis: verlaeufe.map((v) => v.bis).sort().pop(),
       am: (d) => verlaeufe.reduce((s, v) => s + cent(v.am(d)), 0) / 100,
       luecken: verlaeufe.flatMap((v) => v.luecken.map((l) => ({ ...l, name: v.name })))

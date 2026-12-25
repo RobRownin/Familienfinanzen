@@ -77,6 +77,7 @@
   let fixMonat = null; // unter „Fixkosten“ angetippter Monat (0 bis 11), beim Seitenwechsel weg
   const fixZu = new Set(); // zugeklappte Kategorien der Fixkosten, bleibt beim Seitenwechsel stehen
   let fixArchivOffen = false; // dasselbe für das Archiv der Fixkosten
+  let fixFrueherOffen = false; // „Früher einzeln markiert“ aufgeklappt, beim Seitenwechsel weg
   let fixOhneOffen = false; // „Noch ohne Abbuchung“ aufgeklappt, beim Seitenwechsel weg
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let versatz = 0; // Auswertung: so viele Abschnitte (z. B. je 3 Monate) vor dem neuesten, bleibt beim Seitenwechsel stehen
@@ -97,7 +98,7 @@
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
-    fixOhneOffen = fixArchivOffen = false;
+    fixOhneOffen = fixArchivOffen = fixFrueherOffen = false;
     regelAuf.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
@@ -332,7 +333,6 @@
     return `<form class="rule-form" data-einzeln="${esc(t.id)}">
       ${bar ? '' : bankFelder(t, g.regel)}
       ${katWahl()}
-      ${turnusFeld(t.turnus, g.regel)}
       <button class="btn btn-primary">Zuordnen</button>
     </form>`;
   }
@@ -348,11 +348,10 @@
       <div class="betrag-wahl">${betraege.map((b) => `<button class="btn" type="button" data-betrag="${b.toFixed(2)}" aria-label="Betrag ${money(b)} übernehmen">${money(b)}</button>`).join('')}</div>
       <p class="muted small regel-hilfe">Mit Betrag gilt die Regel nur für genau diesen Betrag und hat Vorrang vor Regeln ohne Betrag.</p>`;
   }
-  // Regelmäßige Zahlung? regel: nur am einzelnen Umsatz, dann steht zuerst, was per Regel gilt.
-  function turnusFeld(wert, regel) {
+  // Regelmäßige Zahlung? Gibt es nur in Regeln, damit alle Umsätze einer Regel gleich zählen.
+  function turnusFeld(wert) {
     const option = (v, text) => `<option value="${v}" ${v === (wert ?? '') ? 'selected' : ''}>${text}</option>`;
-    const erste = regel ? option('', `${F.name(regel.turnus) || 'nein'} (per Regel)`) + option(0, 'nein') : option('', 'nein');
-    return `<label>Regelmäßig wiederkehrend<select name="turnus">${erste}${Object.entries(F.NAMEN).map(([m, text]) => option(Number(m), text)).join('')}</select></label>`;
+    return `<label>Regelmäßig wiederkehrend<select name="turnus">${option('', 'nein')}${Object.entries(F.NAMEN).map(([m, text]) => option(Number(m), text)).join('')}</select></label>`;
   }
   const turnusWert = (fd) => (fd.get('turnus') ? Number(fd.get('turnus')) : null);
 
@@ -365,7 +364,7 @@
   function regelTeil(g) {
     const unbekannt = !g.regel && window.Rules.ohneHaendler(g.raw);
     const muster = g.regel ? g.regel.pattern : unbekannt ? '' : window.Rules.suggestPattern(g.raw);
-    return `${unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum, besser einzeln zuordnen.</p>' : ''}
+    return `${unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum, besser einzeln zuordnen. Für ein Abo geht es mit dem Text „PP.“ und dem genauen Betrag.</p>' : ''}
     <form class="rule-form" data-rule="${esc(g.regel ? g.regel.id : '')}">
       <label>Text enthält<input name="pattern" value="${esc(muster)}" required></label>
       ${zweiterText(g.regel)}
@@ -981,11 +980,42 @@
   const zahl0 = new Intl.NumberFormat(cfg.locale, { maximumFractionDigits: 0 });
   const summe = (arr, wert) => Math.round(arr.reduce((a, x) => a + wert(x), 0) * 100) / 100;
 
+  // Umsätze, an denen der Rhythmus noch von Hand gewählt war, mit dem Weg zu einer passenden Regel
+  function frueherListe() {
+    const gruppen = F.frueher(S.transactions());
+    if (!gruppen.length) return '';
+    const karte = (g) => {
+      const [t] = g.umsaetze;
+      const n = g.umsaetze.length;
+      return `<li class="fix-frueher" data-frueher="${esc(g.key)}">
+        <p><b>${markenZeichen(t)}${esc(ueberschrift(t))}</b> · ${money(t.amount)}<br>
+          <span class="muted small">${n === 1 ? esc(dateDE(t.date)) : `${n} Umsätze, zuletzt ${esc(dateDE(t.date))}`}. ${g.turnus ? `Markiert als ${F.name(g.turnus)}, zählt jetzt als flexibel.` : 'Ausgenommen trotz Regel, zählt jetzt als fix.'}</span></p>
+        <div class="betrag-wahl">
+          ${g.turnus ? '<button class="btn" type="button" data-frueher-tun="neu">Regel anlegen</button>' : ''}
+          ${g.ruleId ? `<button class="btn" type="button" data-fix-regel="${esc(g.ruleId)}">Regel bearbeiten</button>` : ''}
+          <button class="btn" type="button" data-frueher-tun="weg">Erledigt</button>
+        </div></li>`;
+    };
+    return `<details class="filter fix-ohne" id="fix-frueher" ${fixFrueherOffen ? 'open' : ''}><summary>Früher einzeln markiert (${gruppen.length})</summary>
+        <p class="muted small">Ob etwas regelmäßig wiederkehrt, steht jetzt nur noch in der Regel. Diese Umsätze waren einzeln anders markiert. Mit einer passenden Regel verschwinden sie hier, „Erledigt“ entfernt nur die alte Markierung.</p>
+        <ul class="tx-list">${gruppen.map(karte).join('')}</ul>
+      </details>`;
+  }
+  async function frueherTun(knopf) {
+    const g = F.frueher(S.transactions()).find((x) => x.key === knopf.closest('[data-frueher]').dataset.frueher);
+    if (!g) return;
+    if (knopf.dataset.frueherTun === 'neu') { neueRegel(g); return; }
+    tun(knopf, async () => {
+      for (const t of g.umsaetze) await S.updateTransaction(t.id, { turnus: null });
+      toast('Alte Markierung entfernt.');
+    });
+  }
+
   // Tabelle wie früher in Excel: je Kategorie die Verträge mit Rhythmus, Betrag, Ø pro Monat, pro Jahr und
   // einem x in jedem Monat mit Abbuchung. Am Handy stehen Rhythmus und Betrag unter dem Namen.
   function fixkosten() {
     const vertraege = F.liste(S.transactions(), S.rules());
-    const archiv = vertraege.filter((f) => f.regel && f.regel.bis).sort((a, b) => (a.neu.date < b.neu.date ? 1 : -1));
+    const archiv = vertraege.filter((f) => f.regel.bis).sort((a, b) => (a.neu.date < b.neu.date ? 1 : -1));
     const alle = vertraege.filter((f) => !archiv.includes(f));
     const ohne = F.ohneAbbuchung(alle, S.rules()).sort((a, b) => nachText.compare(a.merchant, b.merchant));
     const ohneListe = ohne.length ? `<details class="filter fix-ohne" id="fix-ohne" ${fixOhneOffen ? 'open' : ''}><summary>Noch ohne Abbuchung (${ohne.length})</summary>
@@ -996,8 +1026,9 @@
         <p class="muted small">Beendete Verträge, deren Regel archiviert ist. Sie zählen in den Summen oben nicht mit. Antippen zeigt die Regel, dort lässt sie sich zurückholen.</p>
         <ul class="tx-list">${archiv.map((f) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(f.regel.id)}"><span class="tx-main"><span class="tx-merchant">${esc(f.regel.merchant)}</span><span class="tx-amount">${money(f.betrag)}</span></span><span class="tx-sub"><span>zuletzt ${esc(dateDE(f.neu.date))}</span><span>${F.name(f.turnus)}</span></span></button></li>`).join('')}</ul>
       </details>` : '';
-    if (!alle.length && archiv.length) return `<p>Keine laufenden Fixkosten.</p>${ohneListe}${archivListe}`;
-    if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${ohneListe}`;
+    const frueher = frueherListe();
+    if (!alle.length && archiv.length) return `<p>Keine laufenden Fixkosten.</p>${frueher}${ohneListe}${archivListe}`;
+    if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${frueher}${ohneListe}`;
 
     const aktiv = alle.filter((f) => !f.beendet);
     const proMonat = summe(aktiv, (f) => f.proMonat);
@@ -1018,13 +1049,13 @@
       const rhythmus = f.beendet ? '<span class="fix-ende">vermutlich beendet</span>' : F.name(f.turnus);
       const mal = f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : '';
       return `<tr class="fix-zeile ${an ? 'active' : ''} ${f.beendet ? 'fix-beendet' : ''}" data-fix="${esc(f.key)}">
-        <td><button class="kat-knopf" type="button" aria-expanded="${an}"><span class="fix-name">${markenZeichen(f.neu)}${esc(f.regel ? f.regel.merchant : f.neu.merchant || ueberschrift(f.neu))}</span><span class="fix-schmal">${rhythmus}<br>${money(f.betrag)}${mal}</span></button></td>
+        <td><button class="kat-knopf" type="button" aria-expanded="${an}"><span class="fix-name">${markenZeichen(f.neu)}${esc(f.regel.merchant)}</span><span class="fix-schmal">${rhythmus}<br>${money(f.betrag)}${mal}</span></button></td>
         <td class="fix-breit">${rhythmus}</td><td class="num fix-breit">${money(f.betrag)}</td>
         <td class="num">${f.beendet ? '–' : money(f.proMonat)}</td><td class="num">${f.beendet ? '–' : money(f.proMonat * 12)}</td>
         ${MONATE.map((name, i) => `<td class="${spalte(i)}">${!f.beendet && f.jeMonat[i] ? `<span title="${name}: ${money(f.jeMonat[i])}">x</span>` : ''}</td>`).join('')}
       </tr>${an ? `<tr class="fix-details"><td colspan="17"><div>
-        <p class="muted small">${f.regel ? `Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · ` : ''}zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
-        ${f.regel ? `<button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>` : ''}
+        <p class="muted small">Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
+        <button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>
         <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
         ${f.umsaetze.length > 12 ? `<p class="muted small">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
       </div></td></tr>` : ''}`;
@@ -1044,6 +1075,7 @@
         <tbody><tr class="fix-summe"><td>Summe</td>${summen(gezeigte.filter((f) => !f.beendet))}</tr></tbody>
         ${gruppen.map((g) => `<tbody><tr class="fix-gruppe" data-fix-gruppe="${esc(g.name)}"><th scope="rowgroup"><button class="kat-knopf" type="button" aria-expanded="${!fixZu.has(g.name)}">${esc(g.name)}</button></th>${summen(g.aktiv)}</tr>${fixZu.has(g.name) ? '' : g.liste.map(zeile).join('')}</tbody>`).join('')}
       </table></div>
+      ${frueher}
       ${ohneListe}
       ${archivListe}
       <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
@@ -1129,6 +1161,8 @@
     if (korrektur) korrigieren(korrektur);
     const fixRegel = e.target.closest('[data-fix-regel]');
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
+    const frueher = e.target.closest('[data-frueher-tun]');
+    if (frueher) frueherTun(frueher);
     const fixKopf = e.target.closest('[data-fix-monat]');
     if (fixKopf) {
       const m = Number(fixKopf.dataset.fixMonat);
@@ -1190,6 +1224,7 @@
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
+    if (e.target.id === 'fix-frueher' && e.target.isConnected) fixFrueherOffen = e.target.open;
     if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;
   }, true);
 
@@ -1516,7 +1551,7 @@
       <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
       <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      ${turnusFeld(t.turnus, regel)}`;
+      ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag.</p>` : ''}`;
   }
   // Bei Bargeld hängt es von Beschreibung und Betrag ab, ob eine Regel passt: beim Tippen nachführen.
   function katMitfuehren(t) {
@@ -1528,7 +1563,7 @@
     });
   }
   function txWerte(fd, vorzeichen) {
-    const w = { category: fd.get('category') || null, turnus: turnusWert(fd) };
+    const w = { category: fd.get('category') || null };
     for (const feld of ['merchant', 'beschreibung']) if (fd.has(feld)) w[feld] = fd.get(feld).trim() || null;
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
@@ -1647,23 +1682,27 @@
     if (fd) tun(null, async () => { await S.kategorieLoeschen(c, fd.get('ersatz')); toast('Kategorie gelöscht.'); });
   }
 
+  // Felder im Dialog einer Regel. umsaetze: für die Beträge zum Antippen
+  function regelFelder(r, umsaetze) {
+    const cats = S.categories();
+    const liste = !r.category || cats.includes(r.category) ? cats : [r.category, ...cats];
+    const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
+    return `<label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
+      ${zweiterText(r)}
+      ${betragFeld(r, umsaetze)}
+      <p class="hint-warn" data-doppelt role="status" hidden></p>
+      <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
+      <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      ${turnusFeld(r.turnus)}`;
+  }
+
   // gruppe: Eintrag unter „Prüfen“, von dem aus eine schon vorhandene Regel geändert wird
   // mitLoeschen: aus der Regelliste. Archivieren geht überall außer unter „Prüfen“.
   async function editRule(id, gruppe, mitLoeschen) {
     const r = S.rule(id);
     if (!r) return;
     if (r.bis) { archivRegel(r); return; }
-    const cats = S.categories();
-    const liste = !r.category || cats.includes(r.category) ? cats : [r.category, ...cats];
-    const pflicht = 'required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"';
-    const antwort = dialog('Regel bearbeiten', `
-      <label>Text enthält<input name="pattern" value="${esc(r.pattern)}" ${pflicht}></label>
-      ${zweiterText(r)}
-      ${betragFeld(r, S.transactions().filter((t) => t.ruleId === id))}
-      <p class="hint-warn" data-doppelt role="status" hidden></p>
-      <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
-      <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      ${turnusFeld(r.turnus)}
+    const antwort = dialog('Regel bearbeiten', `${regelFelder(r, S.transactions().filter((t) => t.ruleId === id))}
       <p class="muted small">Gilt auch für vorhandene Umsätze. Was am Umsatz von Hand geändert ist, bleibt.</p>`, 'Speichern', [!gruppe && ['archiv', 'Archivieren', 'btn-breit'], mitLoeschen && ['loeschen', 'Regel löschen', 'btn-danger']]);
     doppelteMelden(document.querySelector('dialog form'), id);
     const fd = await antwort;
@@ -1676,6 +1715,21 @@
       if (gruppe) erledigtMerken('regel', id, r, gruppe);
       toast(`Regel geändert. ${passtAuf(id)}`);
     });
+  }
+
+  // Neue Regel aus einem früher einzeln markierten Umsatz. Gibt es schon eine Regel dafür,
+  // ist der Betrag vorbelegt, damit die neue nur diesen Teil übernimmt.
+  async function neueRegel(g) {
+    const [t] = g.umsaetze;
+    const alt = S.rule(g.ruleId);
+    const unbekannt = !alt && window.Rules.ohneHaendler(t.raw);
+    const pattern = alt ? alt.pattern : unbekannt ? '' : window.Rules.suggestPattern(t.raw);
+    const vorlage = { pattern, pattern2: alt && alt.pattern2, amount: alt ? Math.abs(t.amount) : null, merchant: t.merchant || titleCase(pattern), category: t.category, turnus: g.turnus };
+    const antwort = dialog('Regel anlegen', `${unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum. Für ein Abo geht es mit dem Text „PP.“ und dem genauen Betrag.</p>' : ''}
+      ${regelFelder(vorlage, g.umsaetze)}`, 'Speichern');
+    doppelteMelden(document.querySelector('dialog form'), '');
+    const fd = await antwort;
+    if (fd) tun(null, async () => { const { id } = await S.addRule(regelWerte(fd)); toast(`Regel gespeichert. ${passtAuf(id)}`); });
   }
 
   async function regelLoeschen(r) {

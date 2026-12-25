@@ -259,6 +259,9 @@ button.bilanz-zeile { cursor: pointer; }
 .fix-tabelle > .table > tbody:last-child > tr:last-child > td { border-bottom: 0; }
 .fix-ohne > p { margin: 0 12px 8px; }
 .fix-ohne > .tx-list { margin: 0 12px 12px; }
+.fix-frueher { padding: 10px 12px 12px; }
+.fix-frueher + .fix-frueher { border-top: 1px solid var(--line); }
+.fix-frueher > p { margin: 0; }
 @media (min-width: 720px) {
   .fix-breit { display: table-cell; }
   .fix-schmal { display: none; }

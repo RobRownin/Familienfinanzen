@@ -167,7 +167,8 @@ window.Rules = {
       ...tx,
       merchant: tx.merchant || (r ? r.merchant : null),
       category: tx.category || (r ? r.category : null),
-      turnus: tx.turnus ?? (r && r.turnus) ?? null, // 0 am Umsatz: von Hand „nicht wiederkehrend“
+      turnus: (r && r.turnus) || null, // nur die Regel entscheidet
+      turnusFrueher: tx.turnus ?? null, // bis v0.39 von Hand am Umsatz gewählt, siehe Fixkosten.frueher()
       ruleId: r ? r.id : null
     };
   },

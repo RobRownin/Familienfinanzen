@@ -32,7 +32,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - „Prüfen“: Der zuletzt zugeordnete Eintrag bleibt mit „Ändern“ und „Rückgängig“ stehen, bis der nächste zugeordnet oder die App gesperrt wird
 - PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, Amazon-Umsätze ein braunes „A“. Die Suche nach „PayPal“ oder „Amazon“ findet sie alle
 - „Prüfen“ und „Umsätze“: mit „PayPal“ oder „Amazon“ stehen nur diese Umsätze da. Der Filter bleibt beim Zuordnen aktiv
-- Bankumsätze können eine eigene Beschreibung haben („Geschenk für Oma“). Sie steht dann als Überschrift in der Liste, der Händler bleibt für Regeln und Auswertung
+- Bankumsätze haben ein freiwilliges Feld „Händler / Auftraggeber / Beschreibung“ („Geschenk für Oma“). Der Text steht als Überschrift in der Liste. In der Auswertung zählt der Händler der Regel, ohne passende Regel der eigene Text. Bis v0.40 waren es zwei Felder: Alte Einträge bleiben gespeichert, waren beide gefüllt, stehen beide im Feld
 - Regeln, Suche und „Prüfen“ stören sich nicht an Leerzeichen mitten im Wort, wie sie die Bank manchmal liefert („DOMI NOS“)
 - Regeln können einen zweiten Text verlangen, z. B. Versicherung und Kennzeichen. Beide müssen vorkommen, egal ob im Titel oder im Verwendungszweck. Solche Regeln haben Vorrang vor Regeln mit nur einem Text
 - Regeln können nur für einen genauen Betrag gelten, z. B. ein Abo für 9,99 €, das die Bank nicht von anderen Käufen unterscheidet. Das Vorzeichen ist egal. Solche Regeln haben Vorrang vor Regeln ohne Betrag

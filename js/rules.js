@@ -165,7 +165,7 @@ window.Rules = {
     const r = this.match(tx, rules, bereit);
     return {
       ...tx,
-      merchant: tx.merchant || (r ? r.merchant : null),
+      merchant: tx.merchant || (r && r.merchant) || tx.beschreibung || null, // eigener Text zählt als Händler, wenn keine Regel passt
       category: tx.category || (r ? r.category : null),
       turnus: (r && r.turnus) || null, // nur die Regel entscheidet
       turnusFrueher: tx.turnus ?? null, // bis v0.39 von Hand am Umsatz gewählt, siehe Fixkosten.frueher()
@@ -186,7 +186,7 @@ window.Rules = {
 
   // Bought at Amazon? Card payments often say "AMZN". A merchant set by rule or by hand counts too.
   istAmazon(tx) {
-    return [tx.partner, tx.raw, tx.merchant].some((x) => /AMAZON|AMZN/.test(this.ohneLeer(x)));
+    return [tx.partner, tx.raw, tx.merchant, tx.beschreibung].some((x) => /AMAZON|AMZN/.test(this.ohneLeer(x)));
   },
 
   // Suggest a pattern from a raw text: drop card prefixes and trailing numbers.

@@ -42,7 +42,8 @@
   }
   const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
 
-  // Überschrift eines Umsatzes: die eigene Beschreibung, sonst der Händler, sonst der Text der Bank.
+  const NAMENSFELD = 'Händler / Auftraggeber / Beschreibung';
+  // Überschrift eines Umsatzes: der eigene Text, sonst der Händler, sonst der Text der Bank.
   const ueberschrift = (t) => t.beschreibung || t.merchant || titelKurz(t.raw);
 
   // Kleines Symbol für wiederkehrende Umsätze
@@ -59,7 +60,7 @@
         <span>${fixSymbol(t.turnus)}${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
-      ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
+      ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant !== t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
     </button></li>`;
   }
 
@@ -314,7 +315,7 @@
   function erledigtTeil(t, passt) {
     const regel = erledigt.art === 'regel' && S.rule(erledigt.id);
     const text = regel ? `${passt ? '✓ Regel gespeichert' : 'Die gespeicherte Regel passt hier nicht'}: ${regelText(regel)}. ${passtAuf(regel.id)}`
-      : `✓ Zugeordnet: <b>${esc(t.category)}</b>${[t.merchant, t.beschreibung, F.name(t.turnus)].filter(Boolean).map((x) => ` · ${esc(x)}`).join('')}`;
+      : `✓ Zugeordnet: <b>${esc(t.category)}</b>${[...new Set([t.merchant, t.beschreibung, F.name(t.turnus)])].filter(Boolean).map((x) => ` · ${esc(x)}`).join('')}`;
     return `<p class="${passt ? 'erledigt-text' : 'hint-warn'}" role="status">${text}</p>
       <div class="pruef-wahl"><button class="btn" type="button" data-korrektur="aendern">${regel ? 'Regel ändern' : 'Ändern'}</button><button class="btn" type="button" data-korrektur="zurueck">Rückgängig</button></div>`;
   }
@@ -322,16 +323,30 @@
   // Die beiden Unterdialoge unter „Prüfen“. g: Umsätze mit gleichem Buchungstext.
   const katWahl = () => `<label>Kategorie<select name="category" required><option value="">Bitte wählen…</option>${S.categories().map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>`;
 
-  // Beides freiwillig. Der Händler zählt in der Auswertung, die Beschreibung ist frei.
-  const bankFelder = (t, regel) => `<label>Beschreibung (freiwillig)<input name="beschreibung" value="${esc(t.beschreibung)}" placeholder="Wofür war das?" maxlength="100" autocomplete="off"></label>
-      <label>Händler / Auftraggeber (freiwillig)<input name="merchant" value="${esc(t.merchant)}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : '')}" autocomplete="off"></label>`;
+  // Ein Feld für den eigenen Text am Bankumsatz, gespeichert als beschreibung. Bis v0.40 gab es daneben den Händler
+  // (merchant). Er bleibt gespeichert und zählt weiter, bis jemand den Text ändert. t: ohne angewandte Regeln.
+  function eigenerText({ merchant, beschreibung }) {
+    if (!merchant || !beschreibung) return merchant || beschreibung || '';
+    const [m, b] = [merchant, beschreibung].map((x) => x.toUpperCase());
+    return b.includes(m) ? beschreibung : m.includes(b) ? merchant : `${merchant} – ${beschreibung}`;
+  }
+  function textWerte(text, t) {
+    return text === eigenerText(t).trim() ? {} : { beschreibung: text || null, merchant: null };
+  }
+  function textFeld(t, regel) {
+    const hinweis = !regel ? '' : t.merchant && t.merchant !== regel.merchant
+      ? `In der Auswertung zählt der Umsatz zu „${t.merchant}“. Änderst du den Text, zählt er zu „${regel.merchant}“ (per Regel).`
+      : `In der Auswertung zählt der Umsatz zu „${regel.merchant}“ (per Regel).`;
+    return `<label>${NAMENSFELD} (freiwillig)<input name="text" value="${esc(eigenerText(t))}" placeholder="${esc(regel ? `${regel.merchant} (per Regel)` : 'Von wem oder wofür?')}" autocomplete="off"></label>
+      ${hinweis ? `<p class="muted small regel-hilfe">${esc(hinweis)}</p>` : ''}`;
+  }
 
   function einzelnTeil(g) {
     if (g.count > 1) return `<p class="muted small">Umsatz antippen und Kategorie wählen.</p><ul class="tx-list">${g.umsaetze.map(txRow).join('')}</ul>`;
     const t = S.transaction(g.umsaetze[0].id);
-    const bar = (S.account(t.accountId) || {}).type === 'cash'; // Bargeld hat nur eine Beschreibung
+    const bar = (S.account(t.accountId) || {}).type === 'cash'; // Bei Bargeld steht der eigene Text schon in raw
     return `<form class="rule-form" data-einzeln="${esc(t.id)}">
-      ${bar ? '' : bankFelder(t, g.regel)}
+      ${bar ? '' : textFeld(t, g.regel)}
       ${katWahl()}
       <button class="btn btn-primary">Zuordnen</button>
     </form>`;
@@ -370,7 +385,7 @@
       ${zweiterText(g.regel)}
       ${betragFeld(g.regel, g.umsaetze)}
       <p class="hint-warn" data-doppelt role="status" hidden></p>
-      <label>Händler / Auftraggeber<input name="merchant" value="${esc(g.regel ? g.regel.merchant : titleCase(muster))}" required></label>
+      <label>${NAMENSFELD}<input name="merchant" value="${esc(g.regel ? g.regel.merchant : titleCase(muster))}" required></label>
       ${katWahl()}
       ${turnusFeld(g.regel && g.regel.turnus)}
       <button class="btn btn-primary">Regel speichern</button>
@@ -1467,7 +1482,7 @@
         pruefTun(f, zeile, async () => {
           const vorher = einzeln ? S.transaction(einzeln) : S.rule(rule) || null;
           let id = einzeln || rule;
-          if (einzeln) await S.updateTransaction(einzeln, txWerte(fd));
+          if (einzeln) await S.updateTransaction(einzeln, txWerte(fd, vorher));
           else if (rule) await S.updateRule(rule, regelWerte(fd));
           else id = (await S.addRule(regelWerte(fd))).id;
           erledigtMerken(einzeln ? 'einzeln' : 'regel', id, vorher, gruppe);
@@ -1476,8 +1491,8 @@
     }
     if (route === 'reports' && document.getElementById('export-csv')) {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', 'Beschreibung', 'Händler / Auftraggeber', 'Kategorie', 'Regelmäßig wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', t.beschreibung || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
+        const rows = [['Datum', 'Konto', NAMENSFELD, 'Händler in der Auswertung', 'Kategorie', 'Regelmäßig wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', eigenerText(S.transaction(t.id)) || t.merchant || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -1546,9 +1561,9 @@
     const liste = t.category && !cats.includes(t.category) ? [t.category, ...cats] : cats;
     return `${fest ? `<p>${esc(dateDE(t.date))} · ${esc(konto.name)} · <b>${money(t.amount)}</b></p>
       <p class="tx-raw">${esc([...new Set([t.raw, t.partner, t.buchungsart, t.zweck])].filter(Boolean).join(' · '))}</p>
-      ${bankFelder(t, regel)}`
+      ${textFeld(t, regel)}`
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
-      <label>Beschreibung<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
+      <label>${NAMENSFELD}<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
       <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag.</p>` : ''}`;
@@ -1562,9 +1577,10 @@
       category.options[0].textContent = katErste(window.Rules.match({ ...t, date: date.value, raw: raw.value.trim(), amount: -amount.value }, S.rules()));
     });
   }
-  function txWerte(fd, vorzeichen) {
+  // t: der Umsatz vor dem Bearbeiten, ohne angewandte Regeln
+  function txWerte(fd, t, vorzeichen) {
     const w = { category: fd.get('category') || null };
-    for (const feld of ['merchant', 'beschreibung']) if (fd.has(feld)) w[feld] = fd.get(feld).trim() || null;
+    if (fd.has('text')) Object.assign(w, textWerte(fd.get('text').trim(), t));
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
   }
@@ -1575,7 +1591,7 @@
     const eingabe = dialog('Barausgabe erfassen', txFelder(neu), 'Speichern');
     katMitfuehren(neu);
     const fd = await eingabe;
-    if (fd) tun(null, () => S.addTransaction({ ...neu, ...txWerte(fd, -1) }));
+    if (fd) tun(null, () => S.addTransaction({ ...neu, ...txWerte(fd, neu, -1) }));
   }
 
   // Zeigt erst, was in der Datei neu ist, und speichert nach Bestätigung.
@@ -1627,7 +1643,7 @@
     if (antwort !== 'loeschen') {
       const knopf = inPruefen && ($view.querySelector(`[data-tx="${CSS.escape(id)}"]`) || $view.querySelector('[data-korrektur]'));
       pruefTun(null, knopf && knopf.closest('.review-item'), async () => {
-        await S.updateTransaction(id, txWerte(antwort, t.amount > 0 ? 1 : -1));
+        await S.updateTransaction(id, txWerte(antwort, t, t.amount > 0 ? 1 : -1));
         // Einer von mehreren mit gleichem Text: Die übrigen bleiben aufgeklappt.
         if (offen && antwort.get('category')) { const auf = pruefOffen; erledigtMerken('einzeln', id, t, { key: pruefKey(offen), ids: [id] }); pruefOffen = auf; }
         toast('Eintrag geändert.');
@@ -1691,7 +1707,7 @@
       ${zweiterText(r)}
       ${betragFeld(r, umsaetze)}
       <p class="hint-warn" data-doppelt role="status" hidden></p>
-      <label>Händler / Auftraggeber<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
+      <label>${NAMENSFELD}<input name="merchant" value="${esc(r.merchant)}" ${pflicht}></label>
       <label>Kategorie<select name="category" required>${r.category ? '' : '<option value="">Bitte wählen…</option>'}${liste.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${turnusFeld(r.turnus)}`;
   }

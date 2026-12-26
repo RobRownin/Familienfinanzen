@@ -651,6 +651,12 @@
     return `<select id="ausw-konto" aria-label="Konto">${option('', 'Alle Konten', !a.konto)}${a.konten.map((k) => option(k.id, k.name, a.konto && k.id === a.konto.id)).join('')}</select>`;
   }
 
+  // Farben wie im Diagramm: Einnahmen grün, Ausgaben rot, Saldo nach Vorzeichen, 0 € bleibt neutral
+  function wertFarbe(k, wert) {
+    if (!Math.round(wert) || k === 'um') return '';
+    return k === 'ein' || (k === 'saldo' && wert > 0) ? 'pos' : 'neg';
+  }
+
   // Unter den Gesamtzahlen: dieselben Werte je Konto. Antippen zeigt das Konto mit seinen Diagrammen.
   function einzelneKonten(a) {
     if (a.konto || a.konten.length < 2) return '';
@@ -661,11 +667,11 @@
       const v = staende.get(k.id);
       const tag = v && frueher(monatsende(a.monate[a.monate.length - 1]), v.bis);
       // Die Spaltennamen stehen sichtbar nur einmal im Kopf, für Screenreader hier in jeder Zeile.
-      const zelle = (name, wert) => `<b><span class="nur-vorlesen">${name} </span>${money0(wert)}</b>`;
+      const zelle = (name, k, wert = summe(k)) => `<b class="${wertFarbe(k, wert)}"><span class="nur-vorlesen">${name} </span>${money0(wert)}</b>`;
       const stand = k.type === 'cash' ? '' : v && tag >= v.von ? [`Stand ${dateDE(tag).slice(0, 6)}`, money0(v.am(tag))] : ['Kontostand', '–'];
       return `<li><button class="tx tx-btn konto-zeile" type="button" data-konto-wahl="${esc(k.id)}">
           <span class="konto-name">${esc(k.name)} <span class="konto-mehr" aria-hidden="true">›</span><span class="nur-vorlesen">, Diagramme zeigen</span></span>
-          ${zelle('Einnahmen', summe('ein'))}${zelle('Ausgaben', summe('aus'))}${zelle('Saldo', summe('saldo'))}${stand ? `<span class="konto-tag">${stand[0]}</span><b class="konto-stand">${stand[1]}</b>` : ''}
+          ${zelle('Einnahmen', 'ein')}${zelle('Ausgaben', 'aus')}${zelle('Saldo', 'saldo')}${stand ? `<span class="konto-tag">${stand[0]}</span><b class="konto-stand">${stand[1]}</b>` : ''}
         </button></li>`;
     };
     return `<h2>Einzelne Konten · ${esc(spanne(a.monate))}</h2>
@@ -681,10 +687,10 @@
     const summe = (monate, k) => monate.reduce((s, x) => s + a.werte(x)[k], 0);
     const spalten = gesamt
       ? [
-        { titel: 'Ø pro Monat', zeit: a.voll.length ? spanne(a.voll) : 'zu wenig Monate', wert: (k) => (a.voll.length ? money0(summe(a.voll, k) / a.voll.length) : '–') },
-        { titel: 'Gesamt', zeit: spanne(a.monate), wert: (k) => money0(summe(a.monate, k)) }
+        { titel: 'Ø pro Monat', zeit: a.voll.length ? spanne(a.voll) : 'zu wenig Monate', wert: (k) => (a.voll.length ? summe(a.voll, k) / a.voll.length : null) },
+        { titel: 'Gesamt', zeit: spanne(a.monate), wert: (k) => summe(a.monate, k) }
       ]
-      : [{ titel: monthLabel(monatNr), zeit: a.stand.luecke(monatNr) || 'ganzer Monat', wert: (k) => money0(a.werte(monatNr)[k]) }];
+      : [{ titel: monthLabel(monatNr), zeit: a.stand.luecke(monatNr) || 'ganzer Monat', wert: (k) => a.werte(monatNr)[k] }];
     // Die Zahlen eines Monats führen zu den Umsätzen, aus denen sie bestehen.
     const zelle = (name, k, text) => {
       // Der Saldo eines Kontos hat keine eigene Liste: Die Umsätze des Kontos enthalten auch Umbuchungen.
@@ -692,7 +698,8 @@
       const ziel = a.konto ? umsatzLink(monatNr, a.konto, k === 'um' ? 'umbuchung' : name.toLowerCase()) : k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
       return `<a class="zahl-link" href="${ziel}" aria-label="${name} ${text}, Umsätze zeigen">${text}</a>`;
     };
-    const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => `<td>${zelle(name, k, x.wert(k))}</td>`).join('')}</tr>`;
+    const feld = (name, k, wert) => `<td class="${wertFarbe(k, wert)}">${zelle(name, k, wert === null ? '–' : money0(wert))}</td>`;
+    const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => feld(name, k, x.wert(k))).join('')}</tr>`;
     return `<div id="verlauf-werte" data-monat="${m || ''}">
         <table class="zeitraum-werte">
           <thead><tr><td></td>${spalten.map((x) => `<th scope="col">${esc(x.titel)}<span>${esc(x.zeit)}</span></th>`).join('')}</tr></thead>

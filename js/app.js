@@ -935,7 +935,7 @@
     return `
       <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
       <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h2>Ausgaben · ${esc(spanne(a.monate))}</h2>`)}</div>
-      <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
+      <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler / Beschreibung')}</div>
       <p class="muted small">${a.vorher.length ? `Veränderung: Ø ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}

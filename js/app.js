@@ -86,7 +86,9 @@
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
-  let rueckZeile = null; // war beim Wechsel zu „Umsätze“ aufgeklappt und ist es bei der Rückkehr wieder, für den nächsten Monat
+  // Beim Wechsel zu „Umsätze“ aufgeklappte Zeile: { k, oben: Abstand zum Bildschirmrand, alle: ganze Liste gezeigt }.
+  // Bei der Rückkehr steht sie wieder offen an derselben Stelle, für den nächsten Monat.
+  let rueckZeile = null;
   let alleZeilen = false; // lange Händlerliste ganz zeigen
   let tabelleOffen = false; // „Tabelle nach Monaten“ aufgeklappt
   const KEIN_FILTER = { zeit: '', von: '', bis: '', konto: '', kategorie: '', haendler: '', art: '', min: '', max: '' };
@@ -1936,7 +1938,9 @@
   }
 
   window.addEventListener('hashchange', () => {
-    const zeile = zeileOffen;
+    const reihe = () => (zeileOffen === null ? null : $view.querySelector(`[data-zeile="${CSS.escape(zeileOffen)}"]`));
+    const vorher = reihe();
+    const zeile = vorher && { k: zeileOffen, oben: vorher.getBoundingClientRect().top, alle: alleZeilen };
     zuruecksetzen();
     // Links aus der Auswertung: #/dashboard?m=2026-11, mit &a=… samt Kachel
     const [, m, art] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|ausgaben|fix|flexibel))?$/) || [];
@@ -1949,20 +1953,26 @@
     const konto = (S.accounts().find((x) => x.id === wert('konto')) || { id: '' }).id;
     if (seite === '#/transactions' && /^\d{4}-\d{2}$/.test(wert('m'))) filter = { ...KEIN_FILTER, zeit: wert('m'), konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
     if (seite === '#/reports' && konto) auswKonto = konto;
-    if (seite === '#/transactions') rueckZeile = zeile === null ? rueckZeile : zeile;
-    else {
-      if (seite === '#/reports' && !angaben) zeileOffen = rueckZeile;
-      rueckZeile = null;
-    }
+    if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
+    const rueck = seite === '#/reports' && !angaben && rueckZeile;
+    if (rueck) { zeileOffen = rueck.k; alleZeilen = rueck.alle; }
+    if (seite !== '#/transactions') rueckZeile = null;
     $view.style.minHeight = '';
     render();
     $view.focus({ preventScroll: true });
     window.scrollTo(0, 0);
     // Mit Kachel geht es direkt zur Aufteilung nach Kategorien (darunter die Umsätze). Oben bleibt Platz für die feste Leiste.
     const kopf = artFilter && document.getElementById('kat-kopf');
-    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand'))
-      || (zeileOffen !== null && $view.querySelector(`[data-zeile="${CSS.escape(zeileOffen)}"]`));
+    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand'));
     if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
+    const nachher = rueck && reihe();
+    if (nachher) window.scrollTo(0, nachher.getBoundingClientRect().top - rueck.oben);
+    history.scrollRestoration = 'auto'; // gilt je Eintrag im Verlauf, der neue übernimmt sonst 'manual'
+  });
+  // Mit der Zurück-Taste stellt der Browser die Seite selbst ein, rechnet dabei aber mit der Höhe der Umsatzliste und
+  // landet zu weit oben. Bei aufgeklappter Zeile macht das deshalb die App (siehe rueckZeile).
+  document.addEventListener('click', (e) => {
+    if (zeileOffen !== null && e.target.closest('a[href^="#/transactions"]')) history.scrollRestoration = 'manual';
   });
   start();
 

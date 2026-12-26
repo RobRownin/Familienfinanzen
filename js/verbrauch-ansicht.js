@@ -252,54 +252,134 @@ window.VerbrauchAnsicht = function (h) {
     if (await dialog('Zähler löschen?', `<p><b>${esc(z.name)}</b> mit ${(z.staende || []).length} Zählerständen und allen Preisen.</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide. Umsätze bleiben. Bei einem Zählertausch musst du nicht löschen, tippe dafür den letzten Stand an.</p>`, 'Löschen')) tun(null, async () => { await S.zaehlerLoeschen(z.id); toast('Zähler gelöscht.'); });
   }
 
-  // Was ein neuer Stand bedeutet, sofort beim Tippen
-  function folge(z, neu, ohne) {
-    const vor = V.staende(z).filter((s) => s.datum < neu.datum && s.datum !== ohne).pop();
+  // Haken und Felder für einen Zählertausch, zu listePruefen() in verbrauch.js. el: umschließendes Element,
+  // r: Zeile mit r.tausch, paar: Stand davor und danach, zwischen denen getauscht wurde
+  const teil = (el, name) => el.querySelector(`[data-teil="${name}"]`);
+  const feldVon = (el, name) => el.querySelector(`[data-feld="${name}"]`);
+  const tauschHtml = `<label class="vb-haken" data-teil="tausch" hidden><input type="checkbox" data-tun="tausch"><span>Zähler wurde getauscht</span></label>
+        <div data-teil="tauschfelder" hidden>
+          <label>Getauscht am<input type="date" data-feld="t-datum"></label>
+          <div class="vb-paar"><label>Endstand alter Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-ende"></label><label>Anfang neuer Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-neu"></label></div>
+          <p class="muted small">Vorgegeben sind der letzte Stand davor und 0. Das ist eine Annahme: Was der alte Zähler danach noch gezählt hat, fehlt dann. Genauer wird es mit den Werten vom Tauschbeleg.</p>
+        </div>`;
+  function tauschSetzen(el, r, paar, an) {
+    if (!an) { delete r.tausch; return; }
+    const [a] = paar;
+    r.tausch = { datum: a.neu === undefined ? a.datum : V.plus(a.datum, 1), ende: V.danach(a), neu: 0 };
+    feldVon(el, 't-datum').value = r.tausch.datum;
+    feldVon(el, 't-ende').value = fuerFeld(r.tausch.ende);
+    feldVon(el, 't-neu').value = feldVon(el, 't-neu').dataset.wert = '0';
+  }
+  function tauschLesen(feld, r) {
+    r.tausch[{ 't-datum': 'datum', 't-ende': 'ende', 't-neu': 'neu' }[feld.dataset.feld]] = feld.type === 'date' ? feld.value : V.zahl(feld.value, true);
+    feld.dataset.wert = feld.value;
+  }
+  function tauschZeigen(el, r, paar) {
+    const auf = !!paar && !!r.tausch;
+    teil(el, 'tausch').hidden = !paar;
+    teil(el, 'tauschfelder').hidden = !auf;
+    // Verborgene Felder sind aus, sonst könnten sie das Speichern unsichtbar blockieren
+    for (const name of ['t-datum', 't-ende', 't-neu']) feldVon(el, name).disabled = !auf;
+    if (!auf) return;
+    // Am Tag der Ablesung getauscht: dann ist der abgelesene Stand der Anfang des neuen
+    const amEnde = r.tausch.datum === paar[1].datum;
+    feldVon(el, 't-neu').disabled = amEnde;
+    feldVon(el, 't-neu').value = amEnde ? fuerFeld(paar[1].stand) : feldVon(el, 't-neu').dataset.wert;
+  }
+
+  // Was der Stand vom Tag datum bedeutet, sofort beim Tippen. staende: alle, wie sie danach gespeichert wären,
+  // vor: letzte Ablesung davor
+  function folge(z, staende, datum, vor) {
     if (!vor) return '';
-    const mit = { ...z, staende: [...z.staende.filter((s) => s.datum !== ohne), neu] };
+    const mit = { ...z, staende };
     const andere = S.zaehler().map((x) => (x.id === z.id ? mit : x));
     const reihe = V.tage(mit, andere);
-    const s = V.summe(reihe, V.plus(vor.datum, 1), neu.datum);
+    const s = V.summe(reihe, V.plus(vor.datum, 1), datum);
     // Zum Vergleich der Schnitt aller Tage davor
     const alt = V.summe(reihe, '', vor.datum);
     const viel = alt && alt.tage > 25 && s.menge / s.tage > 4 * (alt.menge / alt.tage) && s.menge > 5;
     return `<b>${menge(z, s)}</b> in ${s.tage} ${s.tage === 1 ? 'Tag' : 'Tagen'}${s.kosten === null || s.ohnePreis ? '' : z.typ === 'garten' ? `, spart ${money(-s.kosten)}` : `, ${money(s.kosten)} mit Grundpreis`}${viel ? '<br><span class="neg">Viel mehr als sonst. Stimmt der Stand?</span>' : ''}`;
   }
 
-  // Alle Zähler in einem Rutsch, leere Felder bleiben aus.
+  // Alle Zähler in einem Rutsch, leere Felder bleiben aus. Geprüft wird jeder Zähler für sich wie eine Liste mit einer Zeile.
   async function standErfassen() {
     const alle = alleZaehler();
     const antwort = dialog('Zählerstand erfassen', `${datumFeld('datum', 'Abgelesen am', Z.heute(), bisHeute())}
-      ${alle.map((z, i) => `${zahlFeld(`stand${i}`, `${esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" id="vb-folge-${i}" role="status"></p>`).join('')}
+      ${alle.map((z, i) => `<div data-i="${i}">${zahlFeld(`stand${i}`, `${esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" role="status"></p>
+        <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch diesen Stand ersetzen</span></label>
+        ${tauschHtml}</div>`).join('')}
       ${alle.length > 1 ? '<p class="muted small">Was du nicht abgelesen hast, bleibt leer.</p>' : ''}`, 'Speichern');
-    const stand = (f, i) => ({ datum: f.elements.datum.value, stand: lesen(f.elements[`stand${i}`]) });
-    pruefen((f) => {
-      const { datum } = f.elements;
-      let gefuellt = 0;
-      alle.forEach((z, i) => {
-        const feld = f.elements[`stand${i}`];
-        const zeile = document.getElementById(`vb-folge-${i}`);
-        const vor = V.staende(z).filter((s) => s.datum < datum.value).pop();
-        zeile.textContent = vor ? `Letzter Stand: ${zahlen(V.danach(vor), 3)} am ${dateDE(vor.datum)}` : '';
-        if (!feld.value.trim()) return;
-        gefuellt++;
-        if (feld.validationMessage || !datum.value) return;
-        const fehler = V.fehler(z, stand(f, i));
-        feld.setCustomValidity(fehler);
-        if (fehler) zeile.innerHTML += `<br><span class="neg">${esc(fehler)}${/kleiner/.test(fehler) ? ' Zähler getauscht? Trage erst den Endstand des alten ein und tippe ihn dann in der Liste an.' : ''}</span>`;
-        else { const text = folge(z, stand(f, i)); if (text) zeile.innerHTML += `<br>${text}`; }
-      });
-      f.querySelector('[value=ok]').disabled = !gefuellt;
-    });
     const f = form();
+    const zeilen = alle.map(() => ({ roh: '' }));
+    let neu = []; // was gespeichert wird: [{ z, r }]
+    // Läuft vor pruefen(), damit dort schon der neue Stand gilt
+    f.addEventListener('input', (ev) => {
+      const el = ev.target.closest('[data-i]');
+      if (!el) return;
+      const r = zeilen[el.dataset.i];
+      if (ev.target.dataset.tun === 'ersetzen') r.ersetzen = ev.target.checked;
+      else if (ev.target.dataset.tun === 'tausch') tauschSetzen(el, r, r.paar, ev.target.checked);
+      else if (ev.target.dataset.feld) tauschLesen(ev.target, r);
+    }, true);
+    pruefen(() => {
+      const datum = f.elements.datum.value;
+      let falsch = false;
+      neu = [];
+      alle.forEach((z, i) => {
+        const el = f.querySelector(`[data-i="${i}"]`);
+        const feld = f.elements[`stand${i}`];
+        const zeile = el.querySelector('.vb-folge');
+        const r = Object.assign(zeilen[i], { datum, stand: lesen(feld) });
+        const vor = V.staende(z).filter((s) => s.datum < datum).pop();
+        const teile = vor ? [`Letzter Stand: ${zahlen(V.danach(vor), 3)} am ${dateDE(vor.datum)}`] : [];
+        const p = feld.value.trim() && datum && datum <= Z.heute() && !feld.validationMessage ? V.listePruefen(z, [r], Z.heute(), standText) : null;
+        const e = p ? p.zeilen[0] : {};
+        if (feld.value.trim() && !p) falsch = true; // unlesbar oder das Datum passt nicht, die Meldung kommt beim Speichern
+        r.paar = e.paar;
+        teil(el, 'ersetzen').hidden = !e.alt;
+        tauschZeigen(el, r, e.paar);
+        if (feld.validationMessage) teile.push(`<span class="neg">${esc(feld.validationMessage)}</span>`);
+        else if (e.da) teile.push('Für diesen Tag schon gespeichert.');
+        // Kein Fehler: Ohne Haken bleibt dieser Zähler, wie er ist, und die anderen lassen sich speichern
+        else if (e.alt && !r.ersetzen) teile.push(`${esc(e.fehler)} Das bleibt so, wenn du es nicht ersetzt.`);
+        else if (e.fehler) {
+          falsch = true;
+          feld.setCustomValidity(e.fehler);
+          teile.push(`<span class="neg">${esc(e.fehler)}${e.paar && !r.tausch ? ' Wurde der Zähler getauscht? Dann setze hier den Haken.' : ''}</span>`);
+        } else if (p) {
+          neu.push({ z, r });
+          teile.push(folge(z, p.staende, datum, vor));
+        }
+        zeile.innerHTML = teile.filter(Boolean).join('<br>');
+      });
+      f.querySelector('[value=ok]').disabled = !neu.length && !falsch;
+    });
+    // Der Grund steht schon in Rot am Zähler. Die Meldung des Browsers würde ihn und den Haken verdecken.
+    let gezeigt = false;
+    f.addEventListener('invalid', (ev) => {
+      const el = ev.target.closest('[data-i]');
+      if (!el) return;
+      ev.preventDefault();
+      if (gezeigt) return;
+      gezeigt = true;
+      setTimeout(() => { gezeigt = false; });
+      const haken = teil(el, 'tausch');
+      (haken.hidden ? ev.target : haken.querySelector('input')).focus({ preventScroll: true });
+      el.querySelector('.vb-folge').scrollIntoView({ block: 'center' });
+    }, true);
     const erstes = f.elements[`stand${Math.max(0, alle.findIndex((z) => z.id === gewaehlt))}`];
     if (erstes) erstes.focus();
-    const fd = await antwort;
-    if (!fd) return;
-    const neu = alle.map((z, i) => ({ z, stand: V.zahl(fd.get(`stand${i}`), true) })).filter((x) => !Number.isNaN(x.stand));
+    if (!await antwort) return;
     tun(null, async () => {
       try {
-        for (const { z, stand: s } of neu) await S.zaehlerAendern(z.id, (jetzt) => ({ staende: [...jetzt.staende.filter((x) => x.datum !== fd.get('datum')), { datum: fd.get('datum'), stand: s }] }));
+        // Noch einmal gegen den jetzigen Stand rechnen, er kann sich inzwischen geändert haben
+        for (const { z, r } of neu) {
+          await S.zaehlerAendern(z.id, (jetzt) => {
+            const p = V.listePruefen(jetzt, [r], Z.heute(), standText);
+            if (p.fehler) throw new Error(`${z.name}: Die Zählerstände haben sich inzwischen geändert. Bitte trage den Stand noch einmal ein.`);
+            return { staende: p.staende };
+          });
+        }
       } catch (e) { h.render(); throw e; } // ein Teil kann schon gespeichert sein
       jahr = '';
       toast(neu.length === 1 ? 'Zählerstand gespeichert.' : `${neu.length} Zählerstände gespeichert.`);
@@ -321,7 +401,8 @@ window.VerbrauchAnsicht = function (h) {
       if (!neu.datum || Number.isNaN(neu.stand) || f.elements.neu.validationMessage) return;
       const fehler = V.fehler(z, neu, datum);
       stand.setCustomValidity(fehler);
-      zeile.innerHTML = fehler ? `<span class="neg">${esc(fehler)}</span>` : folge(z, neu, datum);
+      const andere = V.staende(z).filter((s) => s.datum !== datum);
+      zeile.innerHTML = fehler ? `<span class="neg">${esc(fehler)}</span>` : folge(z, [...andere, neu], neu.datum, andere.filter((s) => s.datum < neu.datum).pop());
     });
     const fd = await antwort;
     if (!fd) return;
@@ -378,18 +459,11 @@ window.VerbrauchAnsicht = function (h) {
         <p class="small vb-meldung" role="status"></p>
         <button class="btn" type="button" data-tun="vorschlag" hidden></button>
         <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch den Stand aus der Liste ersetzen</span></label>
-        <label class="vb-haken" data-teil="tausch" hidden><input type="checkbox" data-tun="tausch"><span>Zähler wurde getauscht</span></label>
-        <div data-teil="tauschfelder" hidden>
-          <label>Getauscht am<input type="date" data-feld="t-datum"></label>
-          <div class="vb-paar"><label>Endstand alter Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-ende"></label><label>Anfang neuer Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-neu"></label></div>
-          <p class="muted small">Vorgegeben sind der letzte Stand davor und 0. Das ist eine Annahme: Was der alte Zähler danach noch gezählt hat, fehlt dann. Genauer wird es mit den Werten vom Tauschbeleg.</p>
-        </div>
+        ${tauschHtml}
         <button class="link link-edit" type="button" data-tun="weg" hidden></button>
       </li>`).join('')}</ul>`, 'Speichern', [['zurueck', 'Zurück zur Liste']]);
     const f = form();
     const li = [...f.querySelectorAll('.vb-liste > li')];
-    const teil = (el, name) => el.querySelector(`[data-teil="${name}"]`);
-    const feld = (el, name) => el.querySelector(`[data-feld="${name}"]`);
     const knopf = (el, name) => el.querySelector(`[data-tun="${name}"]`);
 
     function zeigen() {
@@ -414,14 +488,7 @@ window.VerbrauchAnsicht = function (h) {
         vorschlag.dataset.datum = e.vorschlag || '';
         vorschlag.textContent = e.vorschlag ? `${dateDE(e.vorschlag)} übernehmen` : '';
         teil(el, 'ersetzen').hidden = !e.alt;
-        teil(el, 'tausch').hidden = !e.paar;
-        teil(el, 'tauschfelder').hidden = !e.paar || !r.tausch;
-        // Am Tag der Ablesung getauscht: dann ist der Stand aus der Liste der Anfang des neuen
-        if (e.paar && r.tausch) {
-          const amEnde = r.tausch.datum === e.paar[1].datum;
-          feld(el, 't-neu').disabled = amEnde;
-          feld(el, 't-neu').value = amEnde ? fuerFeld(e.paar[1].stand) : feld(el, 't-neu').dataset.wert;
-        }
+        tauschZeigen(el, r, e.paar);
         const weg = knopf(el, 'weg');
         weg.hidden = !auf && !r.weg;
         weg.textContent = r.weg ? 'Doch übernehmen' : 'Zeile weglassen';
@@ -442,7 +509,7 @@ window.VerbrauchAnsicht = function (h) {
       const wert = ev.target.type === 'date' ? ev.target.value : V.zahl(ev.target.value, true);
       if (name === 'datum') { r.datum = wert; r.roh = ''; }
       else if (name === 'stand') r.stand = wert;
-      else { r.tausch[{ 't-datum': 'datum', 't-ende': 'ende', 't-neu': 'neu' }[name]] = wert; ev.target.dataset.wert = ev.target.value; }
+      else tauschLesen(ev.target, r);
       zeigen();
     });
     let zuletzt = -1;
@@ -452,7 +519,7 @@ window.VerbrauchAnsicht = function (h) {
         const ziel = offene.find((el) => Number(el.dataset.i) > zuletzt) || offene[0];
         zuletzt = Number(ziel.dataset.i);
         ziel.parentElement.scrollTop = ziel.offsetTop - ziel.parentElement.offsetTop;
-        feld(ziel, 'datum').focus({ preventScroll: true });
+        feldVon(ziel, 'datum').focus({ preventScroll: true });
         return;
       }
       const b = ev.target.closest('[data-tun]');
@@ -463,19 +530,11 @@ window.VerbrauchAnsicht = function (h) {
         case 'auf': r.offen = true; break;
         case 'weg': r.weg = !r.weg; break;
         case 'ersetzen': r.ersetzen = b.checked; break;
-        case 'vorschlag': r.datum = b.dataset.datum; feld(el, 'datum').value = r.datum; break;
-        case 'tausch': {
-          if (!b.checked) { delete r.tausch; break; }
-          const [a] = r.paar;
-          r.tausch = { datum: a.neu === undefined ? a.datum : V.plus(a.datum, 1), ende: V.danach(a), neu: 0 };
-          feld(el, 't-datum').value = r.tausch.datum;
-          feld(el, 't-ende').value = fuerFeld(r.tausch.ende);
-          feld(el, 't-neu').value = feld(el, 't-neu').dataset.wert = '0';
-          break;
-        }
+        case 'vorschlag': r.datum = b.dataset.datum; feldVon(el, 'datum').value = r.datum; break;
+        case 'tausch': tauschSetzen(el, r, r.paar, b.checked); break;
       }
       zeigen();
-      if (b.dataset.tun === 'auf') feld(el, 'datum').focus({ preventScroll: true });
+      if (b.dataset.tun === 'auf') feldVon(el, 'datum').focus({ preventScroll: true });
     });
     zeigen();
     return antwort;

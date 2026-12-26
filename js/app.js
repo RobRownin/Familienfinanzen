@@ -1270,6 +1270,7 @@
     const breite = karte.offsetWidth; // nach dem Blättern ist die alte Karte weg
     const lage = (el) => el.getBoundingClientRect().top;
     const oben = lage(karte);
+    const unten = karte.getBoundingClientRect().bottom;
     const zeileOben = offeneZeile && lage(offeneZeile);
     const { karte: name } = karte.dataset;
     blaettern(knopf, false);
@@ -1280,8 +1281,9 @@
     const zeile = offeneZeile && neu.querySelector('[data-zeile][aria-expanded=true]');
     let versetzt = zeile ? lage(zeile) - zeileOben : lage(neu) - oben;
     // Eine kürzere Liste soll nicht ganz nach oben aus dem Bild rutschen.
+    const mindestens = Math.min(200, unten);
     const ende = neu.getBoundingClientRect().bottom - versetzt;
-    if (ende < 200) versetzt -= 200 - ende;
+    if (ende < mindestens) versetzt -= mindestens - ende;
     if (Math.abs(versetzt) >= 1) stehenBleiben(Math.max(0, window.scrollY + versetzt));
     // Weit unten in der Liste ist die Überschrift mit dem Zeitraum nicht zu sehen.
     if (name === 'ausgaben' && lage(neu) < 56) toast(neu.querySelector('h2').textContent);

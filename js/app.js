@@ -956,21 +956,37 @@
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
       </section></div>
-      <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
+      <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelleOffen ? tabelle(a, zeilen) : ''}</details>
       ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
       <p class="muted small">Umbuchungen zwischen den Konten zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
   }
 
+  // Entsteht erst beim Aufklappen (siehe 'toggle'), bei hunderten Händlern dauert sie sonst jedes Mal mit.
+  // Ganze Euro ohne €, damit sechs Monate auf das Handy passen. Der genaue Betrag steht im title.
+  // Die Balken einer Zeile messen sich am höchsten Monat derselben Zeile, sonst sähe man bei kleinen Posten nichts.
   function tabelle(a, zeilen) {
     const werte = a.monate.map((m) => a.werte(m));
-    const reihe = (text, zahlen, klasse = '') => `<tr class="${klasse}"><td>${esc(text)}</td>${zahlen.map((v) => `<td class="num">${v ? money(v) : '–'}</td>`).join('')}<td class="num strong">${money(Math.round(zahlen.reduce((x, y) => x + y, 0) * 100) / 100)}</td></tr>`;
+    const luecken = a.monate.map((m) => a.stand.luecke(m));
+    const monate = a.monate.map(monthLabel);
+    const text = (v) => (Math.round(v) ? zahl0.format(Math.round(v)).replace('-', '−') : v ? '0' : '–');
+    const reihe = (name, zahlen, { klasse = '', farbe = () => '', balken = false } = {}) => {
+      const gesamt = Math.round(zahlen.reduce((x, y) => x + y, 0) * 100) / 100;
+      const max = Math.max(1, ...zahlen);
+      const zelle = (v, i) => `<td class="${farbe(v)} ${luecken[i] ? 'v-teil' : ''}"${v ? ` title="${esc(`${name}, ${monate[i]}: ${money(v)}`)}"` : ''}>${text(v)}${balken ? `<span class="mt-balken" aria-hidden="true">${v > 0 ? `<span data-stil="height:${((v / max) * 100).toFixed(1)}%"></span>` : ''}</span>` : ''}</td>`;
+      return `<tr class="${klasse}"><th scope="row">${esc(name)}<span class="mt-schmal ${farbe(gesamt)}">${money0(gesamt)}</span></th>${zahlen.map(zelle).join('')}<td class="mt-breit ${farbe(gesamt)}" title="${money(gesamt)}">${text(gesamt)}</td></tr>`;
+    };
+    // Die Jahreszahl steht nur, wo ein Jahr anfängt.
+    const kopf = (m, i) => `<th scope="col">${esc(monatKurz(m))}<span>${!i || m.endsWith('-01') ? m.slice(0, 4) : ''}</span>${luecken[i] ? `<span>${esc(luecken[i])}</span>` : ''}</th>`;
+    const summen = [['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um']] : [])];
     return `<div class="table-wrap">
-        <table class="table">
-          <thead><tr><th>Monat</th>${a.monate.map((m) => `<th class="num">${esc(monthLabel(m))}${a.stand.luecke(m) ? `<br>${esc(a.stand.luecke(m))}` : ''}</th>`).join('')}<th class="num">Summe</th></tr></thead>
-          <tbody>${[['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um']] : [])].map(([text, k]) => reihe(text, werte.map((w) => w[k]), 'strong')).join('')}
-          ${zeilen.map((z) => reihe(z.name, z.jeMonat)).join('')}</tbody>
+        <table class="monats-tabelle">
+          <thead><tr><th scope="col">in €<span class="mt-schmal">mit Summe</span></th>${a.monate.map(kopf).join('')}<th scope="col" class="mt-breit">Summe</th></tr></thead>
+          <tbody class="mt-summen">${summen.map(([name, k]) => reihe(name, werte.map((w) => w[k]), { klasse: `mt-${k}`, farbe: (v) => (k === 'fix' || k === 'flexibel' ? '' : wertFarbe(k, v)) })).join('')}</tbody>
+          ${zeilen.length ? `<tbody><tr class="mt-titel"><th scope="rowgroup" colspan="${a.monate.length + 2}"><span>Ausgaben nach ${nachHaendler ? 'Händler / Beschreibung' : 'Kategorie'}</span></th></tr>
+          ${zeilen.map((z) => reihe(z.name, z.jeMonat, { balken: true })).join('')}</tbody>` : ''}
         </table>
-      </div>`;
+      </div>
+      ${zeilen.length ? '<p class="muted small">Die Balken vergleichen die Monate innerhalb einer Zeile, der höchste Monat ist voll.</p>' : ''}`;
   }
 
   const MONATE = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' }));
@@ -1219,7 +1235,15 @@
   // Merken, was aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
   $view.addEventListener('toggle', (e) => {
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
-    if (e.target.id === 'tabelle' && e.target.isConnected) tabelleOffen = e.target.open;
+    if (e.target.id === 'tabelle' && e.target.isConnected) {
+      tabelleOffen = e.target.open;
+      if (tabelleOffen && !e.target.querySelector('table')) {
+        const y = window.scrollY;
+        render();
+        stehenBleiben(y);
+        $view.querySelector('#tabelle > summary').focus({ preventScroll: true });
+      }
+    }
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
     if (e.target.id === 'fix-frueher' && e.target.isConnected) fixFrueherOffen = e.target.open;
     if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;

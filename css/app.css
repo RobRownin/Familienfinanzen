@@ -275,6 +275,8 @@ button.bilanz-zeile { cursor: pointer; }
 .monat-kopf h1 { margin: 0; min-width: 128px; text-align: center; }
 .zeit-kopf { margin-bottom: 8px; }
 .zeit-kopf h2 { margin: 0; min-width: 150px; text-align: center; font-size: 17px; }
+.ausgaben-kopf { max-width: 420px; margin: 16px -10px 8px; }
+.ausgaben-kopf h2 { flex: 1; min-width: 0; text-wrap: balance; } /* die Pfeile bleiben beim Blättern am selben Platz */
 .monat-kopf .link { margin-left: auto; min-height: 44px; }
 .blaettern { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }
 .blaettern svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

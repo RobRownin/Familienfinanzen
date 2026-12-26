@@ -44,6 +44,139 @@ window.Verbrauch = (function () {
     return '';
   }
 
+  // ---------- Liste mit Ständen einfügen ----------
+  const MONATE = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
+  // „30.09.2023“, „30. Sep. 23“, „30. September 2023“ oder „2023-09-30“ am Anfang der Zeile: [Datum, Rest]. Datum leer, wenn unlesbar
+  function datumLesen(text) {
+    const s = text.trim();
+    const iso = s.match(/^(\d{4})-(\d\d)-(\d\d)(?!\d)/);
+    const m = iso || s.match(/^(\d{1,2})\.\s*(\d{1,2}|[a-zä]{3,9})\.?\s*((?:19|20)\d\d|\d\d)(?![\d.,])/i);
+    if (!m) return ['', s];
+    const kurz = m[2].toLowerCase().slice(0, 3).replace(/^(mrz|mar)$/, 'mär');
+    const monat = /^\d/.test(m[2]) ? Number(m[2]) : MONATE.indexOf(kurz) + 1;
+    const d = iso ? m[0] : `${m[3].length === 2 ? '20' : ''}${m[3]}-${String(monat).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return [gibtEs(d) ? d : '', s.slice(m[0].length)];
+  }
+  const gibtEs = (d) => !Number.isNaN(nr(d)) && datum(nr(d)) === d; // kein 31. Juni
+  // Erste Zahl, danach dürfen Einheit oder weitere Spalten folgen
+  function standLesen(text) {
+    const s = text.trim().replace(/^[;:=|]\s*/, '');
+    const m = s.match(/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?(?![\d.,])/) || s.match(/^\d[\d.,]*/);
+    return m ? zahl(m[0], true) : NaN;
+  }
+  // Je Zeile Datum und Stand, auch aus Excel kopiert (Spalten mit Tab, weitere Spalten zählen nicht).
+  // Zeilen ohne Datum und Stand fallen weg, z. B. die Überschrift. Neueste zuerst wird umgedreht.
+  function listeLesen(text) {
+    const zeilen = [];
+    for (const roh of text.split(/\r?\n/)) {
+      const spalten = roh.split('\t');
+      const tab = spalten.length > 1;
+      if (!/\d/.test(tab ? spalten[0] + spalten[1] : roh)) continue;
+      const [d, rest] = datumLesen(tab ? spalten[0] : roh);
+      zeilen.push({ roh: (tab ? spalten.slice(0, 2).join(' ') : roh).trim(), datum: d, stand: tab || d ? standLesen(tab ? spalten[1] : rest) : NaN });
+    }
+    const daten = zeilen.map((z) => z.datum).filter(Boolean);
+    const faellt = daten.filter((d, i) => i && d < daten[i - 1]).length;
+    return faellt > (daten.length - 1) / 2 ? zeilen.reverse() : zeilen;
+  }
+
+  // Die längste Reihe von Zeilen, deren Datum steigt. Was nicht dazugehört, hat vermutlich ein falsches Datum.
+  function inReihe(zeilen) {
+    const beste = [];
+    zeilen.forEach((z, i) => {
+      const vor = beste.filter((b, k) => zeilen[k].datum < z.datum).reduce((a, b) => (b.length > a.length ? b : a), []);
+      beste[i] = [...vor, z];
+    });
+    return new Set(beste.reduce((a, b) => (b.length > a.length ? b : a), []));
+  }
+
+  // Was beim Einfügen herauskommt. zeilen: [{ roh, datum, stand, weg, ersetzen, tausch: { datum, ende, neu } }]
+  // Ergebnis: { staende, neu, fehler, zeilen }, zeilen in derselben Reihenfolge mit
+  //   fehler (so nicht speicherbar), hinweis (nur ansehen), da (schon gespeichert), menge und tage seit dem Stand davor,
+  //   vorschlag (Datum), alt (gespeicherter Stand desselben Tages), paar: [davor, danach], wenn der Stand fällt
+  function listePruefen(z, zeilen, heute, zeigen) {
+    const erg = new Map(zeilen.map((r) => [r, {}]));
+    const e = (r) => erg.get(r);
+    const lesbar = zeilen.filter((r) => {
+      if (r.weg) return false;
+      if (!r.datum) e(r).fehler = r.roh ? `Datum nicht lesbar: „${r.roh}“` : 'Datum fehlt.';
+      else if (Number.isNaN(r.stand)) e(r).fehler = 'Stand fehlt oder ist nicht lesbar.';
+      else if (r.datum > heute) e(r).fehler = 'Das Datum liegt in der Zukunft.';
+      return !e(r).fehler;
+    });
+
+    // Falsches oder doppeltes Datum innerhalb der Liste
+    const reihe = inReihe(lesbar);
+    const gut = [...reihe];
+    for (const r of lesbar.filter((x) => !reihe.has(x))) {
+      const gleich = gut.find((x) => x.datum === r.datum);
+      if (gleich && gleich.stand === r.stand) { e(r).da = 'Steht doppelt in der Liste.'; continue; }
+      const i = lesbar.indexOf(r);
+      const vor = lesbar.slice(0, i).reverse().find((x) => reihe.has(x));
+      const nach = lesbar.slice(i).find((x) => reihe.has(x));
+      // Ein Jahr daneben ist der häufigste Tippfehler
+      e(r).vorschlag = [-1, 1].map((n) => `${Number(r.datum.slice(0, 4)) + n}${r.datum.slice(4)}`)
+        .find((d) => gibtEs(d) && d <= heute && (!vor || d > vor.datum) && (!nach || d < nach.datum) && (vor || nach));
+      if (!gleich && !fehler({ staende: gut }, r)) { // vielleicht nur anders sortiert
+        gut.push(r);
+        if (e(r).vorschlag) e(r).hinweis = 'Das Datum fällt aus der Reihe. Stimmt das Jahr?';
+        continue;
+      }
+      e(r).fehler = gleich ? `Das Datum gibt es in der Liste schon, mit dem Stand ${zeigen(gleich)}.` : 'Das Datum passt nicht zu den Zeilen davor und danach.';
+    }
+
+    // Mit den gespeicherten Ständen zusammenführen
+    const alle = new Map(staende(z).map((s) => [s.datum, { ...s }]));
+    const von = new Map(); // Datum → Zeile
+    for (const r of gut) {
+      const alt = alle.get(r.datum);
+      if (alt && alt.stand === r.stand) { e(r).da = 'Schon gespeichert.'; continue; }
+      if (alt) {
+        e(r).alt = alt;
+        if (!r.ersetzen) { e(r).fehler = `Für diesen Tag ist schon ${zeigen(alt)} gespeichert.`; continue; }
+      }
+      alle.set(r.datum, { ...alt, datum: r.datum, stand: r.stand });
+      von.set(r.datum, r);
+    }
+    const liste = sortiert([...alle.values()], 'datum');
+    const ergebnis = new Map(liste.map((s) => [s.datum, s]));
+    const abschnitte = [];
+    for (let i = 1; i < liste.length; i++) {
+      const [a, b] = [liste[i - 1], liste[i]];
+      const r = von.get(b.datum) || von.get(a.datum);
+      let menge = b.stand - danach(a);
+      if (menge < 0 && r) {
+        e(r).paar = [a, b];
+        const t = r.tausch;
+        if (!t) e(r).fehler = r.datum === b.datum ? `Kleiner als der Stand davor (${zeigen({ stand: danach(a) })} am ${zeigen(a, true)}).` : `Größer als der gespeicherte Stand danach (${zeigen(b)} am ${zeigen(b, true)}).`;
+        else {
+          const amEnde = t.datum === b.datum; // dann ist der abgelesene Stand schon der Anfang des neuen
+          const start = amEnde ? b.stand : t.neu;
+          if (!t.datum || t.datum < a.datum || t.datum > b.datum || (t.datum === a.datum && a.neu !== undefined)) e(r).fehler = `Der Tausch muss zwischen dem ${zeigen(a, true)} und dem ${zeigen(b, true)} liegen.`;
+          else if (Number.isNaN(t.ende) || t.ende < danach(a)) e(r).fehler = `Der Endstand des alten Zählers muss mindestens ${zeigen({ stand: danach(a) })} sein.`;
+          else if (Number.isNaN(start) || start > b.stand) e(r).fehler = `Der Anfangsstand des neuen Zählers darf höchstens ${zeigen(b)} sein.`;
+          else {
+            menge = t.ende - danach(a) + b.stand - start;
+            // Aus ergebnis nehmen: am selben Tag kann schon der Tausch davor eingetragen sein
+            ergebnis.set(t.datum, { ...ergebnis.get(t.datum), datum: t.datum, stand: t.ende, neu: start });
+          }
+        }
+      }
+      abschnitte.push({ r: von.get(b.datum), menge, tage: nr(b.datum) - nr(a.datum) });
+    }
+    // Viel mehr je Tag als davor, danach und im Mittel: meist ein falsches Datum oder ein Tippfehler
+    const jeTag = abschnitte.map((x) => x.menge / x.tage);
+    const mitte = [...jeTag].sort((a, b) => a - b)[Math.floor((jeTag.length - 1) / 2)];
+    abschnitte.forEach(({ r, menge, tage: n }, i) => {
+      if (!r || e(r).fehler || menge < 0) return;
+      Object.assign(e(r), { menge, tage: n });
+      const rundum = [mitte, jeTag[i - 1], jeTag[i + 1]].filter((v) => v !== undefined);
+      if (jeTag.length > 2 && menge > 5 && rundum.every((v) => jeTag[i] > 4 * v)) e(r).hinweis ||= 'Viel mehr je Tag als sonst. Stimmen Datum und Stand?';
+    });
+    const ergebnisse = zeilen.map(e);
+    return { staende: sortiert([...ergebnis.values()], 'datum'), neu: von.size, fehler: ergebnisse.filter((x) => x.fehler).length, zeilen: ergebnisse };
+  }
+
   // Verbrauch und Kosten je Tag, lückenlos vom Tag nach dem ersten bis zum letzten Stand. Zwischen zwei Ständen
   // ist jeder Tag gleich. kwh und kosten sind null, solange kein Preis gilt (bei Strom gibt es kwh immer).
   function tage(z, alle) {
@@ -129,5 +262,5 @@ window.Verbrauch = (function () {
     };
   }
 
-  return { TYPEN, zahl, plus, staende, preise, danach, fehler, tage, summe, vorjahr, gruppen, abgleich };
+  return { TYPEN, zahl, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gruppen, abgleich };
 })();

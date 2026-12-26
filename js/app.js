@@ -40,7 +40,8 @@
     if (!markenJe.has(t)) markenJe.set(t, [window.Rules.istPaypal(t) && 'PayPal', window.Rules.istAmazon(t) && 'Amazon'].filter(Boolean));
     return markenJe.get(t);
   }
-  const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
+  const zeichen = (m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`;
+  const markenZeichen = (t) => marken(t).map(zeichen).join('');
 
   const NAMENSFELD = 'Händler / Auftraggeber / Beschreibung';
   // Überschrift eines Umsatzes: der eigene Text, sonst der Händler, sonst der Text der Bank.
@@ -83,10 +84,10 @@
   let zeitraum = 6; // Auswertung: Anzahl Monate oder ein Jahr als Text, bleibt beim Seitenwechsel stehen
   let versatz = 0; // Auswertung: so viele Abschnitte (z. B. je 3 Monate) vor dem neuesten, bleibt beim Seitenwechsel stehen
   let auswKonto = ''; // Auswertung: gewähltes Konto, leer = alle zusammen, bleibt beim Seitenwechsel stehen
-  let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
+  let gruppe = 'kategorie'; // Auswertung: Ausgaben nach 'kategorie', nach 'haendler' oder nur 'Amazon', bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
-  // Beim Wechsel zu „Umsätze“ aufgeklappte Zeile: { k, oben: Abstand zum Bildschirmrand, alle: ganze Liste gezeigt }.
+  // Beim Wechsel zu „Umsätze“ aufgeklappte Zeile: { k (null bei Amazon), oben: Abstand zum Bildschirmrand, alle: ganze Liste gezeigt }.
   // Bei der Rückkehr steht sie wieder offen an derselben Stelle, für den nächsten Monat.
   let rueckZeile = null;
   let alleZeilen = false; // lange Händlerliste ganz zeigen
@@ -113,9 +114,10 @@
     return !s || felder.some((x) => (x || '').toLowerCase().includes(s) || window.Rules.enthaeltLocker(x, s));
   }
   // Umschalter „Alle“/„PayPal“/„Amazon“. Zeigt nur Zeichen, die in alle vorkommen, die Zahlen zählen in txs.
+  const MARKEN = ['PayPal', 'Amazon'];
   const mitMarke = (txs, m = nurMarke) => (m ? txs.filter((t) => marken(t).includes(m)) : txs);
   function markenWahl(alle, txs = alle) {
-    const da = ['PayPal', 'Amazon'].filter((m) => m === nurMarke || mitMarke(alle, m).length);
+    const da = MARKEN.filter((m) => m === nurMarke || mitMarke(alle, m).length);
     if (!da.length) return '';
     return `<div class="seg seg-marken" role="group" aria-label="Umsätze filtern">${['', ...da].map((m) => `<button type="button" class="${m === nurMarke ? 'active' : ''}" data-marke="${m}" aria-pressed="${m === nurMarke}">${m || 'Alle'} (${mitMarke(txs, m).length})</button>`).join('')}</div>`;
   }
@@ -180,8 +182,8 @@
   };
   const gesetzt = () => Object.keys(FILTER).filter((k) => filter[k] && FILTER[k][1](filter[k]));
   const imFilter = () => { const an = gesetzt(); return S.transactions().filter((t) => an.every((k) => FILTER[k][0](t, filter[k]))); };
-  // Umsätze eines Monats, auf Wunsch nur von einem Konto, einer Art (siehe ARTEN), Kategorie oder einem Händler (siehe haendlerVon)
-  const umsatzLink = (m, konto, art, kategorie, haendler) => `#/transactions?m=${m}${Object.entries({ konto: konto && konto.id, art, kategorie, haendler }).map(([k, v]) => (v ? `&amp;${k}=${encodeURIComponent(v)}` : '')).join('')}`;
+  // Umsätze eines Monats, auf Wunsch nur von einem Konto, einer Art (siehe ARTEN), Kategorie, einem Händler (siehe haendlerVon) oder mit einem Zeichen (siehe MARKEN)
+  const umsatzLink = (m, konto, art, kategorie, haendler, marke) => `#/transactions?m=${m}${Object.entries({ konto: konto && konto.id, art, kategorie, haendler, marke }).map(([k, v]) => (v ? `&amp;${k}=${encodeURIComponent(v)}` : '')).join('')}`;
 
   function filterFelder() {
     const monate = [...new Set(S.transactions().map((t) => monthKey(t.date)))].sort().reverse();
@@ -889,12 +891,16 @@
     return `<span class="${d > 0 ? 'neg' : 'pos'}">${zeichen}${money0(Math.abs(d))}${prozent && prozent < 1000 ? ` (${zeichen}${prozent} %)` : ''}</span>`;
   }
 
-  // Ausgaben nach Kategorie oder Händler, die größten zuerst
+  // Ausgaben nach Kategorie oder Händler, die größten zuerst, oder nur die mit dem Amazon-Zeichen
   // mitPfeilen: setzt die Pfeile zum Blättern um eine Überschrift
   function rangliste(a, mitPfeilen) {
-    const schluessel = (t) => (nachHaendler ? haendlerVon(t) : t.category || K.OHNE);
+    const mitAmazon = mitMarke(a.alle, 'Amazon').length > 0;
+    if (gruppe === 'Amazon' && !mitAmazon) gruppe = 'kategorie'; // z. B. nach dem Löschen oder einem Backup
+    const nurAmazon = gruppe === 'Amazon';
+    const nachHaendler = gruppe === 'haendler';
+    const schluessel = (t) => (nurAmazon ? 'Amazon' : nachHaendler ? haendlerVon(t) : t.category || K.OHNE);
     const name = (k, v) => (nachHaendler ? haendlerName(k, v) : k);
-    const ausgaben = (monate) => monate.flatMap((m) => a.jeMonat.get(m) || []).filter((t) => K.istAusgabe(t));
+    const ausgaben = (monate) => mitMarke(monate.flatMap((m) => a.jeMonat.get(m) || []).filter((t) => K.istAusgabe(t)), nurAmazon ? 'Amazon' : '');
     const schnitt = (txs, monate) => ausgabenSumme(txs.filter((t) => monate.includes(monthKey(t.date)))) / monate.length;
     const davor = groupBy(ausgaben(a.vorher), schluessel);
     const zeilen = [...groupBy(ausgaben(a.monate), schluessel)].map(([k, v]) => ({
@@ -907,20 +913,26 @@
     const GRENZE = 15;
     // Eine aufgeklappte Zeile bleibt sichtbar, auch wenn sie im neuen Zeitraum weiter unten steht.
     const sichtbar = alleZeilen || zeilen.length <= GRENZE + 3 ? zeilen : zeilen.filter((z, i) => i < GRENZE || z.k === zeileOffen);
-    const dim = (wert, text) => `<button type="button" class="${wert === nachHaendler ? 'active' : ''}" data-dim="${wert ? 'merchant' : 'category'}" aria-pressed="${wert === nachHaendler}">${text}</button>`;
+    const dim = (wert, text) => `<button type="button" class="${wert === gruppe ? 'active' : ''}" data-dim="${wert}" aria-pressed="${wert === gruppe}">${text}</button>`;
+    const schnittZeile = (z) => (z.schnitt === null ? '' : `<span class="tx-sub"><span>Ø ${money0(z.schnitt)} / Monat</span>${z.vorher === null ? '' : veraenderung(z.schnitt, z.vorher)}</span>`);
     const zeile = (z) => {
       const offen = z.k === zeileOffen;
       return `<li><button class="tx tx-btn rang" type="button" data-zeile="${esc(z.k)}" aria-expanded="${offen}">
           <span class="tx-main"><span class="tx-merchant">${esc(z.name)}</span><span class="tx-amount">${money0(z.summe)}</span></span>
           <span class="rang-balken" aria-hidden="true"><span data-stil="width:${((Math.max(0, z.summe) / groesste) * 100).toFixed(2)}%"></span></span>
-          ${z.schnitt === null ? '' : `<span class="tx-sub"><span>Ø ${money0(z.schnitt)} / Monat</span>${z.vorher === null ? '' : veraenderung(z.schnitt, z.vorher)}</span>`}
+          ${schnittZeile(z)}
         </button>${offen ? details(z) : ''}</li>`;
     };
+    // Amazon ist nur eine Zeile, ihre Monate stehen deshalb immer da.
+    const amazonZeile = (z) => `<li><div class="tx rang rang-fest">
+          <span class="tx-main"><span class="tx-merchant">${zeichen('Amazon')}${esc(z.name)}</span><span class="tx-amount">${money0(z.summe)}</span></span>
+          ${schnittZeile(z)}
+        </div>${details(z)}</li>`;
     // Ein Monat mit Umsätzen führt zu genau diesen unter „Umsätze“.
     const monatZeile = (z, m, betrag, max) => {
       const luecke = a.stand.luecke(m);
       const inhalt = `<span>${esc(monthLabel(m))}</span><span class="rang-balken"><span data-stil="width:${((Math.max(0, betrag) / max) * 100).toFixed(2)}%"></span></span><span class="num">${luecke === 'keine Daten' ? '–' : money0(betrag)}</span>`;
-      const ziel = z.txs.some((t) => monthKey(t.date) === m) && umsatzLink(m, a.konto, 'ausgaben', ...(nachHaendler ? ['', z.k] : [z.k]));
+      const ziel = z.txs.some((t) => monthKey(t.date) === m) && umsatzLink(m, a.konto, 'ausgaben', ...(nurAmazon ? ['', '', 'Amazon'] : nachHaendler ? ['', z.k] : [z.k]));
       return `<li class="${luecke ? 'v-teil' : ''}">${ziel ? `<a href="${ziel}">${inhalt}<span class="rang-pfeil" aria-hidden="true">›</span></a>` : `<div>${inhalt}</div>`}</li>`;
     };
     const details = (z) => {
@@ -935,9 +947,9 @@
     return `
       <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
       <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h2>Ausgaben · ${esc(spanne(a.monate))}</h2>`)}</div>
-      <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
+      <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim('kategorie', 'Kategorien')}${dim('haendler', 'Händler')}${mitAmazon ? dim('Amazon', 'Amazon') : ''}</div>
       <p class="muted small">${a.vorher.length ? `Veränderung: Ø ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
-      ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
+      ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(nurAmazon ? amazonZeile : zeile).join('')}</ul>` : `<p>Keine ${nurAmazon ? 'Amazon-Ausgaben' : 'Ausgaben'} in diesem Zeitraum.</p>`}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
       </section></div>
       <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
@@ -1339,7 +1351,7 @@
       verlaufMonat = '';
       selektor = '#ausw-zeitraum';
     } else if (d.dim) {
-      nachHaendler = d.dim === 'merchant';
+      gruppe = d.dim;
       zeileOffen = null;
       alleZeilen = false;
       selektor = `[data-dim="${d.dim}"]`;
@@ -1952,8 +1964,10 @@
     rc.textContent = open;
   }
 
+  // In der Auswertung gerade aufgeklappte Zeile, die von Amazon ist es immer
+  const reihe = () => $view.querySelector(zeileOffen === null ? '.rang-fest' : `[data-zeile="${CSS.escape(zeileOffen)}"]`);
+
   window.addEventListener('hashchange', () => {
-    const reihe = () => (zeileOffen === null ? null : $view.querySelector(`[data-zeile="${CSS.escape(zeileOffen)}"]`));
     const vorher = reihe();
     const zeile = vorher && { k: zeileOffen, oben: vorher.getBoundingClientRect().top, alle: alleZeilen };
     zuruecksetzen();
@@ -1961,12 +1975,13 @@
     const [, m, art] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|ausgaben|fix|flexibel))?$/) || [];
     monat = m || '';
     artFilter = art || '';
-    // Umsätze eines Monats: #/transactions?m=2026-11, auch mit &konto=…, &art=…, &kategorie=…, &haendler=…. Füllt den Filter vor.
+    // Umsätze eines Monats: #/transactions?m=2026-11, auch mit &konto=…, &art=…, &kategorie=…, &haendler=…, &marke=…. Füllt den Filter vor.
     // Kontostand eines Kontos: #/reports?ziel=kontostand&konto=…
     const [seite, angaben] = location.hash.split('?');
     const wert = (k) => new URLSearchParams(angaben).get(k) || '';
     const konto = (S.accounts().find((x) => x.id === wert('konto')) || { id: '' }).id;
     if (seite === '#/transactions' && /^\d{4}-\d{2}$/.test(wert('m'))) filter = { ...KEIN_FILTER, zeit: wert('m'), konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
+    if (seite === '#/transactions' && MARKEN.includes(wert('marke'))) nurMarke = wert('marke');
     if (seite === '#/reports' && konto) auswKonto = konto;
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;
@@ -1987,7 +2002,7 @@
   // Mit der Zurück-Taste stellt der Browser die Seite selbst ein, rechnet dabei aber mit der Höhe der Umsatzliste und
   // landet zu weit oben. Bei aufgeklappter Zeile macht das deshalb die App (siehe rueckZeile).
   document.addEventListener('click', (e) => {
-    if (zeileOffen !== null && e.target.closest('a[href^="#/transactions"]')) history.scrollRestoration = 'manual';
+    if (reihe() && e.target.closest('a[href^="#/transactions"]')) history.scrollRestoration = 'manual';
   });
   start();
 

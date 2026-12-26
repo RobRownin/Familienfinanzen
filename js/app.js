@@ -1276,14 +1276,15 @@
     }
   });
 
-  // Anderer Monat in der Übersicht oder anderer Zeitraum in der Auswertung. Filter und aufgeklappte
+  // Anderer Monat in der Übersicht, anderer Zeitraum in der Auswertung oder anderes Jahr beim Verbrauch. Filter und aufgeklappte
   // Kategorie bleiben, damit sie sich vergleichen lassen.
   function blaettern(knopf, fokus = true) {
     const y = window.scrollY;
     const oben = knopf.getBoundingClientRect().top;
-    const { blaettern: richtung, monat: ziel, abschnitt } = knopf.dataset;
+    const { blaettern: richtung, monat: ziel, abschnitt, jahr } = knopf.dataset;
     const kopf = knopf.closest('.ausgaben-kopf') ? '.ausgaben-kopf ' : ''; // die Pfeile gibt es in der Auswertung zweimal
-    if (abschnitt === undefined) monat = ziel;
+    if (jahr) verbrauch.jahrZeigen(jahr);
+    else if (abschnitt === undefined) monat = ziel;
     else {
       if (typeof zeitraum === 'string') zeitraum = abschnitt; else versatz = Number(abschnitt);
       verlaufMonat = '';
@@ -1295,7 +1296,7 @@
     stehenBleiben(neu && kopf ? Math.max(0, window.scrollY + neu.getBoundingClientRect().top - oben) : y);
   }
 
-  // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme und Ausgaben in der Auswertung)
+  // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme und Ausgaben in der Auswertung, Verbrauch)
   // blättert wie die Pfeile: nach links zum nächsten Monat oder Zeitraum, nach rechts zum vorigen. Senkrecht scrollt der Browser weiter selbst (touch-action in app.css).
   let wisch = null; // laufende Geste
   let gewischt = false; // nach dem Wischen soll der Finger nichts antippen

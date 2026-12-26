@@ -180,8 +180,8 @@
   };
   const gesetzt = () => Object.keys(FILTER).filter((k) => filter[k] && FILTER[k][1](filter[k]));
   const imFilter = () => { const an = gesetzt(); return S.transactions().filter((t) => an.every((k) => FILTER[k][0](t, filter[k]))); };
-  // Umsätze eines Monats, auf Wunsch nur von einem Konto, einer Art (siehe ARTEN), Kategorie oder einem Händler (siehe haendlerVon)
-  const umsatzLink = (m, konto, art, kategorie, haendler) => `#/transactions?m=${m}${Object.entries({ konto: konto && konto.id, art, kategorie, haendler }).map(([k, v]) => (v ? `&amp;${k}=${encodeURIComponent(v)}` : '')).join('')}`;
+  // Umsätze eines Monats oder mehrerer (bis = letzter Monat), auf Wunsch nur von einem Konto, einer Art (siehe ARTEN), Kategorie oder einem Händler (siehe haendlerVon)
+  const umsatzLink = (m, konto, art, kategorie, haendler, bis) => `#/transactions?m=${m}${Object.entries({ bis, konto: konto && konto.id, art, kategorie, haendler }).map(([k, v]) => (v ? `&amp;${k}=${encodeURIComponent(v)}` : '')).join('')}`;
 
   function filterFelder() {
     const monate = [...new Set(S.transactions().map((t) => monthKey(t.date)))].sort().reverse();
@@ -938,12 +938,13 @@
       const ziel = z.txs.some((t) => monthKey(t.date) === m) && umsatzLink(m, a.konto, 'ausgaben', ...(nachHaendler ? ['', z.k] : [z.k]));
       return `<li class="${luecke ? 'v-teil' : ''}">${ziel ? `<a href="${ziel}">${inhalt}<span class="rang-pfeil" aria-hidden="true">›</span></a>` : `<div>${inhalt}</div>`}</li>`;
     };
+    // Darüber: alle Umsätze des gezeigten Zeitraums auf einmal
+    const gesamtZeile = (z) => `<li class="rang-gesamt"><a href="${umsatzLink(a.monate[0], a.konto, 'ausgaben', ...(nachHaendler ? ['', z.k] : [z.k, '']), a.monate[a.monate.length - 1])}"><span>Gesamt</span><span>${z.txs.length} ${z.txs.length === 1 ? 'Umsatz' : 'Umsätze'}</span><span class="num">${money0(z.summe)}</span><span class="rang-pfeil" aria-hidden="true">›</span></a></li>`;
     const details = (z) => {
       const max = Math.max(1, ...z.jeMonat);
       return `<div class="rang-details">
-          <h3>Verlauf</h3>
-          <p class="muted small">Monat antippen, um seine Umsätze zu sehen.</p>
-          <ul class="rang-monate">${a.monate.map((m, i) => monatZeile(z, m, z.jeMonat[i], max)).join('')}</ul>
+          <p class="muted small">Antippen zeigt die Umsätze.</p>
+          <ul class="rang-monate">${a.monate.length > 1 ? gesamtZeile(z) : ''}${a.monate.map((m, i) => monatZeile(z, m, z.jeMonat[i], max)).join('')}</ul>
         </div>`;
     };
     // Die Tabelle steht außerhalb vom .wisch-feld, sie scrollt selbst seitwärts.
@@ -1977,11 +1978,14 @@
     monat = m || '';
     artFilter = art || '';
     // Umsätze eines Monats: #/transactions?m=2026-11, auch mit &konto=…, &art=…, &kategorie=…, &haendler=…. Füllt den Filter vor.
+    // Mit &bis=2026-12 sind es alle Monate von m bis dahin.
     // Kontostand eines Kontos: #/reports?ziel=kontostand&konto=…
     const [seite, angaben] = location.hash.split('?');
     const wert = (k) => new URLSearchParams(angaben).get(k) || '';
     const konto = (S.accounts().find((x) => x.id === wert('konto')) || { id: '' }).id;
-    if (seite === '#/transactions' && /^\d{4}-\d{2}$/.test(wert('m'))) filter = { ...KEIN_FILTER, zeit: wert('m'), konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
+    const istMonat = (x) => /^\d{4}-\d{2}$/.test(x);
+    const zeit = istMonat(wert('bis')) ? { zeit: 'eigen', von: `${wert('m')}-01`, bis: monatsende(wert('bis')) } : { zeit: wert('m') };
+    if (seite === '#/transactions' && istMonat(wert('m'))) filter = { ...KEIN_FILTER, ...zeit, konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
     if (seite === '#/reports' && konto) auswKonto = konto;
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;

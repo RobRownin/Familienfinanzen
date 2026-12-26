@@ -67,9 +67,9 @@ window.VerbrauchAnsicht = function (h) {
     // Die Ersparnis des Gartenzählers steckt schon in den Kosten des Wassers.
     const zusammen = summen.filter(({ z, s }) => s && z.typ !== 'garten' && s.kosten !== null);
     const i = jahre.indexOf(j);
-    const zu = (richtung, ziel) => pfeil(richtung, ziel ? `data-vb="jahr" data-jahr="${ziel}"` : 'disabled', ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
+    const zu = (richtung, ziel) => pfeil(richtung, `data-blaettern="${richtung}" ${ziel ? `data-jahr="${ziel}"` : 'disabled'}`, ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
     return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${zu('zurueck', jahre[i - 1])}<h2 aria-live="polite">${j}</h2>${zu('vor', jahre[i + 1])}</div></div>
-      <ul class="tx-list">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx tx-main vb-summe"><span>Zusammen</span><span>${money0(zusammen.reduce((a, { s }) => a + s.kosten, 0))}</span></li>` : ''}</ul>`;
+      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx tx-main vb-summe"><span>Zusammen</span><span>${money0(zusammen.reduce((a, { s }) => a + s.kosten, 0))}</span></li>` : ''}</ul></div>`;
   }
 
   // Balken je Monat, blass daneben das Vorjahr. Größen stehen in data-stil, siehe render() in app.js.
@@ -82,7 +82,7 @@ window.VerbrauchAnsicht = function (h) {
       return { m, s, v: v && v.tage === Z.tageIm(davor) ? v : null, teil: !!s && s.tage < Z.tageIm(m) };
     });
     const mitWert = daten.filter((d) => d.s);
-    if (!mitWert.length) return `<h2>${esc(z.name)} ${j}</h2>${wahl([], z)}<p class="muted">Für ${j} gibt es hier noch keinen Verbrauch.</p>`;
+    if (!mitWert.length) return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate"><div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2></div><p class="muted">Für ${j} gibt es hier noch keinen Verbrauch.</p></section></div>`;
     // Fehlt in einem Monat der Brennwert, gilt für das ganze Diagramm m³.
     const alleS = daten.flatMap((d) => [d.s, d.v]).filter(Boolean);
     const kwh = z.typ === 'strom' || (z.typ === 'gas' && alleS.every((s) => s.kwh !== null));
@@ -109,7 +109,7 @@ window.VerbrauchAnsicht = function (h) {
     const knopf = (an, name) => `<button type="button" class="${an === inEuro ? 'active' : ''}" data-vb="einheit" data-euro="${an ? 1 : ''}" aria-pressed="${an === inEuro}">${name}</button>`;
     const feld = (s, f) => (s ? f(s) : '–');
     const mengeText = (s) => zahlen(kwh ? s.kwh : s.menge, stellen);
-    return `<section class="verlauf vb-karte" aria-label="${esc(z.name)} je Monat">
+    return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate" aria-label="${esc(z.name)} je Monat">
         <div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2><div class="seg" role="group" aria-label="Einheit">${knopf(false, einheit)}${knopf(true, z.typ === 'garten' ? '€ gespart' : '€')}</div></div>
         ${vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
         <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
@@ -118,7 +118,7 @@ window.VerbrauchAnsicht = function (h) {
           <table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
           <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>
           ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>
-      </section>`;
+      </section></div>`;
   }
 
   function abschlaege(alle) {
@@ -530,12 +530,6 @@ window.VerbrauchAnsicht = function (h) {
     switch (d.vb) {
       case 'neu': neuerZaehler(d.typ); break;
       case 'stand': standErfassen(); break;
-      case 'jahr': {
-        const vor = el.dataset.richtung;
-        jahr = d.jahr;
-        neuZeigen(`.vb-jahr [data-richtung="${vor}"]:not(:disabled), .vb-jahr button:not(:disabled)`);
-        break;
-      }
       case 'waehlen': gewaehlt = d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
@@ -549,5 +543,5 @@ window.VerbrauchAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.vbOffen); else offen.delete(el.dataset.vbOffen); }
 
-  return { html, klick, umschalten };
+  return { html, klick, umschalten, jahrZeigen: (j) => { jahr = j; } };
 };

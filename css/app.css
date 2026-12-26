@@ -358,13 +358,14 @@ button.bilanz-zeile { cursor: pointer; }
 .rang-details { padding: 4px 12px 12px; border-bottom: 1px solid var(--line); }
 .rang-details h3 { font-size: 14px; margin: 12px 0 6px; }
 .rang-monate { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-.rang-monate li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 68px; align-items: center; gap: 8px; min-height: 26px; }
+.rang-monate li > * { display: grid; grid-template-columns: 74px minmax(0, 1fr) 68px 10px; align-items: center; gap: 8px; min-height: 40px; color: inherit; text-decoration: none; }
+.rang-monate a:hover { background: var(--accent-soft); }
+.rang-pfeil { color: var(--accent); font-size: 18px; line-height: 1; }
 .rang-monate .rang-balken { height: 10px; margin: 0; }
 #tabelle { margin: 12px 0; }
 #tabelle > summary { min-height: 44px; line-height: 44px; color: var(--accent); font-weight: 600; cursor: pointer; }
 #tabelle td:first-child { min-width: 142px; max-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .bilanz-vergleich { display: block; font-size: 12px; color: var(--muted); }
-.auffaellig { text-decoration: none; }
 .bilanz-stand { text-decoration: none; }
 @media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
 #kontostand, #kontostand > * + * { margin-top: 12px; }

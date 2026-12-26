@@ -706,11 +706,12 @@
   // Größen stehen in data-stil, render() setzt sie, denn style="…" verbietet die CSP.
   function verlauf(a) {
     const daten = a.monate.map((m) => ({ m, ...a.werte(m), luecke: a.stand.luecke(m) }));
-    // Vier gleiche Schritte über 0, der höchste Balken im gezeigten Zeitraum bestimmt ihre Größe
-    const max = 4 * Z.knapp(Math.max(...daten.map((d) => Math.max(d.ein, Math.max(0, d.fix) + Math.max(0, d.flexibel)))) / 4);
+    // Der höchste Balken im gezeigten Zeitraum bestimmt die Skala
+    const skala = Z.skala(Math.max(...daten.map((d) => Math.max(d.ein, Math.max(0, d.fix) + Math.max(0, d.flexibel)))));
+    const max = skala[skala.length - 1];
     const hoch = Math.max(0, ...daten.map((d) => d.saldo));
     const tief = Math.min(0, ...daten.map((d) => d.saldo));
-    const [oben, unten] = [hoch > 0 ? Z.knapp(hoch) : 0, tief < 0 ? Z.knapp(-tief) : 0];
+    const [oben, unten] = [hoch > 0 ? Z.rund(hoch) : 0, tief < 0 ? Z.rund(-tief) : 0];
     const spann = oben + unten || 1;
     const null0 = (unten / spann) * 100;
     const hoehe = (v, von) => `height:${((Math.max(0, v) / von) * 100).toFixed(2)}%`;
@@ -730,7 +731,7 @@
       <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
         <div class="verlauf-titel"><h2>Verlauf</h2><div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div></div>
         <div class="v-diagramm">
-          <div class="v-achse v-haupt" aria-hidden="true">${[100, 75, 50, 25, 0].map((p) => linie(p, (max * p) / 100)).join('')}</div>
+          <div class="v-achse v-haupt" aria-hidden="true">${skala.map((w) => linie((w / max) * 100, w)).join('')}</div>
           <div class="v-achse v-unten" aria-hidden="true"><b class="v-titel">Saldo</b>${oben ? linie(100, oben, platz(oben)) : ''}${linie(null0, 0)}${unten ? linie(0, -unten, platz(unten)) : ''}</div>
           <div class="v-monate">${daten.map((d) => `<button type="button" class="v-monat ${d.luecke ? 'v-teil' : ''}" data-verlauf="${d.m}" aria-pressed="${d.m === verlaufMonat}" aria-label="${esc(beschreibung(d))}">
             <span class="v-haupt"><span class="v-saeule"><span class="v-ein" data-stil="${hoehe(d.ein, max)}"></span></span><span class="v-saeule"><span class="v-flexibel" data-stil="${hoehe(d.flexibel, max)}"></span><span class="v-fix" data-stil="${hoehe(d.fix, max)}"></span></span></span>

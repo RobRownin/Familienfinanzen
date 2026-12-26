@@ -497,7 +497,7 @@ textarea { resize: vertical; }
 .vb-liste { max-height: 50vh; border-top: 1px solid var(--line); }
 .vb-liste > li { display: block; padding: 6px 4px 6px 8px; border-left: 3px solid transparent; }
 .vb-liste > li.vb-falsch { border-left-color: var(--neg); }
-.vb-liste [hidden] { display: none; }
+.vb-liste [hidden], .vb-haken[hidden] { display: none; }
 .vb-kurz { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .vb-weg .vb-kurz span { text-decoration: line-through; color: var(--muted); }
 .vb-meldung { margin: 0; overflow-wrap: anywhere; }

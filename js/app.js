@@ -638,13 +638,12 @@
       const monate = ziel === null ? [] : (jahr ? Z.fenster(a.stand, ziel) : Z.fenster(a.stand, zeitraum, ziel)).monate;
       return blaetterKnopf(richtung, monate.length && `data-abschnitt="${ziel}"`, `${text}${monate.length ? `: ${spanne(monate)}` : ''}`);
     };
+    const mitPfeilen = (titel) => `${pfeil('zurueck', 'Früherer Zeitraum')}${titel}${pfeil('vor', 'Späterer Zeitraum')}`;
     const kopf = `<div class="monat-kopf zeit-kopf">
-        ${pfeil('zurueck', 'Früherer Zeitraum')}
-        <h2 aria-live="polite">${esc(spanne(a.monate))}</h2>
-        ${pfeil('vor', 'Späterer Zeitraum')}
+        ${mitPfeilen(`<h2 aria-live="polite">${esc(spanne(a.monate))}</h2>`)}
         ${versatz ? '<button class="link link-edit" type="button" data-blaettern="neu" data-abschnitt="0">Neueste</button>' : ''}
       </div>`;
-    return `${kontoWahl(a)}${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${einzelneKonten(a)}${rangliste(a)}`;
+    return `${kontoWahl(a)}${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${einzelneKonten(a)}${rangliste(a, mitPfeilen)}`;
   }
 
   // Umschalter ganz oben. Alles darunter gilt für die Auswahl.
@@ -893,7 +892,8 @@
   }
 
   // Ausgaben nach Kategorie oder Händler, die größten zuerst
-  function rangliste(a) {
+  // mitPfeilen: setzt die Pfeile zum Blättern um eine Überschrift
+  function rangliste(a, mitPfeilen) {
     const schluessel = (t) => (nachHaendler ? haendlerVon(t) : t.category || K.OHNE);
     const name = (k, v) => (nachHaendler ? haendlerName(k, v) : k);
     const ausgaben = (monate) => monate.flatMap((m) => a.jeMonat.get(m) || []).filter((t) => K.istAusgabe(t));
@@ -936,7 +936,7 @@
     // Die Tabelle steht außerhalb vom .wisch-feld, sie scrollt selbst seitwärts.
     return `
       <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
-      <h2>Ausgaben · ${esc(spanne(a.monate))}</h2>
+      <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h2>Ausgaben · ${esc(spanne(a.monate))}</h2>`)}</div>
       <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
       <p class="muted small">${a.vorher.length ? `Veränderung: Durchschnitt ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
@@ -1235,16 +1235,19 @@
   // Kategorie bleiben, damit sie sich vergleichen lassen.
   function blaettern(knopf, fokus = true) {
     const y = window.scrollY;
+    const oben = knopf.getBoundingClientRect().top;
     const { blaettern: richtung, monat: ziel, abschnitt } = knopf.dataset;
+    const kopf = knopf.closest('.ausgaben-kopf') ? '.ausgaben-kopf ' : ''; // die Pfeile gibt es in der Auswertung zweimal
     if (abschnitt === undefined) monat = ziel;
     else {
       if (typeof zeitraum === 'string') zeitraum = abschnitt; else versatz = Number(abschnitt);
       verlaufMonat = '';
     }
     render();
-    const neu = fokus && ($view.querySelector(`[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector('[data-blaettern]:not(:disabled)'));
+    const neu = fokus && ($view.querySelector(`${kopf}[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector(`${kopf}[data-blaettern]:not(:disabled)`));
     if (neu) neu.focus({ preventScroll: true });
-    stehenBleiben(y);
+    // Die Pfeile bei den Ausgaben bleiben unter dem Finger, auch wenn die Diagramme darüber jetzt höher oder niedriger sind.
+    stehenBleiben(neu && kopf ? Math.max(0, window.scrollY + neu.getBoundingClientRect().top - oben) : y);
   }
 
   // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme und Ausgaben in der Auswertung)

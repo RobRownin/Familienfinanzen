@@ -532,10 +532,10 @@
     },
 
     reports() {
-      const fix = /by=fix/.test(location.hash);
+      const by = (location.hash.match(/by=(fix|verbrauch)/) || [])[1] || '';
       return `
-        <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung', !fix], ['?by=fix', 'Fixkosten', fix]].map(([ziel, text, an]) => `<a href="#/reports${ziel}" class="${an ? 'active' : ''}" ${an ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
-        ${fix ? fixkosten() : entwicklung()}`;
+        <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung'], ['fix', 'Fixkosten'], ['verbrauch', 'Verbrauch']].map(([k, text]) => `<a href="#/reports${k && `?by=${k}`}" class="${k === by ? 'active' : ''}" ${k === by ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
+        ${by === 'fix' ? fixkosten() : by ? verbrauch.html() : entwicklung()}`;
     },
 
     settings() {
@@ -580,7 +580,10 @@
   const monatKurz = (k) => new Date(k + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '');
   // Pfeil zum Blättern. ziel: Attribut mit dem Ziel für blaettern(), leer am Rand.
   function blaetterKnopf(richtung, ziel, text) {
-    return `<button class="blaettern" type="button" data-blaettern="${richtung}" ${ziel || 'disabled'} aria-label="${esc(text)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${richtung === 'vor' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'}"/></svg></button>`;
+    return pfeil(richtung, `data-blaettern="${richtung}" ${ziel || 'disabled'}`, text);
+  }
+  function pfeil(richtung, angaben, text) {
+    return `<button class="blaettern" type="button" ${angaben} data-richtung="${richtung}" aria-label="${esc(text)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${richtung === 'vor' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'}"/></svg></button>`;
   }
 
   // „Okt–Nov 2026“, über den Jahreswechsel „Nov 2025–Jan 2026“
@@ -1153,6 +1156,8 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  const verbrauch = window.VerbrauchAnsicht({ S, esc, money, money0, dateDE, monatKurz, pfeil, dialog, tun, toast, render, stehenBleiben });
+
   // ---------- Events ----------
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
@@ -1200,6 +1205,8 @@
       fixOffen = fixOffen === fix ? '' : fix;
       fixZeigen(`tr[data-fix="${CSS.escape(fix)}"] button`);
     }
+    const vb = e.target.closest('[data-vb]');
+    if (vb) verbrauch.klick(vb);
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
     const weg = e.target.closest('[data-filter-loeschen]');
@@ -1244,6 +1251,7 @@
         $view.querySelector('#tabelle > summary').focus({ preventScroll: true });
       }
     }
+    if (e.target.dataset.vbOffen && e.target.isConnected) verbrauch.umschalten(e.target);
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
     if (e.target.id === 'fix-frueher' && e.target.isConnected) fixFrueherOffen = e.target.open;
     if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;

@@ -462,3 +462,29 @@ button.bilanz-zeile { cursor: pointer; }
 .filter-paar[hidden] { display: none; }
 .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .filter-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* Auswertung „Verbrauch“ */
+.vb-neu { width: 100%; margin: 0 0 10px; }
+.vb-zeile[aria-pressed=true] { background: var(--accent-soft); }
+.vb-summe { font-weight: 700; }
+.vb-karte { margin-top: 12px; }
+.vb-karte .seg { margin: 0; }
+.vb-jetzt { background: var(--accent); }
+.vb-vorjahr { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.vb-diagramm { display: flex; margin: 0; padding: 22px 0 0; list-style: none; }
+.vb-diagramm > li { flex: 1 1 0; min-width: 0; text-align: center; }
+.vb-saeulen { position: relative; padding: 0 2px; display: flex; justify-content: center; align-items: flex-end; gap: 1px; height: 130px; border-bottom: 1px solid var(--muted); }
+.vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex: 0 1 14px; min-width: 0; border-radius: 3px 3px 0 0; }
+.vb-wert { position: absolute; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vb-name { font-size: 11px; color: var(--muted); }
+.vb-teil .vb-jetzt { opacity: .5; }
+.vb-karte summary, .tx > details > summary { min-height: 44px; line-height: 44px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.vb-details .tx-main { flex-wrap: wrap; }
+.vb-innen { padding: 0 12px 12px; }
+.vb-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 0 8px; }
+.vb-folge { min-height: 1.4em; margin: 0 0 8px; }
+.vb-regeln label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; color: var(--text); font-size: 15px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.vb-regeln input { flex: none; width: 20px; min-height: 20px; margin: 0; }
+@media (min-width: 640px) { .vb-wert { font-size: 12px; } .vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex-basis: 22px; } }
+.vb-details { margin-top: 12px; }
+.vb-details h2 { margin: 12px 0 4px; }

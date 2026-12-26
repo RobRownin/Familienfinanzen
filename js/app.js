@@ -933,12 +933,15 @@
           <ul class="rang-monate">${a.monate.map((m, i) => monatZeile(z, m, z.jeMonat[i], max)).join('')}</ul>
         </div>`;
     };
+    // Die Tabelle steht außerhalb vom .wisch-feld, sie scrollt selbst seitwärts.
     return `
+      <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
       <h2>Ausgaben · ${esc(spanne(a.monate))}</h2>
       <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
       <p class="muted small">${a.vorher.length ? `Veränderung: Durchschnitt ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
+      </section></div>
       <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
       ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
       <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
@@ -1244,7 +1247,7 @@
     stehenBleiben(y);
   }
 
-  // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme in der Auswertung)
+  // Wischen über einer Karte im .wisch-feld (Saldo in der Übersicht, Diagramme und Ausgaben in der Auswertung)
   // blättert wie die Pfeile: nach links zum nächsten Monat oder Zeitraum, nach rechts zum vorigen. Senkrecht scrollt der Browser weiter selbst (touch-action in app.css).
   let wisch = null; // laufende Geste
   let gewischt = false; // nach dem Wischen soll der Finger nichts antippen
@@ -1255,7 +1258,7 @@
   }
   function wischEnde(e, abbruch) {
     if (!wisch || e.pointerId !== wisch.id) return;
-    const { karte, x, zeit, zieht, weg } = wisch;
+    const { karte, x, zeit, zieht, weg, offeneZeile } = wisch;
     wisch = null;
     if (!zieht) return;
     karte.style.transform = '';
@@ -1265,14 +1268,23 @@
     const knopf = !abbruch && reicht && wischKnopf(dx);
     if (!knopf) { gleiten(karte, weg); return; }
     const breite = karte.offsetWidth; // nach dem Blättern ist die alte Karte weg
-    const oben = karte.getBoundingClientRect().top;
+    const lage = (el) => el.getBoundingClientRect().top;
+    const oben = lage(karte);
+    const zeileOben = offeneZeile && lage(offeneZeile);
     const { karte: name } = karte.dataset;
     blaettern(knopf, false);
     const neu = $view.querySelector(name ? `.wisch-feld > [data-karte="${CSS.escape(name)}"]` : '.wisch-feld > *');
     if (!neu) return;
     // Die Karte bleibt unter dem Finger, auch wenn eine darüber jetzt höher oder niedriger ist.
-    const versetzt = neu.getBoundingClientRect().top - oben;
+    // Beim Wischen über einer aufgeklappten Kategorie bleibt diese stehen, auch wenn sie den Platz wechselt.
+    const zeile = offeneZeile && neu.querySelector('[data-zeile][aria-expanded=true]');
+    let versetzt = zeile ? lage(zeile) - zeileOben : lage(neu) - oben;
+    // Eine kürzere Liste soll nicht ganz nach oben aus dem Bild rutschen.
+    const ende = neu.getBoundingClientRect().bottom - versetzt;
+    if (ende < 200) versetzt -= 200 - ende;
     if (Math.abs(versetzt) >= 1) stehenBleiben(Math.max(0, window.scrollY + versetzt));
+    // Weit unten in der Liste ist die Überschrift mit dem Zeitraum nicht zu sehen.
+    if (name === 'ausgaben' && lage(neu) < 56) toast(neu.querySelector('h2').textContent);
     gleiten(neu, -Math.sign(dx) * breite);
   }
   $view.addEventListener('pointerdown', (e) => {
@@ -1281,7 +1293,8 @@
     // Das Feld steht still, auch wenn die Karte noch hereingleitet. So klappt schnelles Wischen hintereinander.
     const feld = e.isPrimary && e.pointerType !== 'mouse' && e.target.closest('.wisch-feld');
     const karte = feld && feld.firstElementChild;
-    wisch = karte ? { id: e.pointerId, karte, x: e.clientX, y: e.clientY, zeit: e.timeStamp, zieht: false, weg: 0 } : null;
+    const offen = feld && e.target.closest('.rang-details, [data-zeile][aria-expanded=true]');
+    wisch = karte ? { id: e.pointerId, karte, x: e.clientX, y: e.clientY, zeit: e.timeStamp, zieht: false, weg: 0, offeneZeile: offen && offen.parentElement.querySelector('[data-zeile]') } : null;
   });
   $view.addEventListener('pointermove', (e) => {
     if (!wisch || e.pointerId !== wisch.id) return;

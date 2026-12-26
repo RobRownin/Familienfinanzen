@@ -8,13 +8,12 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.45.0)
+## Stand (v0.39.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
 - Übersicht vergleicht Einnahmen und Ausgaben mit dem Vormonat, im laufenden Monat nur bis zum gleichen Tag
 - Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, darunter Durchschnitt pro Monat und Gesamt nebeneinander, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt die einzelnen Monate, ein Monat darin führt zu den passenden Umsätzen unter „Umsätze“. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich, aber in „Gesamt“
-- Auswertung „Entwicklung“: Neben „Kategorien“ und „Händler“ zeigt „Amazon“ alle Ausgaben mit dem Amazon-Zeichen zusammen, egal in welcher Kategorie, mit Summe, Durchschnitt, Veränderung und den einzelnen Monaten
 - Auswertung „Entwicklung“: mit den Pfeilen oder durch Wischen über den Diagrammen oder den Ausgaben nach Kategorie und Händler zum Abschnitt davor oder danach blättern (3, 6 oder 12 Monate ohne Überschneidung, bei einem Jahr das Jahr davor)
 - Auswertung „Entwicklung“: oben eine Leiste mit Konto, Länge des Zeitraums und Pfeilen zum Blättern. Dort „Alle Konten“ oder ein einzelnes Konto wählen, alles darunter (Verlauf, Kontostand, Kategorien, Händler) gilt dafür. „Alle Konten“ zeigt den Kontostand als Summe und darunter jedes Konto mit seinen Zahlen. Bei einem einzelnen Konto stehen Umbuchungen in einer eigenen Zeile
 - Kontostand: Die App liest beim ING-Import die Spalte „Saldo“ (sonst von Hand in den Einstellungen) und rechnet daraus mit den Umsätzen den Verlauf. Er steht in der Übersicht und als Kurve in der Auswertung. Beginnt ein Konto später als die anderen, gilt davor der Stand vor seiner ersten Buchung (gestrichelt). Passen Stand und Umsätze nicht zusammen, kommt ein Hinweis

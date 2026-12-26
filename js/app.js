@@ -702,7 +702,7 @@
       </div>`;
   }
 
-  // Oben Einnahmen neben Ausgaben (fix und flexibel gestapelt), darunter der Saldo mit eigener Achse.
+  // Oben Einnahmen neben Ausgaben (fix und flexibel gestapelt), darunter der Saldo mit dem Betrag an jedem Balken.
   // Größen stehen in data-stil, render() setzt sie, denn style="…" verbietet die CSP.
   function verlauf(a) {
     const daten = a.monate.map((m) => ({ m, ...a.werte(m), luecke: a.stand.luecke(m) }));
@@ -711,13 +711,19 @@
     const max = skala[skala.length - 1];
     const hoch = Math.max(0, ...daten.map((d) => d.saldo));
     const tief = Math.min(0, ...daten.map((d) => d.saldo));
-    const [oben, unten] = [hoch > 0 ? Z.rund(hoch) : 0, tief < 0 ? Z.rund(-tief) : 0];
-    const spann = oben + unten || 1;
-    const null0 = (unten / spann) * 100;
+    const spann = hoch - tief || 1;
+    const null0 = (-tief / spann) * 100;
     const hoehe = (v, von) => `height:${((Math.max(0, v) / von) * 100).toFixed(2)}%`;
-    const linie = (prozent, wert, text = true) => `<div class="v-linie ${wert ? '' : 'v-null'}" data-stil="bottom:${prozent.toFixed(2)}%">${text ? `<span>${money0(wert)}</span>` : ''}</div>`;
-    // Beschriftung nur, wenn sie genug Abstand zur Nulllinie hat
-    const platz = (v) => v / spann > 0.25;
+    const linie = (prozent, wert, text = money0(wert)) => `<div class="v-linie ${wert ? '' : 'v-null'}" data-stil="bottom:${prozent.toFixed(2)}%"><span>${text}</span></div>`;
+    // Betrag mit Vorzeichen, ohne €, damit er auf dem Handy über den Balken passt
+    const saldoText = (v) => { const n = Math.round(v); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('de-DE')}`; };
+    // Auf dem Handy stehen die Beträge hochkant, wenn sie nebeneinander nicht passen: ab 7 Monaten oder ab 10.000 €
+    const eng = daten.length > 6 || (daten.length > 3 && Math.max(hoch, -tief) >= 9999.5);
+    const saldo = (d) => {
+      const minus = d.saldo < 0;
+      const lage = minus ? `top:${(100 - null0).toFixed(2)}%` : `bottom:${null0.toFixed(2)}%`;
+      return `<span class="v-saldo ${minus ? 'v-minus' : ''}" data-stil="${lage};${hoehe(Math.abs(d.saldo), spann)}">${d.luecke === 'keine Daten' ? '' : `<span class="v-wert">${saldoText(d.saldo)}</span>`}</span>`;
+    };
     const beschreibung = (d) => `${monthLabel(d.m)}${d.luecke ? `, ${d.luecke}` : ''}: Einnahmen ${money0(d.ein)}, Ausgaben ${money0(d.aus)}, Saldo ${money0(d.saldo)}`;
     const ohneDaten = a.konto && a.stand.bis && daten.some((d) => d.luecke === 'keine Daten');
     const teilweise = daten.filter((d) => d.luecke && !(ohneDaten && d.luecke === 'keine Daten'));
@@ -728,14 +734,14 @@
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
-      <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
+      <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''} ${eng ? 'v-eng' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
         <div class="verlauf-titel"><h2>Verlauf</h2><div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div></div>
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${skala.map((w) => linie((w / max) * 100, w)).join('')}</div>
-          <div class="v-achse v-unten" aria-hidden="true"><b class="v-titel">Saldo</b>${oben ? linie(100, oben, platz(oben)) : ''}${linie(null0, 0)}${unten ? linie(0, -unten, platz(unten)) : ''}</div>
+          <div class="v-achse v-unten" aria-hidden="true">${linie(null0, 0, '<b>Saldo</b> €')}</div>
           <div class="v-monate">${daten.map((d) => `<button type="button" class="v-monat ${d.luecke ? 'v-teil' : ''}" data-verlauf="${d.m}" aria-pressed="${d.m === verlaufMonat}" aria-label="${esc(beschreibung(d))}">
             <span class="v-haupt"><span class="v-saeule"><span class="v-ein" data-stil="${hoehe(d.ein, max)}"></span></span><span class="v-saeule"><span class="v-flexibel" data-stil="${hoehe(d.flexibel, max)}"></span><span class="v-fix" data-stil="${hoehe(d.fix, max)}"></span></span></span>
-            <span class="v-unten"><span class="v-saldo ${d.saldo < 0 ? 'v-minus' : ''}" data-stil="${d.saldo < 0 ? `top:${(100 - null0).toFixed(2)}%` : `bottom:${null0.toFixed(2)}%`};${hoehe(Math.abs(d.saldo), spann)}"></span></span>
+            <span class="v-unten">${saldo(d)}</span>
             <span class="v-name">${esc(monatKurz(d.m))}</span></button>`).join('')}</div>
         </div>
         ${verlaufWerte(a, verlaufMonat)}

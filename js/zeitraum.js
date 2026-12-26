@@ -133,12 +133,6 @@ window.Zeitraum = {
     return Array.from({ length: n + 1 }, (_, i) => i * schritt);
   },
 
-  // Aufgerundet auf volle Tausender, darunter auf volle Hunderter, Zehner oder Euro
-  rund(wert) {
-    const p = Math.min(1000, 10 ** Math.floor(Math.log10(Math.max(1, wert))));
-    return Math.ceil(wert / p) * p;
-  },
-
   // Glatter Wert für das obere Ende einer Achse
   glatt(wert) {
     if (wert <= 0) return 1;

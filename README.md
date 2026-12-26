@@ -8,7 +8,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Projekt-URL und Publishable-Key stehen in `js/config.js`. Sie sind für öffentliche Apps gedacht. Geheime Keys (`sb_secret_…`) gehören nie hierher.
 - Finanzdaten werden im Browser verschlüsselt, Supabase speichert nur verschlüsselte Daten.
 
-## Stand (v0.39.0)
+## Stand (v0.50.0)
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
@@ -17,6 +17,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Auswertung „Entwicklung“: mit den Pfeilen oder durch Wischen über den Diagrammen oder den Ausgaben nach Kategorie und Händler zum Abschnitt davor oder danach blättern (3, 6 oder 12 Monate ohne Überschneidung, bei einem Jahr das Jahr davor)
 - Auswertung „Entwicklung“: oben eine Leiste mit Konto, Länge des Zeitraums und Pfeilen zum Blättern. Dort „Alle Konten“ oder ein einzelnes Konto wählen, alles darunter (Verlauf, Kontostand, Kategorien, Händler) gilt dafür. „Alle Konten“ zeigt den Kontostand als Summe und darunter jedes Konto mit seinen Zahlen. Bei einem einzelnen Konto stehen Umbuchungen in einer eigenen Zeile
 - Auswertung „Entwicklung“: „Tabelle nach Monaten“ zum Aufklappen mit ganzen Euro und kleinen Balken je Monat für jede Kategorie oder jeden Händler. Die Balken vergleichen die Monate innerhalb einer Zeile
+- Auswertung „Verbrauch“: Zähler für Strom, Gas, Wasser und Gartenwasser mit Ständen und Preisen („gilt ab“). Daraus rechnet die App Verbrauch und Kosten je Tag, zeigt sie je Monat und Jahr mit Vorjahr und vergleicht sie mit den Abschlägen aus den Umsätzen. Gas: m³ × Brennwert × Zustandszahl = kWh. Die berechneten Kosten zählen nicht als Ausgabe. Zählertausch am letzten Stand eintragen
 - Kontostand: Die App liest beim ING-Import die Spalte „Saldo“ (sonst von Hand in den Einstellungen) und rechnet daraus mit den Umsätzen den Verlauf. Er steht in der Übersicht und als Kurve in der Auswertung. Beginnt ein Konto später als die anderen, gilt davor der Stand vor seiner ersten Buchung (gestrichelt). Passen Stand und Umsätze nicht zusammen, kommt ein Hinweis
 - Übersicht und Umsätze: Umsatzliste nach Datum (neueste zuerst) oder Betrag (größter zuerst, Einnahmen und Ausgaben gemischt) sortieren
 - Übersicht: Klick auf eine Kategorie zeigt darunter nur deren Umsätze des Monats
@@ -52,6 +53,8 @@ js/rules.js           Händler vereinheitlichen, Kategorien zuordnen
 js/fixkosten.js       Wiederkehrende Umsätze zusammenfassen
 js/zeitraum.js        Zeiträume, volle Monate und Vergleiche der Auswertung
 js/kontostand.js      Verlauf des Kontostands aus bekannten Ständen und Umsätzen
+js/verbrauch.js       Verbrauch und Kosten aus Zählerständen und Preisen, Abgleich mit Abschlägen
+js/verbrauch-ansicht.js  Ansicht und Formulare dazu
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
 js/tresor.js          Verschlüsselung im Browser
 js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)

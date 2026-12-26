@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -243,6 +243,20 @@ window.Store = (function () {
     },
     // Von Hand eingetragen: gilt dann allein, bis eine Datei neue Stände liefert.
     kontostandSetzen: (id, datum, betrag) => aendern('konto', id, { staende: [{ datum, betrag }] }),
+
+    // Zähler für Strom, Gas und Wasser samt Ständen und Preisen, siehe verbrauch.js.
+    // werte: Objekt oder Funktion, die es aus dem jetzigen Zähler bildet
+    zaehler: () => data.zaehler,
+    zaehlerAnlegen: (z) => anlegen('zaehler', z),
+    zaehlerAendern: (id, werte) => {
+      const z = data.zaehler.find((x) => x.id === id);
+      if (!z) throw new Error('Diesen Zähler gibt es nicht mehr.');
+      return aendern('zaehler', id, typeof werte === 'function' ? werte(z) : werte);
+    },
+    async zaehlerLoeschen(id) {
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.zaehler = data.zaehler.filter((z) => z.id !== id);
+    },
 
     updateRule: (id, werte) => aendern('regel', id, werte),
     updateTransaction: (id, werte) => aendern('umsatz', id, werte),

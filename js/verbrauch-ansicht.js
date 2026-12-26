@@ -1,0 +1,403 @@
+// Auswertung „Verbrauch“: Ansicht und Formulare zu verbrauch.js.
+// h: Helfer aus app.js (esc, money, dialog, tun, …)
+window.VerbrauchAnsicht = function (h) {
+  const { S, esc, money, money0, dateDE, monatKurz, dialog, tun, toast, pfeil } = h;
+  const V = window.Verbrauch;
+  const Z = window.Zeitraum;
+
+  let jahr = ''; // leer = das neueste
+  let gewaehlt = ''; // id des Zählers im Diagramm
+  let inEuro = false; // Diagramm in € statt Verbrauch
+  const offen = new Set(); // aufgeklappte Abschnitte, bleibt beim Bearbeiten und Seitenwechsel stehen
+
+  const zahlen = (v, stellen) => v.toLocaleString('de-DE', { maximumFractionDigits: stellen });
+  const fuerFeld = (v) => (v === undefined || v === null ? '' : v.toLocaleString('de-DE', { maximumFractionDigits: 6, useGrouping: false }));
+  const REIHE = Object.keys(V.TYPEN);
+  const alleZaehler = () => [...S.zaehler()].sort((a, b) => REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || a.name.localeCompare(b.name, 'de'));
+  const zaehler = (id) => S.zaehler().find((z) => z.id === id);
+
+  // Gas in kWh, sobald ein Preis mit Brennwert da ist, sonst in m³
+  const inKwh = (z, s) => z.typ === 'strom' || (z.typ === 'gas' && s.kwh !== null);
+  const wert = (z, s) => (inKwh(z, s) ? s.kwh : s.menge);
+  const menge = (z, s) => (inKwh(z, s) ? `${zahlen(s.kwh, 0)} kWh` : `${zahlen(s.menge, V.TYPEN[z.typ].stellen)} m³`);
+  const kosten = (z, s) => (s.kosten === null ? '–' : z.typ === 'garten' ? `spart ${money0(-s.kosten)}` : money0(s.kosten));
+
+  // ---------- Ansicht ----------
+  function html() {
+    const alle = alleZaehler();
+    if (!alle.length) {
+      return `<p>Hier siehst du Verbrauch und Kosten von Strom, Gas und Wasser.</p>
+        <p class="muted">Lege für jeden Zähler einmal den Stand und die Preise von der letzten Rechnung an. Danach reicht etwa einmal im Monat der neue Zählerstand.</p>${neuKnoepfe(alle)}`;
+    }
+    const reihen = new Map(alle.map((z) => [z.id, V.tage(z, alle)]));
+    const jahre = [...new Set([...reihen.values()].flat().map((t) => t.datum.slice(0, 4)))].sort();
+    if (!jahre.includes(jahr)) jahr = '';
+    const j = jahr || jahre[jahre.length - 1];
+    const z = alle.find((x) => x.id === gewaehlt) || alle[0];
+    gewaehlt = z.id;
+    return `<button class="btn btn-primary vb-neu" type="button" data-vb="stand">+ Zählerstand erfassen</button>
+      ${j ? uebersicht(alle, reihen, jahre, j) : `<p class="notice">Ab dem zweiten Zählerstand siehst du hier Verbrauch und Kosten.</p>${wahl(alle, z)}`}
+      ${j ? diagramm(z, reihen.get(z.id), j) : ''}
+      ${abschlaege(alle)}
+      ${details(z)}
+      <details class="filter" data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}><summary>Weiteren Zähler anlegen</summary><div class="vb-innen">${neuKnoepfe(alle)}</div></details>
+      <p class="muted small">Die Kosten sind aus Zählerstand und Preis berechnet. Sie zählen nicht als Ausgabe, denn die Abschläge stehen schon bei den Umsätzen.</p>`;
+  }
+
+  // Ein Gartenzähler braucht einen Wasserzähler, von dessen Abwasser er abgezogen wird.
+  const neuKnoepfe = (alle) => REIHE.filter((typ) => typ !== 'garten' || alle.some((z) => z.typ === 'wasser'))
+    .map((typ) => `<button class="btn" type="button" data-vb="neu" data-typ="${typ}">+ ${V.TYPEN[typ].name}</button>`).join('');
+
+  // Solange es noch keinen Verbrauch gibt, ersetzt das die Liste mit den Summen.
+  const wahl = (alle, z) => (alle.length < 2 ? '' : `<div class="seg vb-wahl">${alle.map((x) => `<button type="button" class="${x === z ? 'active' : ''}" data-vb="waehlen" data-id="${esc(x.id)}" aria-pressed="${x === z}">${esc(x.name)}</button>`).join('')}</div>`);
+
+  function uebersicht(alle, reihen, jahre, j) {
+    const summen = alle.map((z) => ({ z, s: V.summe(reihen.get(z.id), `${j}-01-01`, `${j}-12-31`) }));
+    const zeile = ({ z, s }) => {
+      const an = z.id === gewaehlt;
+      const v = s && V.vorjahr(reihen.get(z.id), s);
+      // Nur vergleichen, was in derselben Einheit vorliegt
+      const vor = v && inKwh(z, v) === inKwh(z, s) && wert(z, v) > 0 ? Math.round((wert(z, s) / wert(z, v) - 1) * 100) : null;
+      return `<li><button class="tx tx-btn vb-zeile" type="button" data-vb="waehlen" data-id="${esc(z.id)}" aria-pressed="${an}">
+          <span class="tx-main"><span class="tx-merchant">${esc(z.name)}</span><span class="tx-amount">${s ? kosten(z, s) : '–'}</span></span>
+          <span class="tx-sub"><span>${s ? `${menge(z, s)}${z.typ === 'gas' && inKwh(z, s) ? ` (${zahlen(s.menge, 0)} m³)` : ''}` : 'keine Daten'}</span>${vor === null ? '' : `<span class="${vor > 0 ? 'neg' : vor < 0 ? 'pos' : ''}">${vor > 0 ? '+' : vor < 0 ? '−' : '±'}${Math.abs(vor)} % zum Vorjahr</span>`}</span>
+          ${s ? `<span class="tx-sub"><span>${esc(dateDE(s.von).slice(0, 6))} bis ${esc(dateDE(s.bis))}</span>${s.ohnePreis ? `<span class="chip chip-warn">Preis fehlt für ${s.ohnePreis} ${s.ohnePreis === 1 ? 'Tag' : 'Tage'}</span>` : ''}</span>` : ''}
+        </button></li>`;
+    };
+    // Die Ersparnis des Gartenzählers steckt schon in den Kosten des Wassers.
+    const zusammen = summen.filter(({ z, s }) => s && z.typ !== 'garten' && s.kosten !== null);
+    const i = jahre.indexOf(j);
+    const zu = (richtung, ziel) => pfeil(richtung, ziel ? `data-vb="jahr" data-jahr="${ziel}"` : 'disabled', ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
+    return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${zu('zurueck', jahre[i - 1])}<h2 aria-live="polite">${j}</h2>${zu('vor', jahre[i + 1])}</div></div>
+      <ul class="tx-list">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx tx-main vb-summe"><span>Zusammen</span><span>${money0(zusammen.reduce((a, { s }) => a + s.kosten, 0))}</span></li>` : ''}</ul>`;
+  }
+
+  // Balken je Monat, blass daneben das Vorjahr. Größen stehen in data-stil, siehe render() in app.js.
+  function diagramm(z, reihe, j) {
+    const monat = (jj, i) => `${jj}-${String(i + 1).padStart(2, '0')}`;
+    const daten = Array.from({ length: 12 }, (_, i) => {
+      const holen = (m) => V.summe(reihe, `${m}-01`, `${m}-${Z.tageIm(m)}`);
+      const [m, davor] = [monat(j, i), monat(Number(j) - 1, i)];
+      const [s, v] = [holen(m), holen(davor)];
+      return { m, s, v: v && v.tage === Z.tageIm(davor) ? v : null, teil: !!s && s.tage < Z.tageIm(m) };
+    });
+    const mitWert = daten.filter((d) => d.s);
+    if (!mitWert.length) return `<h2>${esc(z.name)} ${j}</h2>${wahl([], z)}<p class="muted">Für ${j} gibt es hier noch keinen Verbrauch.</p>`;
+    // Fehlt in einem Monat der Brennwert, gilt für das ganze Diagramm m³.
+    const alleS = daten.flatMap((d) => [d.s, d.v]).filter(Boolean);
+    const kwh = z.typ === 'strom' || (z.typ === 'gas' && alleS.every((s) => s.kwh !== null));
+    const einheit = kwh ? 'kWh' : 'm³';
+    const stellen = kwh ? 0 : V.TYPEN[z.typ].stellen;
+    const euro = (s) => (s.kosten === null ? null : Math.abs(s.kosten));
+    const zeigen = (s) => (!s ? null : inEuro ? euro(s) : kwh ? s.kwh : s.menge);
+    const max = Math.max(...alleS.map((s) => zeigen(s) || 0)) || 1;
+    const hoehe = (v) => `height:${((v / max) * 100).toFixed(2)}%`;
+    const text = (v) => (v === null ? '–' : zahlen(v, inEuro ? 0 : stellen));
+    const vorjahr = daten.some((d) => zeigen(d.v) !== null);
+    const balken = (d) => {
+      const [a, b] = [zeigen(d.v), zeigen(d.s)];
+      const lesen = `${monatKurz(d.m)}: ${text(b)} ${inEuro ? '€' : einheit}${d.teil ? ', Monat nicht vollständig' : ''}${a === null ? '' : `, Vorjahr ${text(a)}`}`;
+      return `<li class="${d.teil ? 'vb-teil' : ''}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
+          <span class="vb-saeulen" aria-hidden="true">${b === null ? '' : `<span class="vb-wert" data-stil="bottom:${((Math.max(a || 0, b) / max) * 100).toFixed(2)}%">${text(b)}</span>`}${vorjahr ? `<span class="vb-vorjahr" data-stil="${hoehe(a || 0)}"></span>` : ''}<span class="vb-jetzt" data-stil="${hoehe(b || 0)}"></span></span>
+          <span class="vb-name" aria-hidden="true">${esc(monatKurz(d.m))}</span></li>`;
+    };
+    const teile = mitWert.filter((d) => d.teil).map((d) => `${monatKurz(d.m)} (${Number(d.s.von.slice(8))}. bis ${Number(d.s.bis.slice(8))}.)`);
+    const hinweis = [
+      teile.length ? `Nicht vollständig und blasser: ${teile.join(', ')}.` : '',
+      mitWert.some((d) => d.s.geschaetzt) ? 'Manche Zählerstände liegen weit auseinander. Der Verbrauch ist dort gleichmäßig auf die Tage verteilt, die Monate sind also geschätzt.' : ''
+    ].filter(Boolean).join(' ');
+    const knopf = (an, name) => `<button type="button" class="${an === inEuro ? 'active' : ''}" data-vb="einheit" data-euro="${an ? 1 : ''}" aria-pressed="${an === inEuro}">${name}</button>`;
+    const feld = (s, f) => (s ? f(s) : '–');
+    const mengeText = (s) => zahlen(kwh ? s.kwh : s.menge, stellen);
+    return `<section class="verlauf vb-karte" aria-label="${esc(z.name)} je Monat">
+        <div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2><div class="seg" role="group" aria-label="Einheit">${knopf(false, einheit)}${knopf(true, z.typ === 'garten' ? '€ gespart' : '€')}</div></div>
+        ${vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
+        <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
+        ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
+        <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
+          <table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
+          <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>
+          ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>
+      </section>`;
+  }
+
+  function abschlaege(alle) {
+    const haupt = alle.filter((z) => z.typ !== 'garten');
+    if (!haupt.length) return '';
+    const gruppen = V.gruppen(haupt, S.rules());
+    const ohne = haupt.filter((z) => !gruppen.some((g) => g.zaehler.includes(z)));
+    const karte = (g) => {
+      const key = `zahlungen-${g.zaehler[0].id}`;
+      const knoepfe = g.zaehler.map((z) => `<button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">${g.zaehler.length > 1 ? `${esc(z.name)} ändern` : 'Ändern'}</button>`).join('');
+      const kopf = `<div class="tx-main"><b>${esc(g.zaehler.map((z) => z.name).join(' + '))}</b><span>${knoepfe}</span></div>`;
+      const a = V.abgleich(g, alle, S.transactions());
+      if (!a) return `<li class="tx">${kopf}<p class="muted small">Seit der letzten Abrechnung fehlt noch ein Zählerstand.</p></li>`;
+      const d = Math.round(a.gezahlt - a.kosten);
+      return `<li class="tx">${kopf}
+          <div class="tx-sub"><span>${esc(dateDE(a.von))} bis ${esc(dateDE(a.bis))}</span></div>
+          <table class="zeitraum-werte"><tbody>
+            <tr><th scope="row">Kosten nach Zähler</th><td>${a.ohnePreis ? '–' : money0(a.kosten)}</td></tr>
+            <tr><th scope="row">Abschläge gezahlt</th><td>${money0(a.gezahlt)}</td></tr>
+            ${a.ohnePreis ? '' : `<tr class="saldo"><th scope="row">${d < 0 ? 'Bisher zu wenig gezahlt' : d > 0 ? 'Bisher zu viel gezahlt' : 'Passt genau'}</th><td class="${d < 0 ? 'neg' : 'pos'}">${money0(Math.abs(d))}</td></tr>`}
+          </tbody></table>
+          ${a.ohnePreis ? '<p class="hint-warn">Für einen Teil der Zeit fehlt ein Preis, deshalb gibt es keinen Vergleich.</p>' : ''}
+          <details data-vb-offen="${esc(key)}" ${offen.has(key) ? 'open' : ''}><summary>Zahlungen (${a.zahlungen.length})</summary>
+            <p class="muted small">Eine Nachzahlung oder Erstattung für die Zeit davor sollte nicht zählen.</p>
+            <ul class="rule-list">${a.zahlungen.map(({ t, zaehlt }) => `<li><span class="${zaehlt ? '' : 'muted'}">${esc(dateDE(t.date))} · ${money(-t.amount)}${zaehlt ? '' : '<br>zählt nicht'}</span><button class="link link-edit" type="button" data-vb="zahlt" data-id="${esc(g.zaehler[0].id)}" data-tx-id="${esc(t.id)}" data-wert="${zaehlt ? '' : 1}">${zaehlt ? 'Nicht zählen' : 'Mitzählen'}</button></li>`).join('')}</ul></details>
+        </li>`;
+    };
+    return `<h2>Reichen die Abschläge?</h2>
+      <ul class="tx-list">${gruppen.map(karte).join('')}${ohne.map((z) => `<li class="tx tx-main"><span>${esc(z.name)}</span><button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">Abschlag zuordnen</button></li>`).join('')}</ul>
+      ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`;
+  }
+
+  // Stände und Preise des gewählten Zählers
+  function details(z) {
+    const t = V.TYPEN[z.typ];
+    const staende = V.staende(z).reverse();
+    const kurz = 6;
+    const alle = offen.has('staende') || staende.length <= kurz + 1;
+    const preise = V.preise(z).reverse();
+    const preisText = (p) => [
+      z.typ === 'wasser' ? `Frischwasser ${fuerFeld(p.arbeit)} €/m³, Abwasser ${fuerFeld(p.abwasser)} €/m³` : `${fuerFeld(p.arbeit)} ct/kWh`,
+      `Grundpreis ${money(p.grund)} im ${p.grundJe === 'jahr' ? 'Jahr' : 'Monat'}`,
+      z.typ === 'gas' && `Brennwert ${fuerFeld(p.brennwert)}, Zustandszahl ${fuerFeld(p.zustand)}`
+    ].filter(Boolean).join(' · ');
+    return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
+        <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${zahlen(s.stand, 3)} ${t.einheit}</b>${s.neu === undefined ? '' : `<br><span class="muted">Zähler getauscht, der neue beginnt bei ${zahlen(s.neu, 3)}</span>`}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" aria-label="Stand vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>
+        ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length} zeigen</button>`}
+        ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Abwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
+        ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
+        <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>`}
+      </section>`;
+  }
+
+  // ---------- Formulare ----------
+  const form = () => document.querySelector('dialog form');
+  const zahlFeld = (name, text, wert, mehr = '') => `<label>${text}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(fuerFeld(wert))}" ${mehr}></label>`;
+  const datumFeld = (name, text, wert, mehr = 'required') => `<label>${text}<input name="${name}" type="date" value="${esc(wert || '')}" ${mehr}></label>`;
+  const bisHeute = () => `max="${Z.heute()}" required`;
+  const istStand = (feld) => /^(stand|neu)/.test(feld.name);
+  const lesen = (feld) => V.zahl(feld.value, istStand(feld));
+  // Meldet unlesbare Zahlen am Feld selbst. mehr() prüft danach, was sonst noch passen muss.
+  function pruefen(mehr) {
+    const f = form();
+    const los = () => {
+      f.querySelectorAll('[inputmode=decimal]').forEach((x) => x.setCustomValidity(x.value.trim() && Number.isNaN(lesen(x)) ? 'Bitte eine Zahl eingeben, z. B. 12,34.' : ''));
+      if (mehr) mehr(f);
+    };
+    f.addEventListener('input', los);
+    los();
+  }
+
+  // Preisfelder. zustand 0,9 und Brennwert 11 stehen nur als Beispiel im leeren Feld.
+  const preisFelder = (typ, p = {}) => `
+      ${typ === 'wasser' ? zahlFeld('arbeit', 'Frischwasser in € je m³', p.arbeit, 'data-preis') + zahlFeld('abwasser', 'Abwasser in € je m³ (0, wenn getrennt abgerechnet)', p.abwasser, 'data-preis') : zahlFeld('arbeit', 'Arbeitspreis in Cent je kWh', p.arbeit, 'data-preis')}
+      <div class="vb-paar">${zahlFeld('grund', 'Grundpreis in €', p.grund, 'data-preis')}<label>gilt für<select name="grundJe"><option value="monat">Monat</option><option value="jahr" ${p.grundJe === 'jahr' ? 'selected' : ''}>Jahr</option></select></label></div>
+      ${typ === 'gas' ? `<div class="vb-paar">${zahlFeld('brennwert', 'Brennwert', p.brennwert, 'data-preis placeholder="z. B. 11,2"')}${zahlFeld('zustand', 'Zustandszahl', p.zustand, 'data-preis placeholder="z. B. 0,95"')}</div>` : ''}
+      <p class="muted small">Preise mit Steuern, wie auf der Rechnung.${typ === 'gas' ? ' Brennwert und Zustandszahl stehen auch dort.' : ''}${typ === 'wasser' ? ' Feste Gebühren, z. B. für Niederschlagswasser, kannst du zum Grundpreis rechnen.' : ''}</p>`;
+  // null, wenn die Felder leer sind
+  function preisWerte(fd, typ, ab) {
+    const w = (k) => V.zahl(fd.get(k) || '');
+    if (Number.isNaN(w('arbeit'))) return null;
+    return { ab, arbeit: w('arbeit'), grund: w('grund'), grundJe: fd.get('grundJe'), ...(typ === 'wasser' ? { abwasser: w('abwasser') } : {}), ...(typ === 'gas' ? { brennwert: w('brennwert'), zustand: w('zustand') } : {}) };
+  }
+  // Typische Verwechslungen, z. B. Euro statt Cent. Speichern geht trotzdem nur bei Brennwert und Zustandszahl nicht.
+  function preisPruefen(f) {
+    const grenze = (name, min, max, text) => {
+      const x = f.elements[name];
+      if (!x || !x.value.trim() || x.validationMessage) return;
+      const v = lesen(x);
+      if (v < min || v > max) x.setCustomValidity(text);
+    };
+    grenze('brennwert', 7, 14, 'Der Brennwert liegt etwa zwischen 8 und 13 kWh/m³.');
+    grenze('zustand', 0.7, 1.1, 'Die Zustandszahl liegt knapp unter 1, z. B. 0,95.');
+    if (f.elements.brennwert || !f.elements.abwasser) grenze('arbeit', 1, 500, 'Bitte in Cent eingeben, z. B. 32,5 für 0,325 €.');
+  }
+
+  const wasserWahl = (z) => {
+    const liste = alleZaehler().filter((x) => x.typ === 'wasser');
+    return `<label>Gehört zum Wasserzähler<select name="zu" required>${liste.map((x) => `<option value="${esc(x.id)}" ${x.id === z.zu ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  };
+  const nameFeld = (wert) => `<label>Name<input name="name" value="${esc(wert)}" maxlength="40" required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"></label>`;
+
+  async function neuerZaehler(typ) {
+    const t = V.TYPEN[typ];
+    const n = S.zaehler().filter((z) => z.typ === typ).length;
+    const antwort = dialog(`Zähler anlegen: ${t.name}`, `${nameFeld(n ? `${t.name} ${n + 1}` : t.name)}${typ === 'garten' ? wasserWahl({}) : ''}
+      <div class="vb-paar">${datumFeld('datum', 'Erster Stand am', Z.heute(), bisHeute())}${zahlFeld('stand', `Zählerstand in ${t.einheit}`, null, 'required')}</div>
+      <p class="muted small">Am besten der Stand aus der letzten Abrechnung, dann hast du gleich einen Vergleich.</p>
+      ${typ === 'garten' ? '' : `<h2>Preis (geht auch später)</h2>${preisFelder(typ)}<p class="muted small">Gilt ab dem ersten Stand. Spätere Preise ergänzt du beim Zähler.</p>`}`, 'Speichern');
+    pruefen((f) => {
+      const felder = [...f.querySelectorAll('[data-preis]')];
+      const einer = felder.some((x) => x.value.trim());
+      felder.forEach((x) => { x.required = einer; });
+      preisPruefen(f);
+    });
+    const fd = await antwort;
+    if (!fd) return;
+    const preis = typ === 'garten' ? null : preisWerte(fd, typ, fd.get('datum'));
+    const neu = { typ, name: fd.get('name').trim(), staende: [{ datum: fd.get('datum'), stand: V.zahl(fd.get('stand'), true) }], preise: preis ? [preis] : [], ...(typ === 'garten' ? { zu: fd.get('zu') } : {}) };
+    tun(null, async () => { gewaehlt = (await S.zaehlerAnlegen(neu)).id; offen.delete('neu'); toast('Zähler angelegt.'); });
+  }
+
+  async function zaehlerBearbeiten(z) {
+    const fd = await dialog('Zähler bearbeiten', `${nameFeld(z.name)}${z.typ === 'garten' ? wasserWahl(z) : ''}`, 'Speichern', [['loeschen', 'Zähler löschen', 'btn-danger']]);
+    if (!fd) return;
+    if (fd !== 'loeschen') {
+      tun(null, async () => { await S.zaehlerAendern(z.id, { name: fd.get('name').trim(), ...(z.typ === 'garten' ? { zu: fd.get('zu') } : {}) }); toast('Gespeichert.'); });
+      return;
+    }
+    if (await dialog('Zähler löschen?', `<p><b>${esc(z.name)}</b> mit ${(z.staende || []).length} Zählerständen und allen Preisen.</p><p class="muted small">Das lässt sich nicht rückgängig machen und gilt für euch beide. Umsätze bleiben. Bei einem Zählertausch musst du nicht löschen, tippe dafür den letzten Stand an.</p>`, 'Löschen')) tun(null, async () => { await S.zaehlerLoeschen(z.id); toast('Zähler gelöscht.'); });
+  }
+
+  // Was ein neuer Stand bedeutet, sofort beim Tippen
+  function folge(z, neu, ohne) {
+    const vor = V.staende(z).filter((s) => s.datum < neu.datum && s.datum !== ohne).pop();
+    if (!vor) return '';
+    const mit = { ...z, staende: [...z.staende.filter((s) => s.datum !== ohne), neu] };
+    const andere = S.zaehler().map((x) => (x.id === z.id ? mit : x));
+    const reihe = V.tage(mit, andere);
+    const s = V.summe(reihe, V.plus(vor.datum, 1), neu.datum);
+    // Zum Vergleich der Schnitt aller Tage davor
+    const alt = V.summe(reihe, '', vor.datum);
+    const viel = alt && alt.tage > 25 && s.menge / s.tage > 4 * (alt.menge / alt.tage) && s.menge > 5;
+    return `<b>${menge(z, s)}</b> in ${s.tage} ${s.tage === 1 ? 'Tag' : 'Tagen'}${s.kosten === null || s.ohnePreis ? '' : z.typ === 'garten' ? `, spart ${money(-s.kosten)}` : `, ${money(s.kosten)} mit Grundpreis`}${viel ? '<br><span class="neg">Viel mehr als sonst. Stimmt der Stand?</span>' : ''}`;
+  }
+
+  // Alle Zähler in einem Rutsch, leere Felder bleiben aus.
+  async function standErfassen() {
+    const alle = alleZaehler();
+    const antwort = dialog('Zählerstand erfassen', `${datumFeld('datum', 'Abgelesen am', Z.heute(), bisHeute())}
+      ${alle.map((z, i) => `${zahlFeld(`stand${i}`, `${esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" id="vb-folge-${i}" role="status"></p>`).join('')}
+      ${alle.length > 1 ? '<p class="muted small">Was du nicht abgelesen hast, bleibt leer.</p>' : ''}`, 'Speichern');
+    const stand = (f, i) => ({ datum: f.elements.datum.value, stand: lesen(f.elements[`stand${i}`]) });
+    pruefen((f) => {
+      const { datum } = f.elements;
+      let gefuellt = 0;
+      alle.forEach((z, i) => {
+        const feld = f.elements[`stand${i}`];
+        const zeile = document.getElementById(`vb-folge-${i}`);
+        const vor = V.staende(z).filter((s) => s.datum < datum.value).pop();
+        zeile.textContent = vor ? `Letzter Stand: ${zahlen(V.danach(vor), 3)} am ${dateDE(vor.datum)}` : '';
+        if (!feld.value.trim()) return;
+        gefuellt++;
+        if (feld.validationMessage || !datum.value) return;
+        const fehler = V.fehler(z, stand(f, i));
+        feld.setCustomValidity(fehler);
+        if (fehler) zeile.innerHTML += `<br><span class="neg">${esc(fehler)}${/kleiner/.test(fehler) ? ' Zähler getauscht? Trage erst den Endstand des alten ein und tippe ihn dann in der Liste an.' : ''}</span>`;
+        else { const text = folge(z, stand(f, i)); if (text) zeile.innerHTML += `<br>${text}`; }
+      });
+      f.querySelector('[value=ok]').disabled = !gefuellt;
+    });
+    const f = form();
+    const erstes = f.elements[`stand${Math.max(0, alle.findIndex((z) => z.id === gewaehlt))}`];
+    if (erstes) erstes.focus();
+    const fd = await antwort;
+    if (!fd) return;
+    const neu = alle.map((z, i) => ({ z, stand: V.zahl(fd.get(`stand${i}`), true) })).filter((x) => !Number.isNaN(x.stand));
+    tun(null, async () => {
+      try {
+        for (const { z, stand: s } of neu) await S.zaehlerAendern(z.id, (jetzt) => ({ staende: [...jetzt.staende.filter((x) => x.datum !== fd.get('datum')), { datum: fd.get('datum'), stand: s }] }));
+      } catch (e) { h.render(); throw e; } // ein Teil kann schon gespeichert sein
+      jahr = '';
+      toast(neu.length === 1 ? 'Zählerstand gespeichert.' : `${neu.length} Zählerstände gespeichert.`);
+    });
+  }
+
+  async function standAendern(z, datum) {
+    const alt = z.staende.find((s) => s.datum === datum);
+    if (!alt) return;
+    const antwort = dialog(`${z.name}: Zählerstand ändern`, `<div class="vb-paar">${datumFeld('datum', 'Abgelesen am', alt.datum, bisHeute())}${zahlFeld('stand', `Stand in ${V.TYPEN[z.typ].einheit}`, alt.stand, 'required')}</div>
+      <p class="small muted vb-folge" id="vb-folge-0" role="status"></p>
+      ${zahlFeld('neu', 'Zähler an diesem Tag getauscht? Anfangsstand des neuen (sonst leer lassen)', alt.neu)}`, 'Speichern', [z.staende.length > 1 && ['loeschen', 'Zählerstand löschen', 'btn-danger']]);
+    const werte = (hol) => { const neu = V.zahl(hol('neu'), true); return { datum: hol('datum'), stand: V.zahl(hol('stand'), true), ...(Number.isNaN(neu) ? {} : { neu }) }; };
+    pruefen((f) => {
+      const neu = werte((k) => f.elements[k].value);
+      const { stand } = f.elements;
+      const zeile = document.getElementById('vb-folge-0');
+      zeile.textContent = '';
+      if (!neu.datum || Number.isNaN(neu.stand) || f.elements.neu.validationMessage) return;
+      const fehler = V.fehler(z, neu, datum);
+      stand.setCustomValidity(fehler);
+      zeile.innerHTML = fehler ? `<span class="neg">${esc(fehler)}</span>` : folge(z, neu, datum);
+    });
+    const fd = await antwort;
+    if (!fd) return;
+    const ohne = (jetzt) => jetzt.staende.filter((s) => s.datum !== datum);
+    if (fd === 'loeschen') {
+      if (await dialog('Zählerstand löschen?', `<p>${esc(z.name)}: ${zahlen(alt.stand, 3)} am ${esc(dateDE(datum))}</p>`, 'Löschen')) tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: ohne(jetzt) })); toast('Zählerstand gelöscht.'); });
+      return;
+    }
+    tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: [...ohne(jetzt), werte((k) => fd.get(k))] })); toast('Gespeichert.'); });
+  }
+
+  // ab: Beginn des Preises, der geändert wird, sonst ein neuer
+  async function preisBearbeiten(z, ab) {
+    const alt = ab && z.preise.find((p) => p.ab === ab);
+    const letzter = V.preise(z).pop();
+    const erster = V.staende(z)[0];
+    // Beim neuen Preis steht der bisherige schon da, meist ändert sich nur ein Teil.
+    const antwort = dialog(`${z.name}: ${alt ? 'Preis ändern' : 'Neuer Preis'}`, `${datumFeld('ab', 'Gilt ab', alt ? alt.ab : letzter ? '' : erster.datum)}${preisFelder(z.typ, alt || letzter)}`, 'Speichern', [alt && ['loeschen', 'Preis löschen', 'btn-danger']]);
+    pruefen((f) => {
+      f.querySelectorAll('[data-preis]').forEach((x) => { x.required = true; });
+      preisPruefen(f);
+      f.elements.ab.setCustomValidity(z.preise.some((p) => p.ab === f.elements.ab.value && p !== alt) ? 'Ab diesem Tag gibt es schon einen Preis.' : '');
+    });
+    const fd = await antwort;
+    if (!fd) return;
+    const ohne = (jetzt) => jetzt.preise.filter((p) => p.ab !== ab);
+    if (fd === 'loeschen') {
+      if (await dialog('Preis löschen?', `<p>${esc(z.name)}: Preis ab ${esc(dateDE(ab))}</p><p class="muted small">Für diese Zeit gilt dann der Preis davor. Gibt es keinen, fehlen die Kosten.</p>`, 'Löschen')) tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ preise: ohne(jetzt) })); toast('Preis gelöscht.'); });
+      return;
+    }
+    tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ preise: [...ohne(jetzt), preisWerte(fd, z.typ, fd.get('ab'))] })); toast('Preis gespeichert.'); });
+  }
+
+  // Welche Regeln den Abschlag erkennen. Zuerst die gewählten, dann die mit Rhythmus.
+  async function abschlagZuordnen(z) {
+    const an = new Set(z.regelIds || []);
+    const rang = (r) => (an.has(r.id) ? 0 : r.turnus ? 1 : 2);
+    const regeln = S.rules().filter((r) => r.category !== window.Kategorien.UMBUCHUNG && !window.Kategorien.istEinnahme(r.category))
+      .sort((a, b) => rang(a) - rang(b) || a.merchant.localeCompare(b.merchant, 'de'));
+    if (!regeln.length) { toast('Lege zuerst unter „Prüfen“ eine Regel für den Abschlag an.'); return; }
+    const fd = await dialog(`${z.name}: Abschlag zuordnen`, `<p class="muted small">Welche Regel erkennt die Abbuchung? Gilt eine Abbuchung für mehrere Zähler, wähle sie bei jedem. Sie werden dann zusammen verglichen.</p>
+      <div class="import-list vb-regeln">${regeln.map((r) => `<label><input type="checkbox" name="regel" value="${esc(r.id)}" ${an.has(r.id) ? 'checked' : ''}><span>${esc(r.merchant)}<span class="muted small"> · ${esc([r.pattern, r.pattern2, r.amount && money(r.amount), r.bis && 'Archiv'].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>
+      ${datumFeld('abrechnung', 'Letzte Abrechnung ging bis (sonst zählt es ab Januar)', z.abrechnung, `max="${Z.heute()}"`)}`, 'Speichern');
+    if (fd) tun(null, async () => { await S.zaehlerAendern(z.id, { regelIds: fd.getAll('regel'), abrechnung: fd.get('abrechnung') || null }); toast('Gespeichert.'); });
+  }
+
+  // ---------- Klicks ----------
+  function neuZeigen(selektor) {
+    const y = window.scrollY;
+    h.render();
+    const el = document.querySelector(selektor);
+    if (el) el.focus({ preventScroll: true });
+    h.stehenBleiben(y);
+  }
+  function klick(el) {
+    const d = el.dataset;
+    const z = d.id && zaehler(d.id);
+    switch (d.vb) {
+      case 'neu': neuerZaehler(d.typ); break;
+      case 'stand': standErfassen(); break;
+      case 'jahr': {
+        const vor = el.dataset.richtung;
+        jahr = d.jahr;
+        neuZeigen(`.vb-jahr [data-richtung="${vor}"]:not(:disabled), .vb-jahr button:not(:disabled)`);
+        break;
+      }
+      case 'waehlen': gewaehlt = d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
+      case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
+      case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
+      case 'stand-aendern': if (z) standAendern(z, d.datum); break;
+      case 'preis': if (z) preisBearbeiten(z, d.ab); break;
+      case 'zaehler': if (z) zaehlerBearbeiten(z); break;
+      case 'abschlag': if (z) abschlagZuordnen(z); break;
+      case 'zahlt': if (z) tun(el, () => S.zaehlerAendern(z.id, (jetzt) => ({ zahlt: { ...jetzt.zahlt, [d.txId]: !!d.wert } }))); break;
+    }
+  }
+  function umschalten(el) { if (el.open) offen.add(el.dataset.vbOffen); else offen.delete(el.dataset.vbOffen); }
+
+  return { html, klick, umschalten };
+};

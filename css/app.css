@@ -325,9 +325,9 @@ button.bilanz-zeile { cursor: pointer; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Einnahmen grün, Ausgaben rot: das Grün ist bewusst heller als das Rot, damit beides auch bei Rot-Grün-Schwäche unterscheidbar bleibt */
-.view { --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); --v-saldo: var(--muted); }
+.view { --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); }
 @media (prefers-color-scheme: dark) { .view { --v-ein: #4ab571; --v-fix: #cf4a42; } }
-.v-ein { background: var(--v-ein); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); } .v-saldo { background: var(--v-saldo); }
+.v-ein { background: var(--v-ein); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); }
 .verlauf { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .verlauf h2 { margin: 0 0 6px; }
 .verlauf p { margin: 6px 0 0; }
@@ -335,10 +335,10 @@ button.bilanz-zeile { cursor: pointer; }
 .v-legende > span { display: inline-flex; align-items: center; gap: 6px; }
 .v-diagramm { position: relative; margin-top: 12px; padding-left: 52px; }
 .v-haupt { height: 124px; }
-.v-unten { height: 54px; margin-top: 30px; }
-.v-titel { position: absolute; left: 0; bottom: 100%; margin-bottom: 9px; font-size: 12px; line-height: 14px; color: var(--muted); }
+.v-unten { height: 44px; margin: 28px 0 18px; } /* oben und unten Platz für die Beträge */
 .v-achse { position: absolute; left: 0; right: 0; top: 0; }
 .v-achse.v-unten { top: 124px; }
+.v-linie b { color: var(--text); }
 .v-linie { position: absolute; left: 52px; right: 0; border-top: 1px solid var(--line); }
 .v-null { border-color: var(--muted); }
 .v-linie > span { position: absolute; right: 100%; top: -8px; margin-right: 6px; font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -349,11 +349,19 @@ button.bilanz-zeile { cursor: pointer; }
 .v-saeule { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; width: min(16px, 36%); height: 100%; }
 .v-saeule > span { flex: none; }
 .v-saeule > span:first-child { border-radius: 4px 4px 0 0; }
-.v-unten > .v-saldo { position: absolute; left: 50%; width: min(16px, 50%); transform: translateX(-50%); border-radius: 4px 4px 0 0; }
-.v-unten > .v-minus { border-radius: 0 0 4px 4px; }
+.v-unten > .v-saldo { position: absolute; left: 50%; width: min(16px, 50%); transform: translateX(-50%); }
+.v-saldo::before { content: ""; position: absolute; inset: 0; border-radius: 4px 4px 0 0; background: var(--v-ein); }
+.v-minus::before { border-radius: 0 0 4px 4px; background: var(--v-fix); }
+.v-wert { position: absolute; bottom: 100%; left: 50%; margin: 2px 0; transform: translateX(-50%); font-size: 12px; line-height: 15px; font-weight: 700; color: var(--pos); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v-minus > .v-wert { top: 100%; bottom: auto; color: var(--neg); }
+@media (max-width: 639px) {
+  .v-wert { font-size: 11px; }
+  .v-eng .v-unten { margin: 54px 0 44px; }
+  .v-eng .v-wert { writing-mode: vertical-rl; transform: translateX(-50%) rotate(180deg); }
+}
 .v-monat > .v-name { padding: 6px 0; font-size: 12px; line-height: 16px; }
 .viele .v-name { font-size: 10px; }
-.v-teil .v-saeule, .v-teil .v-saldo, .v-teil .rang-balken { opacity: .45; }
+.v-teil .v-saeule, .v-teil .v-saldo::before, .v-teil .rang-balken { opacity: .45; }
 .v-monat[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 @media (hover: hover) { .v-monat:not([aria-pressed=true]):hover { background: color-mix(in srgb, var(--muted) 12%, transparent); } }
 #verlauf-werte { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }

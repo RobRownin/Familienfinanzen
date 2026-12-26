@@ -117,6 +117,14 @@ window.Zeitraum = {
     return { monate, voll, vorher: davor.every((m) => !stand.luecke(m)) ? davor : [] };
   },
 
+  // Knapp aufgerundet, damit die Balken ihre Achse zu rund 90 % ausfüllen. Unter 10 € auf ganze Euro.
+  knapp(wert) {
+    if (wert <= 1) return 1;
+    const p = 10 ** Math.floor(Math.log10(wert));
+    const stufe = Math.max(1, (p / 10) * (wert < 2 * p ? 1 : wert < 5 * p ? 2 : 5));
+    return Math.ceil(wert / stufe - 1e-9) * stufe;
+  },
+
   // Glatter Wert für das obere Ende einer Achse
   glatt(wert) {
     if (wert <= 0) return 1;

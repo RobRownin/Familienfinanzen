@@ -382,6 +382,7 @@ button.bilanz-zeile { cursor: pointer; }
 .zeitraum-werte .umbuchungen > * { font-weight: 400; color: var(--muted); }
 .zeitraum-werte tbody td { position: relative; }
 .zahl-link { color: var(--accent); text-decoration: none; }
+.pos > .zahl-link, .neg > .zahl-link { color: inherit; }
 .zahl-link::after { content: " ›"; }
 .zahl-link::before { content: ""; position: absolute; inset: 0; } /* ganze Zelle antippbar */
 .summen { margin-bottom: 12px; }

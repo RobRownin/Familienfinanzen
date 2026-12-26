@@ -324,8 +324,9 @@ button.bilanz-zeile { cursor: pointer; }
 }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.view { --v-ein: #257de0; --v-fix: var(--accent); --v-flexibel: color-mix(in srgb, var(--accent) 38%, var(--surface)); --v-saldo: var(--muted); }
-@media (prefers-color-scheme: dark) { .view { --v-ein: #338ced; } }
+/* Einnahmen grün, Ausgaben rot: das Grün ist bewusst heller als das Rot, damit beides auch bei Rot-Grün-Schwäche unterscheidbar bleibt */
+.view { --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); --v-saldo: var(--muted); }
+@media (prefers-color-scheme: dark) { .view { --v-ein: #4ab571; --v-fix: #cf4a42; } }
 .v-ein { background: var(--v-ein); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); } .v-saldo { background: var(--v-saldo); }
 .verlauf { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .verlauf h2 { margin: 0 0 6px; }
@@ -382,7 +383,7 @@ button.bilanz-zeile { cursor: pointer; }
 @media (min-width: 640px) { .verlauf-zahlen { grid-template-columns: repeat(5, minmax(0, 1fr)); } .verlauf-zahlen > div { grid-column: auto; } }
 
 .rang-balken { display: block; height: 6px; margin: 6px 0 4px; }
-.rang-balken > span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.rang-balken > span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--v-fix); }
 .rang[aria-expanded=true] { background: var(--accent-soft); }
 .rang-details { padding: 4px 12px 12px; border-bottom: 1px solid var(--line); }
 .rang-details h3 { font-size: 14px; margin: 12px 0 6px; }

@@ -287,7 +287,10 @@ button.bilanz-zeile { cursor: pointer; }
 .ausw-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ausw-kopf h1, .ausw-kopf .seg { margin: 0; }
 .ausw-kopf .seg a { padding: 8px 10px; }
-@media (max-width: 400px) { .ausw-kopf h1 { font-size: 21px; } .ausw-kopf .seg a { padding: 8px; } }
+/* Handy: Überschrift und Knöpfe passen nebeneinander in eine Zeile */
+@media (max-width: 460px) { .ausw-kopf h1 { font-size: 20px; } .ausw-kopf .seg a { padding: 8px; font-size: 13px; } }
+@media (max-width: 400px) { .ausw-kopf h1 { font-size: 19px; } .ausw-kopf .seg a { padding: 8px 6px; } }
+@media (max-width: 380px) { .ausw-kopf h1 { font-size: 18px; } .ausw-kopf .seg a { padding: 8px 4px; font-size: 12px; } }
 .ausw-leiste { margin-bottom: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .ausw-felder { display: flex; }
 .ausw-felder select { flex: 1 1 0; width: auto; min-width: 0; border: 0; background: transparent; font-weight: 600; text-overflow: ellipsis; }

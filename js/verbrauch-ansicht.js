@@ -166,6 +166,7 @@ window.VerbrauchAnsicht = function (h) {
     return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
         <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${zahlen(s.stand, 3)} ${t.einheit}</b>${s.neu === undefined ? '' : `<br><span class="muted">Zähler getauscht, der neue beginnt bei ${zahlen(s.neu, 3)}</span>`}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" aria-label="Stand vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>
         ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length} zeigen</button>`}
+        <button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button>
         ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Abwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
         ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
         <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>`}
@@ -226,7 +227,7 @@ window.VerbrauchAnsicht = function (h) {
     const n = S.zaehler().filter((z) => z.typ === typ).length;
     const antwort = dialog(`Zähler anlegen: ${t.name}`, `${nameFeld(n ? `${t.name} ${n + 1}` : t.name)}${typ === 'garten' ? wasserWahl({}) : ''}
       <div class="vb-paar">${datumFeld('datum', 'Erster Stand am', Z.heute(), bisHeute())}${zahlFeld('stand', `Zählerstand in ${t.einheit}`, null, 'required')}</div>
-      <p class="muted small">Am besten der Stand aus der letzten Abrechnung, dann hast du gleich einen Vergleich.</p>
+      <p class="muted small">Am besten der Stand aus der letzten Abrechnung, dann hast du gleich einen Vergleich. Hast du eine ganze Liste, z. B. in Excel? Trage hier nur den ältesten Stand ein, den Rest fügst du danach mit „Mehrere Stände einfügen“ ein.</p>
       ${typ === 'garten' ? '' : `<h2>Preis (geht auch später)</h2>${preisFelder(typ)}<p class="muted small">Gilt ab dem ersten Stand. Spätere Preise ergänzt du beim Zähler.</p>`}`, 'Speichern');
     pruefen((f) => {
       const felder = [...f.querySelectorAll('[data-preis]')];
@@ -332,6 +333,154 @@ window.VerbrauchAnsicht = function (h) {
     tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: [...ohne(jetzt), werte((k) => fd.get(k))] })); toast('Gespeichert.'); });
   }
 
+  // Viele Stände auf einmal, z. B. aus Excel: erst Text einfügen, dann in der Vorschau prüfen
+  async function listeEinfuegen(z) {
+    let text = '';
+    for (;;) {
+      const antwort = dialog(`${z.name}: Mehrere Stände einfügen`, `<label>Je Zeile Datum und Zählerstand in ${V.TYPEN[z.typ].einheit}<textarea name="liste" rows="9" required spellcheck="false" autocomplete="off" placeholder="31.01.2024  1234,5&#10;29.02.2024  1301,2">${esc(text)}</textarea></label>
+        <p class="muted small">Aus Excel: die Spalten mit Datum und Stand markieren, kopieren und hier einfügen. Stehen rechts davon weitere Spalten, stört das nicht. Gespeichert wird erst nach der Vorschau.</p>`, 'Vorschau');
+      const feld = form().elements.liste;
+      const leer = () => feld.setCustomValidity(V.listeLesen(feld.value).length ? '' : 'Hier steht noch kein Datum mit Zählerstand.');
+      feld.addEventListener('input', leer);
+      leer();
+      feld.focus();
+      const fd = await antwort;
+      if (!fd) return;
+      text = fd.get('liste');
+      const zeilen = V.listeLesen(text);
+      const weiter = await listeVorschau(z, zeilen);
+      if (!weiter) return;
+      if (weiter === 'zurueck') continue;
+      tun(null, async () => {
+        let neu = 0;
+        // Noch einmal gegen den jetzigen Stand rechnen, er kann sich inzwischen geändert haben
+        await S.zaehlerAendern(z.id, (jetzt) => {
+          const p = V.listePruefen(jetzt, zeilen, Z.heute(), standText);
+          if (p.fehler) throw new Error('Die Zählerstände haben sich inzwischen geändert. Bitte füge die Liste noch einmal ein.');
+          neu = p.neu;
+          return { staende: p.staende };
+        });
+        jahr = '';
+        toast(neu === 1 ? '1 Zählerstand gespeichert.' : `${neu} Zählerstände gespeichert.`);
+      });
+      return;
+    }
+  }
+  const standText = (s, nurDatum) => (nurDatum ? dateDE(s.datum) : zahlen(s.stand, 3));
+
+  // Zeilen, die passen, stehen als Text da, die übrigen gleich mit Feldern. Ändert zeilen direkt.
+  function listeVorschau(z, zeilen) {
+    const einheit = V.TYPEN[z.typ].einheit;
+    const antwort = dialog(`${z.name}: Vorschau`, `<div class="vb-pruefen"><p role="status"></p><button class="link link-edit" type="button" data-naechste>Nächste zeigen</button></div>
+      <ul class="import-list vb-liste">${zeilen.map((r, i) => `<li data-i="${i}">
+        <div class="vb-kurz"><span></span><button class="link link-edit" type="button" data-tun="auf" aria-label="Zeile ${i + 1} ändern">Ändern</button></div>
+        <div class="vb-paar" hidden><label>Datum<input type="date" data-feld="datum" value="${r.datum}"></label><label>Stand<input inputmode="decimal" autocomplete="off" data-feld="stand" value="${esc(Number.isNaN(r.stand) ? '' : fuerFeld(r.stand))}"></label></div>
+        <p class="small vb-meldung" role="status"></p>
+        <button class="btn" type="button" data-tun="vorschlag" hidden></button>
+        <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch den Stand aus der Liste ersetzen</span></label>
+        <label class="vb-haken" data-teil="tausch" hidden><input type="checkbox" data-tun="tausch"><span>Zähler wurde getauscht</span></label>
+        <div data-teil="tauschfelder" hidden>
+          <label>Getauscht am<input type="date" data-feld="t-datum"></label>
+          <div class="vb-paar"><label>Endstand alter Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-ende"></label><label>Anfang neuer Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-neu"></label></div>
+          <p class="muted small">Vorgegeben sind der letzte Stand davor und 0. Das ist eine Annahme: Was der alte Zähler danach noch gezählt hat, fehlt dann. Genauer wird es mit den Werten vom Tauschbeleg.</p>
+        </div>
+        <button class="link link-edit" type="button" data-tun="weg" hidden></button>
+      </li>`).join('')}</ul>`, 'Speichern', [['zurueck', 'Zurück zur Liste']]);
+    const f = form();
+    const li = [...f.querySelectorAll('.vb-liste > li')];
+    const teil = (el, name) => el.querySelector(`[data-teil="${name}"]`);
+    const feld = (el, name) => el.querySelector(`[data-feld="${name}"]`);
+    const knopf = (el, name) => el.querySelector(`[data-tun="${name}"]`);
+
+    function zeigen() {
+      const p = V.listePruefen(z, zeilen, Z.heute(), standText);
+      zeilen.forEach((r, i) => {
+        const [el, e] = [li[i], p.zeilen[i]];
+        if ((e.fehler || e.hinweis) && !r.weg) r.offen = true; // bleibt offen, damit beim Tippen nichts verschwindet
+        const auf = r.offen && !r.weg;
+        el.classList.toggle('vb-weg', !!r.weg);
+        el.classList.toggle('vb-falsch', !!e.fehler);
+        el.toggleAttribute('data-offen', !!(e.fehler || e.hinweis));
+        el.querySelector('.vb-kurz').hidden = auf;
+        el.querySelector('.vb-kurz span').innerHTML = `${esc(r.datum ? dateDE(r.datum) : r.roh)}${Number.isNaN(r.stand) ? '' : ` · <b>${zahlen(r.stand, 3)}</b>`}`;
+        knopf(el, 'auf').hidden = !!r.weg;
+        el.querySelector('.vb-paar').hidden = !auf;
+        const verbrauch = e.menge === undefined ? '' : `${zahlen(e.menge, 3)} ${einheit} in ${e.tage} ${e.tage === 1 ? 'Tag' : 'Tagen'}`;
+        const meldung = el.querySelector('.vb-meldung');
+        meldung.className = `small vb-meldung ${e.fehler || e.hinweis ? 'neg' : 'muted'}`;
+        meldung.textContent = r.weg ? 'Wird nicht übernommen.' : e.fehler || e.da || [verbrauch, e.hinweis].filter(Boolean).join('. ') || 'Erster Stand';
+        const vorschlag = knopf(el, 'vorschlag');
+        vorschlag.hidden = !e.vorschlag;
+        vorschlag.dataset.datum = e.vorschlag || '';
+        vorschlag.textContent = e.vorschlag ? `${dateDE(e.vorschlag)} übernehmen` : '';
+        teil(el, 'ersetzen').hidden = !e.alt;
+        teil(el, 'tausch').hidden = !e.paar;
+        teil(el, 'tauschfelder').hidden = !e.paar || !r.tausch;
+        // Am Tag der Ablesung getauscht: dann ist der Stand aus der Liste der Anfang des neuen
+        if (e.paar && r.tausch) {
+          const amEnde = r.tausch.datum === e.paar[1].datum;
+          feld(el, 't-neu').disabled = amEnde;
+          feld(el, 't-neu').value = amEnde ? fuerFeld(e.paar[1].stand) : feld(el, 't-neu').dataset.wert;
+        }
+        const weg = knopf(el, 'weg');
+        weg.hidden = !auf && !r.weg;
+        weg.textContent = r.weg ? 'Doch übernehmen' : 'Zeile weglassen';
+        r.paar = e.paar;
+      });
+      const pruefen = li.filter((el) => el.hasAttribute('data-offen')).length;
+      const da = p.zeilen.filter((e) => e.da).length;
+      f.querySelector('.vb-pruefen p').innerHTML = `<b>${p.neu} ${p.neu === 1 ? 'neuer Stand' : 'neue Stände'}</b>${da ? `, ${da} schon vorhanden` : ''}${pruefen ? `<br><span class="neg">${pruefen === 1 ? '1 Zeile' : `${pruefen} Zeilen`} bitte prüfen</span>` : ''}`;
+      f.querySelector('[data-naechste]').hidden = !pruefen;
+      f.querySelector('[value=ok]').disabled = !!p.fehler || !p.neu;
+    }
+
+    f.addEventListener('input', (ev) => {
+      const el = ev.target.closest('li');
+      const name = ev.target.dataset.feld;
+      if (!el || !name) return;
+      const r = zeilen[el.dataset.i];
+      const wert = ev.target.type === 'date' ? ev.target.value : V.zahl(ev.target.value, true);
+      if (name === 'datum') { r.datum = wert; r.roh = ''; }
+      else if (name === 'stand') r.stand = wert;
+      else { r.tausch[{ 't-datum': 'datum', 't-ende': 'ende', 't-neu': 'neu' }[name]] = wert; ev.target.dataset.wert = ev.target.value; }
+      zeigen();
+    });
+    let zuletzt = -1;
+    f.addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-naechste]')) {
+        const offene = li.filter((el) => el.hasAttribute('data-offen'));
+        const ziel = offene.find((el) => Number(el.dataset.i) > zuletzt) || offene[0];
+        zuletzt = Number(ziel.dataset.i);
+        ziel.parentElement.scrollTop = ziel.offsetTop - ziel.parentElement.offsetTop;
+        feld(ziel, 'datum').focus({ preventScroll: true });
+        return;
+      }
+      const b = ev.target.closest('[data-tun]');
+      if (!b) return;
+      const el = b.closest('li');
+      const r = zeilen[el.dataset.i];
+      switch (b.dataset.tun) {
+        case 'auf': r.offen = true; break;
+        case 'weg': r.weg = !r.weg; break;
+        case 'ersetzen': r.ersetzen = b.checked; break;
+        case 'vorschlag': r.datum = b.dataset.datum; feld(el, 'datum').value = r.datum; break;
+        case 'tausch': {
+          if (!b.checked) { delete r.tausch; break; }
+          const [a] = r.paar;
+          r.tausch = { datum: a.neu === undefined ? a.datum : V.plus(a.datum, 1), ende: V.danach(a), neu: 0 };
+          feld(el, 't-datum').value = r.tausch.datum;
+          feld(el, 't-ende').value = fuerFeld(r.tausch.ende);
+          feld(el, 't-neu').value = feld(el, 't-neu').dataset.wert = '0';
+          break;
+        }
+      }
+      zeigen();
+      if (b.dataset.tun === 'auf') feld(el, 'datum').focus({ preventScroll: true });
+    });
+    zeigen();
+    return antwort;
+  }
+
   // ab: Beginn des Preises, der geändert wird, sonst ein neuer
   async function preisBearbeiten(z, ab) {
     const alt = ab && z.preise.find((p) => p.ab === ab);
@@ -390,6 +539,7 @@ window.VerbrauchAnsicht = function (h) {
       case 'waehlen': gewaehlt = d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
+      case 'liste': if (z) listeEinfuegen(z); break;
       case 'stand-aendern': if (z) standAendern(z, d.datum); break;
       case 'preis': if (z) preisBearbeiten(z, d.ab); break;
       case 'zaehler': if (z) zaehlerBearbeiten(z); break;

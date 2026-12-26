@@ -78,14 +78,6 @@ window.Zeitraum = {
     return { monat: davor, tag: luecke ? Number(stand.bis.slice(8)) : 31, laeuft: !!luecke };
   },
 
-  // Die vollen Monate direkt vor einem Monat, höchstens sechs. Leer bei weniger als drei,
-  // denn dann gibt es noch kein „sonst üblich“.
-  ueblich(stand, monat) {
-    const monate = [];
-    for (let m = this.plus(monat, -1); monate.length < 6 && !stand.luecke(m); m = this.plus(m, -1)) monate.unshift(m);
-    return monate.length < 3 ? [] : monate;
-  },
-
   jahre(stand) {
     const [a, b] = [stand.erster, stand.letzter].map((m) => Number(m.slice(0, 4)));
     return Array.from({ length: b - a + 1 }, (_, i) => String(b - i));

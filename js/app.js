@@ -534,8 +534,7 @@
     reports() {
       const fix = /by=fix/.test(location.hash);
       return `
-        <h1>Auswertung</h1>
-        <div class="seg">${[['', 'Entwicklung', !fix], ['?by=fix', 'Fixkosten', fix]].map(([ziel, text, an]) => `<a href="#/reports${ziel}" class="${an ? 'active' : ''}" ${an ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div>
+        <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung', !fix], ['?by=fix', 'Fixkosten', fix]].map(([ziel, text, an]) => `<a href="#/reports${ziel}" class="${an ? 'active' : ''}" ${an ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
         ${fix ? fixkosten() : entwicklung()}`;
     },
 
@@ -628,10 +627,9 @@
     if (!a) return emptyState();
     if (!a.monate.includes(verlaufMonat)) verlaufMonat = ''; // z. B. nach dem Löschen oder einem neuen Import
     const jahr = typeof zeitraum === 'string';
-    const wahl = `<div class="zeitraum">
-        <div class="seg" role="group" aria-label="Zeitraum">${Z.WAHL.map((n) => `<button type="button" class="${n === zeitraum ? 'active' : ''}" data-zeitraum="${n}" aria-pressed="${n === zeitraum}" aria-label="${n} Monate">${n} Mon.</button>`).join('')}</div>
-        <select id="jahr" class="${jahr ? 'active' : ''}" aria-label="Ganzes Jahr"><option value="">Jahr</option>${Z.jahre(a.stand).map((j) => `<option ${j === zeitraum ? 'selected' : ''}>${j}</option>`).join('')}</select>
-      </div>`;
+    const option = (wert, text, an) => `<option value="${esc(wert)}" ${an ? 'selected' : ''}>${esc(text)}</option>`;
+    const wahl = `${kontoWahl(a, option)}
+        <select id="ausw-zeitraum" aria-label="Zeitraum">${Z.WAHL.map((n) => option(n, `${n} Monate`, n === zeitraum)).join('')}<optgroup label="Ganzes Jahr">${Z.jahre(a.stand).map((j) => option(j, `Jahr ${j}`, j === zeitraum)).join('')}</optgroup></select>`;
     const ziele = Z.nachbarn(a.stand, zeitraum, versatz);
     const pfeil = (richtung, text) => {
       const ziel = ziele[richtung];
@@ -639,18 +637,18 @@
       return blaetterKnopf(richtung, monate.length && `data-abschnitt="${ziel}"`, `${text}${monate.length ? `: ${spanne(monate)}` : ''}`);
     };
     const mitPfeilen = (titel) => `${pfeil('zurueck', 'Früherer Zeitraum')}${titel}${pfeil('vor', 'Späterer Zeitraum')}`;
-    const kopf = `<div class="monat-kopf zeit-kopf">
-        ${mitPfeilen(`<h2 aria-live="polite">${esc(spanne(a.monate))}</h2>`)}
-        ${versatz ? '<button class="link link-edit" type="button" data-blaettern="neu" data-abschnitt="0">Neueste</button>' : ''}
+    // Eine Leiste für alles, was die Seite steuert: Konto, Länge des Zeitraums und Blättern
+    const leiste = `<div class="ausw-leiste" role="group" aria-label="Auswahl für die Auswertung">
+        <div class="ausw-felder">${wahl}</div>
+        <div class="ausw-zeit">${pfeil('zurueck', 'Früherer Zeitraum')}<h2 aria-live="polite">${esc(spanne(a.monate))}</h2>${versatz ? '<button class="link link-edit" type="button" data-blaettern="neu" data-abschnitt="0">Neueste</button>' : ''}${pfeil('vor', 'Späterer Zeitraum')}</div>
       </div>`;
-    return `${kontoWahl(a)}${wahl}${kopf}${verlauf(a)}${kontostaende(a)}${einzelneKonten(a)}${rangliste(a, mitPfeilen)}`;
+    return `${leiste}${verlauf(a)}${kontostaende(a)}${einzelneKonten(a)}${rangliste(a, mitPfeilen)}`;
   }
 
-  // Umschalter ganz oben. Alles darunter gilt für die Auswahl.
-  function kontoWahl(a) {
+  // Auswahl ganz oben. Alles darunter gilt für dieses Konto.
+  function kontoWahl(a, option) {
     if (a.konten.length < 2) return '';
-    const an = a.konto ? a.konto.id : '';
-    return `<div class="konto-wahl" role="group" aria-label="Konto">${[{ id: '', name: 'Alle Konten' }, ...a.konten].map((k) => `<button type="button" class="${k.id === an ? 'active' : ''}" data-konto-wahl="${esc(k.id)}" aria-pressed="${k.id === an}">${esc(k.name)}</button>`).join('')}</div>`;
+    return `<select id="ausw-konto" aria-label="Konto">${option('', 'Alle Konten', !a.konto)}${a.konten.map((k) => option(k.id, k.name, a.konto && k.id === a.konto.id)).join('')}</select>`;
   }
 
   // Unter den Gesamtzahlen: dieselben Werte je Konto. Antippen zeigt das Konto mit seinen Diagrammen.
@@ -662,15 +660,17 @@
       const summe = (name) => a.monate.reduce((s, m) => s + b.werte(m)[name], 0);
       const v = staende.get(k.id);
       const tag = v && frueher(monatsende(a.monate[a.monate.length - 1]), v.bis);
-      const zelle = (name, wert) => `<span><span>${name}</span><b>${wert}</b></span>`;
+      // Die Spaltennamen stehen sichtbar nur einmal im Kopf, für Screenreader hier in jeder Zeile.
+      const zelle = (name, wert) => `<b><span class="nur-vorlesen">${name} </span>${money0(wert)}</b>`;
+      const stand = k.type === 'cash' ? '' : v && tag >= v.von ? [`Stand ${dateDE(tag).slice(0, 6)}`, money0(v.am(tag))] : ['Kontostand', '–'];
       return `<li><button class="tx tx-btn konto-zeile" type="button" data-konto-wahl="${esc(k.id)}">
-          <span class="tx-main"><span class="tx-merchant">${esc(k.name)}</span><span class="konto-mehr">Diagramme &rsaquo;</span></span>
-          <span class="konto-werte">${zelle('Einnahmen', money0(summe('ein')))}${zelle('Ausgaben', money0(summe('aus')))}${zelle('Saldo', money0(summe('saldo')))}${k.type === 'cash' ? '' : v && tag >= v.von ? zelle(`Stand ${dateDE(tag).slice(0, 6)}`, money0(v.am(tag))) : zelle('Kontostand', '–')}</span>
+          <span class="konto-name">${esc(k.name)} <span class="konto-mehr" aria-hidden="true">›</span><span class="nur-vorlesen">, Diagramme zeigen</span></span>
+          ${zelle('Einnahmen', summe('ein'))}${zelle('Ausgaben', summe('aus'))}${zelle('Saldo', summe('saldo'))}${stand ? `<span class="konto-tag">${stand[0]}</span><b class="konto-stand">${stand[1]}</b>` : ''}
         </button></li>`;
     };
     return `<h2>Einzelne Konten · ${esc(spanne(a.monate))}</h2>
-      <ul class="tx-list">${a.konten.map(zeile).join('')}</ul>
-      <p class="muted small">Umbuchungen zwischen den Konten zählen nicht als Einnahme oder Ausgabe.</p>`;
+      <div class="tx-list konto-liste"><div class="konto-zeile konto-kopf" aria-hidden="true"><span>Einnahmen</span><span>Ausgaben</span><span>Saldo</span></div>
+      <ul>${a.konten.map(zeile).join('')}</ul></div>`;
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst Durchschnitt und Summe des Zeitraums.
@@ -720,15 +720,14 @@
     const ohneDaten = a.konto && a.stand.bis && daten.some((d) => d.luecke === 'keine Daten');
     const teilweise = daten.filter((d) => d.luecke && !(ohneDaten && d.luecke === 'keine Daten'));
     const hinweis = [
-      teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser gezeichnet, ${teilweise.length > 1 ? 'zählen' : 'zählt'} nicht in Durchschnitt und Vergleich${a.monate.length > 1 ? ', aber in „Gesamt“' : ''}.` : '',
+      teilweise.length ? `${teilweise.map((d) => `${monthLabel(d.m)} (${d.luecke})`).join(', ')}: blasser, ${teilweise.length > 1 ? 'zählen' : 'zählt'} nicht in Ø und Vergleich${a.monate.length > 1 ? ', aber in „Gesamt“' : ''}.` : '',
       ohneDaten ? `Umsätze auf diesem Konto gibt es vom ${dateDE(a.stand.von)} bis ${dateDE(a.stand.bis)}.` : '',
       a.voll.length ? '' : 'Durchschnitte gibt es ab zwei vollen Monaten.',
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
       <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
-        <h2>Verlauf</h2>
-        <div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
+        <div class="verlauf-titel"><h2>Verlauf</h2><div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div></div>
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${[100, 50, 0].map((p) => linie(p, (max * p) / 100)).join('')}</div>
           <div class="v-achse v-unten" aria-hidden="true"><b class="v-titel">Saldo</b>${oben ? linie(100, oben, platz(oben)) : ''}${linie(null0, 0)}${unten ? linie(0, -unten, platz(unten)) : ''}</div>
@@ -794,9 +793,8 @@
     const werte = p.map((x) => x.wert);
     const zelle = (name, wert) => `<div><dt>${name}</dt><dd>${p.length ? money0(wert) : '–'}</dd></div>`;
     return `<div class="karten-werte" data-werte="stand-${esc(konto.id)}" data-monat="${m || ''}">
-        <div class="verlauf-titel"><b>${esc(m ? monthLabel(m) : spanne(a.monate))}</b><span class="muted small">${p.length ? `bis ${esc(dateDE(p[p.length - 1].datum))}` : 'keine Daten'}</span></div>
+        <div class="verlauf-titel stand-titel"><span><b>${esc(m ? monthLabel(m) : spanne(a.monate))}</b> <span class="muted small">${p.length ? `bis ${esc(dateDE(p[p.length - 1].datum))}` : 'keine Daten'}</span></span>${m ? `<a class="fix-link" href="${umsatzLink(m, konto)}">Umsätze &rsaquo;</a>` : ''}</div>
         <dl class="verlauf-zahlen stand-zahlen">${zelle('Anfang', werte[0])}${zelle('Ende', werte[werte.length - 1])}${zelle('Tiefster', Math.min(...werte))}${zelle('Höchster', Math.max(...werte))}</dl>
-        <div class="verlauf-fuss">${m ? `<a class="fix-link" href="${umsatzLink(m, konto)}">${konto.id ? 'Umsätze dieses Kontos' : 'Alle Umsätze'} &rsaquo;</a>` : '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>'}</div>
       </div>`;
   }
 
@@ -938,13 +936,13 @@
       <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
       <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h2>Ausgaben · ${esc(spanne(a.monate))}</h2>`)}</div>
       <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler')}</div>
-      <p class="muted small">${a.vorher.length ? `Veränderung: Durchschnitt ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
+      <p class="muted small">${a.vorher.length ? `Veränderung: Ø ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
       </section></div>
       <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelle(a, zeilen)}</details>
       ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
-      <p class="muted small">Umbuchungen zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
+      <p class="muted small">Umbuchungen zwischen den Konten zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
   }
 
   function tabelle(a, zeilen) {
@@ -1136,7 +1134,7 @@
     if (e.target.closest('[data-filter-weg]')) filtern('', '', artFilter ? `[data-art="${artFilter}"]` : `[data-kat="${CSS.escape(katFilter)}"] button`);
     const seite = e.target.closest('[data-blaettern]');
     if (seite) blaettern(seite);
-    const ausw = e.target.closest('[data-konto-wahl], [data-zeitraum], [data-dim], [data-verlauf], [data-zeile], [data-alle]');
+    const ausw = e.target.closest('[data-konto-wahl], [data-dim], [data-verlauf], [data-zeile], [data-alle]');
     if (ausw) auswertungWaehlen(ausw);
     const wahl = e.target.closest('[data-pruef]');
     if (wahl) pruefWaehlen(wahl);
@@ -1212,8 +1210,7 @@
   }, true);
 
   $view.addEventListener('change', (e) => {
-    if (e.target.id !== 'jahr' || !e.target.value) return;
-    auswertungWaehlen(e.target);
+    if (e.target.id === 'ausw-konto' || e.target.id === 'ausw-zeitraum') auswertungWaehlen(e.target);
   });
 
   // Mit der Maus reicht es, über einen Monat im Diagramm zu fahren.
@@ -1325,22 +1322,22 @@
     const d = el.dataset;
     const oben = el.getBoundingClientRect().top;
     let selektor;
-    if (d.kontoWahl !== undefined) {
-      auswKonto = d.kontoWahl;
+    if (el.id === 'ausw-konto' || d.kontoWahl !== undefined) {
+      auswKonto = el.id ? el.value : d.kontoWahl;
       zeileOffen = null;
       alleZeilen = false;
-      selektor = `.konto-wahl [data-konto-wahl="${CSS.escape(d.kontoWahl)}"]`;
-      if (!el.closest('.konto-wahl')) { // aus der Liste der Konten: von oben anfangen
+      selektor = '#ausw-konto';
+      if (!el.id) { // aus der Liste der Konten: von oben anfangen
         render();
         $view.querySelector(selektor).focus({ preventScroll: true });
         window.scrollTo(0, 0);
         return;
       }
-    } else if (el.id === 'jahr' || d.zeitraum) {
-      zeitraum = d.zeitraum ? Number(d.zeitraum) : el.value;
+    } else if (el.id === 'ausw-zeitraum') {
+      zeitraum = Z.WAHL.includes(Number(el.value)) ? Number(el.value) : el.value;
       versatz = 0;
       verlaufMonat = '';
-      selektor = d.zeitraum ? `[data-zeitraum="${d.zeitraum}"]` : '#jahr';
+      selektor = '#ausw-zeitraum';
     } else if (d.dim) {
       nachHaendler = d.dim === 'merchant';
       zeileOffen = null;

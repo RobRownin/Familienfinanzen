@@ -117,6 +117,28 @@ window.Zeitraum = {
     return { monate, voll, vorher: davor.every((m) => !stand.luecke(m)) ? davor : [] };
   },
 
+  // Skalenwerte von 0 bis über den höchsten Wert, ab 3.000 € in vollen Tausendern.
+  // Normal sind vier Schritte über 0. Bliebe dabei mehr als ein Fünftel frei, sind es fünf oder sechs.
+  skala(wert) {
+    const liste = [];
+    for (let p = 1; p <= Math.max(10, wert); p *= 10) {
+      for (const f of p < 1000 ? [1, 2, 3, 5] : [1, 2, 3, 4, 5]) {
+        for (const n of [4, 5, 6]) if (n * f * p >= wert) liste.push({ n, schritt: f * p });
+      }
+    }
+    const ende = (x) => x.n * x.schritt;
+    const knappste = (l) => l.reduce((a, b) => (ende(b) < ende(a) || (ende(b) === ende(a) && b.n < a.n) ? b : a));
+    const vier = knappste(liste.filter((x) => x.n === 4));
+    const { n, schritt } = wert >= 0.8 * ende(vier) ? vier : knappste(liste);
+    return Array.from({ length: n + 1 }, (_, i) => i * schritt);
+  },
+
+  // Aufgerundet auf volle Tausender, darunter auf volle Hunderter, Zehner oder Euro
+  rund(wert) {
+    const p = Math.min(1000, 10 ** Math.floor(Math.log10(Math.max(1, wert))));
+    return Math.ceil(wert / p) * p;
+  },
+
   // Glatter Wert für das obere Ende einer Achse
   glatt(wert) {
     if (wert <= 0) return 1;

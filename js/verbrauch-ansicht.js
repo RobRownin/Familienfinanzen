@@ -26,6 +26,15 @@ window.VerbrauchAnsicht = function (h) {
   const wert = (z, s) => (inKwh(z, s) ? s.kwh : s.menge);
   const menge = (z, s) => (inKwh(z, s) ? `${zahlen(s.kwh, 0)} kWh` : `${zahlen(s.menge, V.TYPEN[z.typ].stellen)} m³`);
   const kosten = (z, s) => (s.kosten === null ? '–' : z.typ === 'garten' ? `spart ${money0(-s.kosten)}` : money0(s.kosten));
+  // Kosten geteilt in [Grundgebühr, Verbrauch]. stellen: so gerundet wie angezeigt, damit beide zusammen die Summe ergeben
+  const geteilt = (s, stellen = 0) => {
+    const rund = (v) => Math.round(v * 10 ** stellen) / 10 ** stellen;
+    return [rund(s.grund), rund(rund(s.kosten) - rund(s.grund))];
+  };
+  const teileText = (s) => {
+    const [grund, rest] = geteilt(s);
+    return `<span class="tx-sub"><span>Grundgebühr ${money0(grund)}</span><span>Verbrauch ${money0(rest)}</span></span>`;
+  };
 
   // ---------- Ansicht ----------
   function html() {
@@ -67,15 +76,18 @@ window.VerbrauchAnsicht = function (h) {
       return `<li class="${gehoertZu(z, alle) ? 'vb-unter' : ''}"><button class="tx tx-btn vb-zeile" type="button" data-vb="waehlen" data-id="${esc(z.id)}" aria-pressed="${an}">
           <span class="tx-main"><span class="tx-merchant">${esc(z.name)}</span><span class="tx-amount">${s ? kosten(z, s) : '–'}</span></span>
           <span class="tx-sub"><span>${s ? `${menge(z, s)}${z.typ === 'gas' && inKwh(z, s) ? ` (${zahlen(s.menge, 0)} m³)` : ''}` : 'keine Daten'}</span>${vor === null ? '' : `<span class="${vor > 0 ? 'neg' : vor < 0 ? 'pos' : ''}">${vor > 0 ? '+' : vor < 0 ? '−' : '±'}${Math.abs(vor)} % zum Vorjahr</span>`}</span>
+          ${s && s.kosten !== null && z.typ !== 'garten' ? teileText(s) : ''}
           ${s ? `<span class="tx-sub"><span>${esc(dateDE(s.von).slice(0, 6))} bis ${esc(dateDE(s.bis))}</span>${s.ohnePreis ? `<span class="chip chip-warn">Preis fehlt für ${s.ohnePreis} ${s.ohnePreis === 1 ? 'Tag' : 'Tage'}</span>` : ''}</span>` : ''}
         </button></li>`;
     };
     // Die Ersparnis des Gartenzählers steckt schon in den Kosten des Wassers.
     const zusammen = summen.filter(({ z, s }) => s && z.typ !== 'garten' && s.kosten !== null);
+    // Aus den gerundeten Zeilen, sonst weicht die Summe um einen Euro ab
+    const gesamt = zusammen.reduce((a, { s }) => { const [g, r] = geteilt(s); return { grund: a.grund + g, kosten: a.kosten + g + r }; }, { grund: 0, kosten: 0 });
     const i = jahre.indexOf(j);
     const zu = (richtung, ziel) => pfeil(richtung, `data-blaettern="${richtung}" ${ziel ? `data-jahr="${ziel}"` : 'disabled'}`, ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
     return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${zu('zurueck', jahre[i - 1])}<h2 aria-live="polite">${j}</h2>${zu('vor', jahre[i + 1])}</div></div>
-      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx tx-main vb-summe"><span>Zusammen</span><span>${money0(zusammen.reduce((a, { s }) => a + s.kosten, 0))}</span></li>` : ''}</ul></div>`;
+      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</li>` : ''}</ul></div>`;
   }
 
   // Balken je Monat, blass daneben das Vorjahr. Größen stehen in data-stil, siehe render() in app.js.
@@ -99,12 +111,15 @@ window.VerbrauchAnsicht = function (h) {
     const max = Math.max(...alleS.map((s) => zeigen(s) || 0)) || 1;
     const hoehe = (v) => `height:${((v / max) * 100).toFixed(2)}%`;
     const text = (v) => (v === null ? '–' : zahlen(v, inEuro ? 0 : stellen));
+    // In € steht unten im Balken die Grundgebühr, darüber der Verbrauch
+    const teilen = inEuro && z.typ !== 'garten';
+    const grund = (s) => (teilen && s && s.kosten ? `<span class="vb-grund" data-stil="height:${((s.grund / s.kosten) * 100).toFixed(2)}%"></span>` : '');
     const vorjahr = daten.some((d) => zeigen(d.v) !== null);
     const balken = (d) => {
       const [a, b] = [zeigen(d.v), zeigen(d.s)];
-      const lesen = `${monatKurz(d.m)}: ${text(b)} ${inEuro ? '€' : einheit}${d.teil ? ', Monat nicht vollständig' : ''}${a === null ? '' : `, Vorjahr ${text(a)}`}`;
+      const lesen = `${monatKurz(d.m)}: ${text(b)} ${inEuro ? '€' : einheit}${teilen && b !== null ? ` (Grundgebühr ${money0(geteilt(d.s)[0])}, Verbrauch ${money0(geteilt(d.s)[1])})` : ''}${d.teil ? ', Monat nicht vollständig' : ''}${a === null ? '' : `, Vorjahr ${text(a)}`}`;
       return `<li class="${d.teil ? 'vb-teil' : ''}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
-          <span class="vb-saeulen" aria-hidden="true">${b === null ? '' : `<span class="vb-wert" data-stil="bottom:${((Math.max(a || 0, b) / max) * 100).toFixed(2)}%">${text(b)}</span>`}${vorjahr ? `<span class="vb-vorjahr" data-stil="${hoehe(a || 0)}"></span>` : ''}<span class="vb-jetzt" data-stil="${hoehe(b || 0)}"></span></span>
+          <span class="vb-saeulen" aria-hidden="true">${b === null ? '' : `<span class="vb-wert" data-stil="bottom:${((Math.max(a || 0, b) / max) * 100).toFixed(2)}%">${text(b)}</span>`}${vorjahr ? `<span class="vb-vorjahr" data-stil="${hoehe(a || 0)}">${grund(d.v)}</span>` : ''}<span class="vb-jetzt" data-stil="${hoehe(b || 0)}">${grund(d.s)}</span></span>
           <span class="vb-name" aria-hidden="true">${esc(monatKurz(d.m))}</span></li>`;
     };
     const teile = mitWert.filter((d) => d.teil).map((d) => `${monatKurz(d.m)} (${Number(d.s.von.slice(8))}. bis ${Number(d.s.bis.slice(8))}.)`);
@@ -115,14 +130,17 @@ window.VerbrauchAnsicht = function (h) {
     const knopf = (an, name) => `<button type="button" class="${an === inEuro ? 'active' : ''}" data-vb="einheit" data-euro="${an ? 1 : ''}" aria-pressed="${an === inEuro}">${name}</button>`;
     const feld = (s, f) => (s ? f(s) : '–');
     const mengeText = (s) => zahlen(kwh ? s.kwh : s.menge, stellen);
+    const tabelleEuro = `<table class="zeitraum-werte"><thead><tr><td></td><th scope="col">Grund&shy;gebühr</th><th scope="col">Verbrauch</th><th scope="col">Kosten</th></tr></thead>
+          <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th>${d.s.kosten === null ? '<td>–</td><td>–</td><td>–</td>' : `${geteilt(d.s, 2).map((v) => `<td class="vb-teilwert">${money(v)}</td>`).join('')}<td>${money(d.s.kosten)}</td>`}</tr>`).join('')}</tbody></table>`;
     return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate" aria-label="${esc(z.name)} je Monat">
         <div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2><div class="seg" role="group" aria-label="Einheit">${knopf(false, einheit)}${knopf(true, z.typ === 'garten' ? '€ gespart' : '€')}</div></div>
-        ${vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
+        ${teilen ? `<div class="v-legende"><span><span class="teil-punkt vb-jetzt"></span>Verbrauch</span><span><span class="teil-punkt vb-grund"></span>Grundgebühr</span>${vorjahr ? `<span>blass: ${Number(j) - 1}</span>` : ''}</div>`
+    : vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
         <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
         ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
         <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
-          <table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
-          <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>
+          ${teilen ? tabelleEuro : `<table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
+          <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>`}
           ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>
       </section></div>`;
   }
@@ -148,6 +166,7 @@ window.VerbrauchAnsicht = function (h) {
           <div class="tx-sub"><span>${esc(dateDE(a.von))} bis ${esc(dateDE(a.bis))}</span></div>
           <table class="zeitraum-werte"><tbody>
             <tr><th scope="row">Kosten nach Zähler</th><td>${a.ohnePreis ? '–' : money0(a.kosten)}</td></tr>
+            ${a.ohnePreis ? '' : ['Grundgebühr', 'Verbrauch'].map((name, i) => `<tr class="davon"><th scope="row">${name}</th><td>${money0(geteilt(a)[i])}</td></tr>`).join('')}
             <tr><th scope="row">Abschläge gezahlt</th><td>${money0(a.gezahlt)}</td></tr>
             ${a.ohnePreis ? '' : `<tr class="saldo"><th scope="row">${d < 0 ? 'Bisher zu wenig gezahlt' : d > 0 ? 'Bisher zu viel gezahlt' : 'Passt genau'}</th><td class="${d < 0 ? 'neg' : 'pos'}">${money0(Math.abs(d))}</td></tr>`}
           </tbody></table>

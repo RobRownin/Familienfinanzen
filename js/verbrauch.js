@@ -213,6 +213,7 @@ window.Verbrauch = (function () {
 
   // Verbrauch und Kosten je Tag, lückenlos vom Tag nach dem ersten bis zum letzten Stand. Zwischen zwei Ständen
   // ist jeder Tag gleich. kwh und kosten sind null, solange kein Preis gilt (bei Strom gibt es kwh immer).
+  // grund: der Teil der Kosten, der auch ohne Verbrauch anfällt
   function tage(z, alle) {
     const wasser = z.typ === 'garten' ? alle.find((x) => x.id === z.zu) : null;
     const listePreise = preise(wasser || z);
@@ -222,11 +223,12 @@ window.Verbrauch = (function () {
       const p = listePreise.filter((x) => x.ab <= t.datum).pop();
       const kwh = z.typ === 'strom' ? t.menge : z.typ === 'gas' && p ? t.menge * p.brennwert * p.zustand : null;
       let kosten = null;
+      const grund = p && z.typ !== 'garten' ? grundAmTag(p, t.datum) : 0;
       if (p && z.typ === 'garten') kosten = -t.menge * p.abwasser;
       else if (p) {
-        kosten = grundAmTag(p, t.datum) + (z.typ === 'wasser' ? t.menge * p.arbeit + (t.menge - (garten.get(t.datum) || 0)) * p.abwasser : (kwh * p.arbeit) / 100);
+        kosten = grund + (z.typ === 'wasser' ? t.menge * p.arbeit + (t.menge - (garten.get(t.datum) || 0)) * p.abwasser : (kwh * p.arbeit) / 100);
       }
-      return { ...t, kwh, kosten };
+      return { ...t, kwh, kosten, grund };
     });
   }
   function roh(z) {
@@ -244,11 +246,12 @@ window.Verbrauch = (function () {
   function summe(liste, von, bis) {
     const teil = liste.filter((t) => t.datum >= von && t.datum <= bis);
     if (!teil.length) return null;
-    const r = { von: teil[0].datum, bis: teil[teil.length - 1].datum, tage: teil.length, menge: 0, kwh: 0, kosten: 0, ohnePreis: 0, geschaetzt: teil.some((t) => t.lang) };
+    const r = { von: teil[0].datum, bis: teil[teil.length - 1].datum, tage: teil.length, menge: 0, kwh: 0, kosten: 0, grund: 0, ohnePreis: 0, geschaetzt: teil.some((t) => t.lang) };
     for (const t of teil) {
       r.menge += t.menge;
       r.kwh = t.kwh === null || r.kwh === null ? null : r.kwh + t.kwh;
       if (t.kosten === null) r.ohnePreis++; else r.kosten += t.kosten;
+      r.grund += t.grund;
     }
     if (r.ohnePreis === r.tage) r.kosten = null;
     return r;
@@ -291,6 +294,7 @@ window.Verbrauch = (function () {
       von, bis, zahlungen,
       ohnePreis: summen.some((s) => s.ohnePreis),
       kosten: summen.reduce((a, s) => a + s.kosten, 0),
+      grund: summen.reduce((a, s) => a + s.grund, 0),
       gezahlt: zahlungen.reduce((a, x) => a - (x.zaehlt ? x.t.amount : 0), 0)
     };
   }

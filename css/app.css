@@ -328,8 +328,8 @@ button.bilanz-zeile { cursor: pointer; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Einnahmen grün, Ausgaben rot: das Grün ist bewusst heller als das Rot, damit beides auch bei Rot-Grün-Schwäche unterscheidbar bleibt */
-.view { --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); }
-@media (prefers-color-scheme: dark) { .view { --v-ein: #4ab571; --v-fix: #cf4a42; } }
+.view { --vb-grund: #d9962b; --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); }
+@media (prefers-color-scheme: dark) { .view { --vb-grund: #e8b04f; --v-ein: #4ab571; --v-fix: #cf4a42; } }
 .v-ein { background: var(--v-ein); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); }
 .verlauf { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .verlauf h2 { margin: 0 0 6px; }
@@ -481,10 +481,14 @@ li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }
 .vb-karte .seg { margin: 0; }
 .vb-jetzt { background: var(--accent); }
 .vb-vorjahr { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.vb-grund { background: var(--vb-grund); }
+.vb-saeulen > .vb-vorjahr .vb-grund { background: color-mix(in srgb, var(--vb-grund) 45%, var(--surface)); }
+.vb-saeulen .vb-grund { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--surface); }
+.zeitraum-werte .vb-teilwert { font-weight: 400; }
 .vb-diagramm { display: flex; margin: 0; padding: 22px 0 0; list-style: none; }
 .vb-diagramm > li { flex: 1 1 0; min-width: 0; text-align: center; }
 .vb-saeulen { position: relative; padding: 0 2px; display: flex; justify-content: center; align-items: flex-end; gap: 1px; height: 130px; border-bottom: 1px solid var(--muted); }
-.vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex: 0 1 14px; min-width: 0; border-radius: 3px 3px 0 0; }
+.vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex: 0 1 14px; position: relative; overflow: hidden; min-width: 0; border-radius: 3px 3px 0 0; }
 .vb-wert { position: absolute; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vb-name { font-size: 11px; color: var(--muted); }
 .vb-teil .vb-jetzt { opacity: .5; }

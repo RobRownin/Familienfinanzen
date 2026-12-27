@@ -257,6 +257,12 @@ button.bilanz-zeile { cursor: pointer; }
 .fix-tabelle .table .fix-details > td { position: static; width: auto; max-width: none; padding: 0 !important; box-shadow: none; }
 .fix-details > td > div { position: sticky; left: 0; width: 100cqw; padding: 4px 10px 12px; }
 .fix-tabelle > .table > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+.fix-zahlung { border-bottom: 1px solid var(--line); }
+.fix-zahlung:last-child { border-bottom: 0; }
+.fix-zahlung > .tx-btn { border-bottom: 0; padding-bottom: 0; }
+.fix-zahlung > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 12px; }
+.fix-zahlung .link-edit { min-height: 44px; }
+.fix-aus .tx-amount { color: var(--muted); text-decoration: line-through; }
 .fix-ohne > p { margin: 0 12px 8px; }
 .fix-ohne > .tx-list { margin: 0 12px 12px; }
 .fix-frueher { padding: 10px 12px 12px; }

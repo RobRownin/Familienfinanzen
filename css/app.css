@@ -564,19 +564,25 @@ textarea { resize: vertical; }
 .kr-diagramm .v-punkt.kr-probe { background: var(--kr-probe); }
 .kr-strich { width: 18px; border-top: 2px solid var(--accent); }
 .kr-strich.kr-probe { border-top: 2px dashed var(--kr-probe); }
-.kr-zeiger, .kr-bindung { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--muted); }
-.kr-bindung { border-left-style: dashed; opacity: .8; }
-.kr-bindung > span { position: absolute; top: -2px; left: 5px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.kr-bindung.kr-links > span { left: auto; right: 5px; }
+.kr-zeiger, .kr-marke { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--muted); }
+.kr-marke { border-left-style: dashed; }
+.kr-rente { border-left: 2px dotted var(--text); }
+.kr-marke > span { position: absolute; left: 5px; padding: 0 2px; border-radius: 3px; background: var(--surface); font-size: 11px; line-height: 14px; color: var(--muted); white-space: nowrap; }
+.kr-rente > span { color: var(--text); font-weight: 600; }
+.kr-marke.kr-links > span { left: auto; right: 5px; }
+.kr-renten { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.kr-renten > div { margin-bottom: 6px; font-size: 15px; }
+.kr-renten .link { flex: none; }
 .kr-jahre { position: relative; height: 22px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .kr-jahre > span { position: absolute; top: 4px; transform: translateX(-50%); }
 .kr-regler { margin: 0 0 0 62px; }
 /* Der Knopf des Reglers steht genau unter dem Punkt in der Kurve */
-.kr-regler input { display: block; width: calc(100% + 24px); height: 44px; margin: 0 -12px; padding: 0; border: 0; background: none; appearance: none; cursor: pointer; }
+.kr-regler input { display: block; width: calc(100% + 24px); height: 44px; margin: 0 -12px; padding: 0; border: 0; background: none; appearance: none; cursor: pointer; touch-action: pan-y; }
 .kr-regler input::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(var(--kr-spur), var(--kr-spur)) center / calc(100% - 24px) 6px no-repeat; }
 .kr-regler input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--accent); }
 .kr-regler input::-moz-range-track { height: 6px; background: linear-gradient(var(--kr-spur), var(--kr-spur)) center / calc(100% - 24px) 6px no-repeat; }
 .kr-regler input::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--accent); }
+.kr-fuss { display: flex; align-items: center; min-height: 40px; } /* gleich hoch mit Hinweis und Knopf, damit beim Ziehen nichts springt */
 .kr-tag { flex: 0 1 170px; margin: 0; }
 .kr-wert { text-align: right; font-variant-numeric: tabular-nums; }
 .kr-wert > b { font-size: 22px; }

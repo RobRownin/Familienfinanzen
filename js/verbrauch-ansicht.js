@@ -262,6 +262,12 @@ window.VerbrauchAnsicht = function (h) {
           <div class="vb-paar"><label>Endstand alter Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-ende"></label><label>Anfang neuer Zähler<input inputmode="decimal" autocomplete="off" data-feld="t-neu"></label></div>
           <p class="muted small">Vorgegeben sind der letzte Stand davor und 0. Das ist eine Annahme: Was der alte Zähler danach noch gezählt hat, fehlt dann. Genauer wird es mit den Werten vom Tauschbeleg.</p>
         </div>`;
+  // Zwei Stände vom selben Tag: Ende des alten und Anfang des neuen Zählers, ein Haken genügt
+  const amTagHtml = '<label class="vb-haken" data-teil="amtag" hidden><input type="checkbox" data-tun="amtag"><span></span></label>';
+  function amTagZeigen(el, e) {
+    teil(el, 'amtag').hidden = !e.amTag;
+    if (e.amTag) teil(el, 'amtag').querySelector('span').textContent = `Zähler getauscht: Der alte endet bei ${zahlen(e.amTag[0], 3)}, der neue beginnt bei ${zahlen(e.amTag[1], 3)}`;
+  }
   function tauschSetzen(el, r, paar, an) {
     if (!an) { delete r.tausch; return; }
     const [a] = paar;
@@ -306,6 +312,7 @@ window.VerbrauchAnsicht = function (h) {
     const alle = alleZaehler();
     const antwort = dialog('Zählerstand erfassen', `${datumFeld('datum', 'Abgelesen am', Z.heute(), bisHeute())}
       ${alle.map((z, i) => `<div data-i="${i}">${zahlFeld(`stand${i}`, `${esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" role="status"></p>
+        ${amTagHtml}
         <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch diesen Stand ersetzen</span></label>
         ${tauschHtml}</div>`).join('')}
       ${alle.length > 1 ? '<p class="muted small">Was du nicht abgelesen hast, bleibt leer.</p>' : ''}`, 'Speichern');
@@ -318,6 +325,7 @@ window.VerbrauchAnsicht = function (h) {
       if (!el) return;
       const r = zeilen[el.dataset.i];
       if (ev.target.dataset.tun === 'ersetzen') r.ersetzen = ev.target.checked;
+      else if (ev.target.dataset.tun === 'amtag') r.amTag = ev.target.checked;
       else if (ev.target.dataset.tun === 'tausch') tauschSetzen(el, r, r.paar, ev.target.checked);
       else if (ev.target.dataset.feld) tauschLesen(ev.target, r);
     }, true);
@@ -337,17 +345,19 @@ window.VerbrauchAnsicht = function (h) {
         if (feld.value.trim() && !p) falsch = true; // unlesbar oder das Datum passt nicht, die Meldung kommt beim Speichern
         r.paar = e.paar;
         teil(el, 'ersetzen').hidden = !e.alt;
+        amTagZeigen(el, e);
         tauschZeigen(el, r, e.paar);
         if (feld.validationMessage) teile.push(`<span class="neg">${esc(feld.validationMessage)}</span>`);
         else if (e.da) teile.push('Für diesen Tag schon gespeichert.');
         // Kein Fehler: Ohne Haken bleibt dieser Zähler, wie er ist, und die anderen lassen sich speichern
-        else if (e.alt && !r.ersetzen) teile.push(`${esc(e.fehler)} Das bleibt so, wenn du es nicht ersetzt.`);
+        else if (e.alt && !r.ersetzen) teile.push(`${esc(e.fehler)} Das bleibt so, wenn du keinen Haken setzt.`);
         else if (e.fehler) {
           falsch = true;
           feld.setCustomValidity(e.fehler);
           teile.push(`<span class="neg">${esc(e.fehler)}${e.paar && !r.tausch ? ' Wurde der Zähler getauscht? Dann setze hier den Haken.' : ''}</span>`);
         } else if (p) {
           neu.push({ z, r });
+          if (e.anfang) teile.push('Anfangsstand des neuen Zählers.');
           teile.push(folge(z, p.staende, datum, vor));
         }
         zeile.innerHTML = teile.filter(Boolean).join('<br>');
@@ -419,7 +429,7 @@ window.VerbrauchAnsicht = function (h) {
     let text = '';
     for (;;) {
       const antwort = dialog(`${z.name}: Mehrere Stände einfügen`, `<label>Je Zeile Datum und Zählerstand in ${V.TYPEN[z.typ].einheit}<textarea name="liste" rows="9" required spellcheck="false" autocomplete="off" placeholder="31.01.2024  1234,5&#10;29.02.2024  1301,2">${esc(text)}</textarea></label>
-        <p class="muted small">Aus Excel: die Spalten mit Datum und Stand markieren, kopieren und hier einfügen. Stehen rechts davon weitere Spalten, stört das nicht. Gespeichert wird erst nach der Vorschau.</p>`, 'Vorschau');
+        <p class="muted small">Aus Excel: die Spalten mit Datum und Stand markieren, kopieren und hier einfügen. Stehen rechts davon weitere Spalten, stört das nicht. Zählertausch: beide Stände mit demselben Datum eingeben. Gespeichert wird erst nach der Vorschau.</p>`, 'Vorschau');
       const feld = form().elements.liste;
       const leer = () => feld.setCustomValidity(V.listeLesen(feld.value).length ? '' : 'Hier steht noch kein Datum mit Zählerstand.');
       feld.addEventListener('input', leer);
@@ -457,6 +467,7 @@ window.VerbrauchAnsicht = function (h) {
         <div class="vb-kurz"><span></span><button class="link link-edit" type="button" data-tun="auf" aria-label="Zeile ${i + 1} ändern">Ändern</button></div>
         <div class="vb-paar" hidden><label>Datum<input type="date" data-feld="datum" value="${r.datum}"></label><label>Stand<input inputmode="decimal" autocomplete="off" data-feld="stand" value="${esc(Number.isNaN(r.stand) ? '' : fuerFeld(r.stand))}"></label></div>
         <p class="small vb-meldung" role="status"></p>
+        ${amTagHtml}
         <button class="btn" type="button" data-tun="vorschlag" hidden></button>
         <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch den Stand aus der Liste ersetzen</span></label>
         ${tauschHtml}
@@ -482,12 +493,13 @@ window.VerbrauchAnsicht = function (h) {
         const verbrauch = e.menge === undefined ? '' : `${zahlen(e.menge, 3)} ${einheit} in ${e.tage} ${e.tage === 1 ? 'Tag' : 'Tagen'}`;
         const meldung = el.querySelector('.vb-meldung');
         meldung.className = `small vb-meldung ${e.fehler || e.hinweis ? 'neg' : 'muted'}`;
-        meldung.textContent = r.weg ? 'Wird nicht übernommen.' : e.fehler || e.da || [verbrauch, e.hinweis].filter(Boolean).join('. ') || 'Erster Stand';
+        meldung.textContent = r.weg ? 'Wird nicht übernommen.' : (e.fehler && e.amTag ? `${e.fehler} Wurde der Zähler getauscht? Dann setze hier den Haken.` : e.fehler) || e.da || (e.anfang && 'Anfangsstand des neuen Zählers') || [verbrauch, e.hinweis].filter(Boolean).join('. ') || 'Erster Stand';
         const vorschlag = knopf(el, 'vorschlag');
         vorschlag.hidden = !e.vorschlag;
         vorschlag.dataset.datum = e.vorschlag || '';
         vorschlag.textContent = e.vorschlag ? `${dateDE(e.vorschlag)} übernehmen` : '';
         teil(el, 'ersetzen').hidden = !e.alt;
+        amTagZeigen(el, e);
         tauschZeigen(el, r, e.paar);
         const weg = knopf(el, 'weg');
         weg.hidden = !auf && !r.weg;
@@ -531,6 +543,7 @@ window.VerbrauchAnsicht = function (h) {
         case 'weg': r.weg = !r.weg; break;
         case 'ersetzen': r.ersetzen = b.checked; break;
         case 'vorschlag': r.datum = b.dataset.datum; feldVon(el, 'datum').value = r.datum; break;
+        case 'amtag': r.amTag = b.checked; break;
         case 'tausch': tauschSetzen(el, r, r.paar, b.checked); break;
       }
       zeigen();

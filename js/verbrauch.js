@@ -90,10 +90,12 @@ window.Verbrauch = (function () {
     return new Set(beste.reduce((a, b) => (b.length > a.length ? b : a), []));
   }
 
-  // Was beim Einfügen herauskommt. zeilen: [{ roh, datum, stand, weg, ersetzen, tausch: { datum, ende, neu } }]
+  // Was beim Einfügen herauskommt. zeilen: [{ roh, datum, stand, weg, ersetzen, amTag, tausch: { datum, ende, neu } }]
+  // amTag: zwei Stände vom selben Tag sind Ende des alten und Anfang des neuen Zählers, der größere ist das Ende
   // Ergebnis: { staende, neu, fehler, zeilen }, zeilen in derselben Reihenfolge mit
   //   fehler (so nicht speicherbar), hinweis (nur ansehen), da (schon gespeichert), menge und tage seit dem Stand davor,
-  //   vorschlag (Datum), alt (gespeicherter Stand desselben Tages), paar: [davor, danach], wenn der Stand fällt
+  //   vorschlag (Datum), alt (gespeicherter Stand desselben Tages), paar: [davor, danach], wenn der Stand fällt,
+  //   amTag: [Ende, Anfang], wenn ein Tausch an diesem Tag möglich ist, anfang (ist der Anfangsstand des neuen Zählers)
   function listePruefen(z, zeilen, heute, zeigen) {
     const erg = new Map(zeilen.map((r) => [r, {}]));
     const e = (r) => erg.get(r);
@@ -108,9 +110,18 @@ window.Verbrauch = (function () {
     // Falsches oder doppeltes Datum innerhalb der Liste
     const reihe = inReihe(lesbar);
     const gut = [...reihe];
+    const gespeichert = new Map(staende(z).map((s) => [s.datum, s]));
+    const getauscht = new Map(); // Datum → { ende, anfang }, beides Zeilen der Liste
     for (const r of lesbar.filter((x) => !reihe.has(x))) {
       const gleich = gut.find((x) => x.datum === r.datum);
       if (gleich && gleich.stand === r.stand) { e(r).da = 'Steht doppelt in der Liste.'; continue; }
+      if (gleich && !getauscht.has(r.datum)) {
+        const [ende, anfang] = gleich.stand > r.stand ? [gleich, r] : [r, gleich];
+        const alt = gespeichert.get(r.datum);
+        if (alt && alt.stand === ende.stand && alt.neu === anfang.stand) { e(r).da = 'Schon gespeichert.'; continue; }
+        e(r).amTag = [ende.stand, anfang.stand];
+        if (r.amTag) { getauscht.set(r.datum, { ende, anfang }); continue; }
+      }
       const i = lesbar.indexOf(r);
       const vor = lesbar.slice(0, i).reverse().find((x) => reihe.has(x));
       const nach = lesbar.slice(i).find((x) => reihe.has(x));
@@ -126,17 +137,33 @@ window.Verbrauch = (function () {
     }
 
     // Mit den gespeicherten Ständen zusammenführen
-    const alle = new Map(staende(z).map((s) => [s.datum, { ...s }]));
+    const alle = new Map([...gespeichert].map(([d, s]) => [d, { ...s }]));
     const von = new Map(); // Datum → Zeile
+    let dazu = 0; // Anfangsstände, die zusammen mit dem Endstand neu sind
     for (const r of gut) {
       const alt = alle.get(r.datum);
-      if (alt && alt.stand === r.stand) { e(r).da = 'Schon gespeichert.'; continue; }
+      const t = getauscht.get(r.datum);
+      if (t) e(t.anfang).anfang = true;
+      if (alt && !t && (alt.stand === r.stand || alt.neu === r.stand)) { e(r).da = 'Schon gespeichert.'; continue; }
+      // Der Endstand ist schon gespeichert, es fehlt nur der Anfang des neuen Zählers
+      if (alt && alt.neu === undefined && (t ? alt.stand === t.ende.stand : r.stand < alt.stand)) {
+        if (t) e(t.ende).da = 'Schon gespeichert.';
+        else e(r).amTag = [alt.stand, r.stand];
+        if (t || r.amTag) {
+          const anfang = t ? t.anfang : r;
+          e(anfang).anfang = true;
+          alle.set(r.datum, { ...alt, neu: anfang.stand });
+          von.set(r.datum, anfang);
+          continue;
+        }
+      }
       if (alt) {
         e(r).alt = alt;
         if (!r.ersetzen) { e(r).fehler = `Für diesen Tag ist schon ${zeigen(alt)} gespeichert.`; continue; }
       }
-      alle.set(r.datum, { ...alt, datum: r.datum, stand: r.stand });
-      von.set(r.datum, r);
+      alle.set(r.datum, { ...alt, datum: r.datum, stand: r.stand, ...(t && { stand: t.ende.stand, neu: t.anfang.stand }) });
+      von.set(r.datum, t ? t.ende : r);
+      if (t) dazu++;
     }
     const liste = sortiert([...alle.values()], 'datum');
     const ergebnis = new Map(liste.map((s) => [s.datum, s]));
@@ -152,7 +179,7 @@ window.Verbrauch = (function () {
         else {
           const amEnde = t.datum === b.datum; // dann ist der abgelesene Stand schon der Anfang des neuen
           const start = amEnde ? b.stand : t.neu;
-          if (!t.datum || t.datum < a.datum || t.datum > b.datum || (t.datum === a.datum && a.neu !== undefined)) e(r).fehler = `Der Tausch muss zwischen dem ${zeigen(a, true)} und dem ${zeigen(b, true)} liegen.`;
+          if (!t.datum || t.datum < a.datum || t.datum > b.datum || (t.datum === a.datum && a.neu !== undefined) || (amEnde && b.neu !== undefined)) e(r).fehler = `Der Tausch muss zwischen dem ${zeigen(a, true)} und dem ${zeigen(b, true)} liegen.`;
           else if (Number.isNaN(t.ende) || t.ende < danach(a)) e(r).fehler = `Der Endstand des alten Zählers muss mindestens ${zeigen({ stand: danach(a) })} sein.`;
           else if (Number.isNaN(start) || start > b.stand) e(r).fehler = `Der Anfangsstand des neuen Zählers darf höchstens ${zeigen(b)} sein.`;
           else {
@@ -168,13 +195,13 @@ window.Verbrauch = (function () {
     const jeTag = abschnitte.map((x) => x.menge / x.tage);
     const mitte = [...jeTag].sort((a, b) => a - b)[Math.floor((jeTag.length - 1) / 2)];
     abschnitte.forEach(({ r, menge, tage: n }, i) => {
-      if (!r || e(r).fehler || menge < 0) return;
+      if (!r || e(r).fehler || e(r).anfang || menge < 0) return;
       Object.assign(e(r), { menge, tage: n });
       const rundum = [mitte, jeTag[i - 1], jeTag[i + 1]].filter((v) => v !== undefined);
       if (jeTag.length > 2 && menge > 5 && rundum.every((v) => jeTag[i] > 4 * v)) e(r).hinweis ||= 'Viel mehr je Tag als sonst. Stimmen Datum und Stand?';
     });
     const ergebnisse = zeilen.map(e);
-    return { staende: sortiert([...ergebnis.values()], 'datum'), neu: von.size, fehler: ergebnisse.filter((x) => x.fehler).length, zeilen: ergebnisse };
+    return { staende: sortiert([...ergebnis.values()], 'datum'), neu: von.size + dazu, fehler: ergebnisse.filter((x) => x.fehler).length, zeilen: ergebnisse };
   }
 
   // Verbrauch und Kosten je Tag, lückenlos vom Tag nach dem ersten bis zum letzten Stand. Zwischen zwei Ständen

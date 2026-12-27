@@ -39,6 +39,8 @@ window.Fixkosten = {
 
   // Ein Eintrag je Regel.
   // umsaetze: mit angewandten Regeln. Zählt nur Abbuchungen, keine Rückerstattungen.
+  // Umsätze mit fixAus (von Hand ausgenommen, z. B. eine Nachzahlung) bleiben in der Liste und
+  // fixe Ausgaben, zählen aber nicht für Betrag und Monate.
   liste(umsaetze, rules) {
     const stand = new Map(); // neuester Umsatz je Konto, denn die Konten sind verschieden weit importiert
     for (const t of umsaetze) if (!(stand.get(t.accountId) >= t.date)) stand.set(t.accountId, t.date);
@@ -53,15 +55,16 @@ window.Fixkosten = {
     return [...gruppen.values()].map((g) => {
       const txs = g.umsaetze.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
       const [neu] = txs;
+      const zaehlbar = txs.filter((t) => !t.fixAus);
       const periode = g.turnus * 30.4;
       // Eine Regel kann mehrere Verträge treffen. Deshalb zählt alles aus dem letzten Zeitraum,
       // etwas verkürzt, damit eine früh gebuchte vorige Rate nicht doppelt zählt.
-      const aktuell = txs.filter((t) => this.tage(t.date, neu.date) <= periode * 0.8);
+      const aktuell = zaehlbar.filter((t) => this.tage(t.date, zaehlbar[0].date) <= periode * 0.8);
       const betrag = Math.round(aktuell.reduce((a, t) => a - t.amount, 0) * 100) / 100;
       return {
-        ...g, neu, betrag, anzahl: aktuell.length, proMonat: betrag / g.turnus, jeMonat: this.jeMonat(aktuell, g.turnus),
-        // Regel archiviert, oder die nächste Abbuchung ist überfällig, obwohl das Konto schon neuere Umsätze hat.
-        beendet: !!g.regel.bis || this.tage(neu.date, stand.get(neu.accountId)) > periode * 1.1 + 15
+        ...g, neu, aktuell, betrag, anzahl: aktuell.length, ausgenommen: !zaehlbar.length, proMonat: betrag / g.turnus, jeMonat: this.jeMonat(aktuell, g.turnus),
+        // Alles ausgenommen, Regel archiviert, oder die nächste Abbuchung ist überfällig, obwohl das Konto schon neuere Umsätze hat.
+        beendet: !zaehlbar.length || !!g.regel.bis || this.tage(neu.date, stand.get(neu.accountId)) > periode * 1.1 + 15
       };
     }).sort((a, b) => b.proMonat - a.proMonat);
   }

@@ -164,15 +164,15 @@ window.VerbrauchAnsicht = function (h) {
     const alle = offen.has('staende') || staende.length <= kurz + 1;
     const preise = V.preise(z).reverse();
     const preisText = (p) => [
-      z.typ === 'wasser' ? `Frischwasser ${fuerFeld(p.arbeit)} €/m³, Abwasser ${fuerFeld(p.abwasser)} €/m³` : `${fuerFeld(p.arbeit)} ct/kWh`,
-      `Grundpreis ${money(p.grund)} im ${p.grundJe === 'jahr' ? 'Jahr' : 'Monat'}`,
+      z.typ === 'wasser' ? `Frischwasser ${fuerFeld(p.arbeit)} €/m³, Schmutzwasser ${fuerFeld(p.abwasser)} €/m³` : `${fuerFeld(p.arbeit)} ct/kWh`,
+      grundText(p),
       z.typ === 'gas' && `Brennwert ${fuerFeld(p.brennwert)}, Zustandszahl ${fuerFeld(p.zustand)}`
     ].filter(Boolean).join(' · ');
     return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
         <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${zahlen(s.stand, 3)} ${t.einheit}</b>${s.neu === undefined ? '' : `<br><span class="muted">Zähler getauscht, der neue beginnt bei ${zahlen(s.neu, 3)}</span>`}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" aria-label="Stand vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>
         ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length} zeigen</button>`}
         <button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button>
-        ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Abwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
+        ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
         ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
         <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>`}
       </section>`;
@@ -181,6 +181,12 @@ window.VerbrauchAnsicht = function (h) {
   // ---------- Formulare ----------
   const form = () => document.querySelector('dialog form');
   const zahlFeld = (name, text, wert, mehr = '') => `<label>${text}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(fuerFeld(wert))}" ${mehr}></label>`;
+  // Zeitraum, für den ein Grundpreis gilt: [Auswahl, im Satz]
+  const GRUND_JE = { tag: ['Tag', 'am Tag'], monat: ['Monat', 'im Monat'], jahr: ['Jahr', 'im Jahr'] };
+  const grundJeFeld = (text, wert = 'monat') => `<label>${text}<select name="grundJe">${Object.entries(GRUND_JE).map(([k, [name]]) => `<option value="${k}" ${k === wert ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
+  // Tagespreise haben oft mehr als zwei Nachkommastellen
+  const euroGenau = (v) => `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} €`;
+  const grundText = (p) => `${p.abwasserGrund === undefined ? `Grundpreis ${euroGenau(p.grund)}` : `Grundpreis Frischwasser ${euroGenau(p.grund)}, Schmutzwasser ${euroGenau(p.abwasserGrund)}`} ${GRUND_JE[p.grundJe][1]}`;
   const datumFeld = (name, text, wert, mehr = 'required') => `<label>${text}<input name="${name}" type="date" value="${esc(wert || '')}" ${mehr}></label>`;
   const bisHeute = () => `max="${Z.heute()}" required`;
   const istStand = (feld) => /^(stand|neu)/.test(feld.name);
@@ -198,15 +204,16 @@ window.VerbrauchAnsicht = function (h) {
 
   // Preisfelder. zustand 0,9 und Brennwert 11 stehen nur als Beispiel im leeren Feld.
   const preisFelder = (typ, p = {}) => `
-      ${typ === 'wasser' ? zahlFeld('arbeit', 'Frischwasser in € je m³', p.arbeit, 'data-preis') + zahlFeld('abwasser', 'Abwasser in € je m³ (0, wenn getrennt abgerechnet)', p.abwasser, 'data-preis') : zahlFeld('arbeit', 'Arbeitspreis in Cent je kWh', p.arbeit, 'data-preis')}
-      <div class="vb-paar">${zahlFeld('grund', 'Grundpreis in €', p.grund, 'data-preis')}<label>gilt für<select name="grundJe"><option value="monat">Monat</option><option value="jahr" ${p.grundJe === 'jahr' ? 'selected' : ''}>Jahr</option></select></label></div>
+      ${typ === 'wasser' ? zahlFeld('arbeit', 'Frischwasser in € je m³', p.arbeit, 'data-preis') + zahlFeld('abwasser', 'Schmutzwasser in € je m³ (0, wenn getrennt abgerechnet)', p.abwasser, 'data-preis') : zahlFeld('arbeit', 'Arbeitspreis in Cent je kWh', p.arbeit, 'data-preis')}
+      ${typ === 'wasser' ? `${grundJeFeld('Grundpreise gelten je', p.grundJe)}
+      <div class="vb-paar">${zahlFeld('grund', 'Grundpreis Frischwasser in €', p.grund, 'data-preis')}${zahlFeld('abwasserGrund', 'Grundpreis Schmutzwasser in €', p.ab ? p.abwasserGrund ?? 0 : undefined, 'data-preis')}</div>` : `<div class="vb-paar">${zahlFeld('grund', 'Grundpreis in €', p.grund, 'data-preis')}${grundJeFeld('gilt je', p.grundJe)}</div>`}
       ${typ === 'gas' ? `<div class="vb-paar">${zahlFeld('brennwert', 'Brennwert', p.brennwert, 'data-preis placeholder="z. B. 11,2"')}${zahlFeld('zustand', 'Zustandszahl', p.zustand, 'data-preis placeholder="z. B. 0,95"')}</div>` : ''}
-      <p class="muted small">Preise mit Steuern, wie auf der Rechnung.${typ === 'gas' ? ' Brennwert und Zustandszahl stehen auch dort.' : ''}${typ === 'wasser' ? ' Feste Gebühren, z. B. für Niederschlagswasser, kannst du zum Grundpreis rechnen.' : ''}</p>`;
+      <p class="muted small">Preise mit Steuern, wie auf der Rechnung.${typ === 'gas' ? ' Brennwert und Zustandszahl stehen auch dort.' : ''}${typ === 'wasser' ? ' Feste Gebühren, z. B. für Niederschlagswasser, kannst du zu einem Grundpreis rechnen. Gibt es nur einen Grundpreis, trage beim anderen 0 ein.' : ''}</p>`;
   // null, wenn die Felder leer sind
   function preisWerte(fd, typ, ab) {
     const w = (k) => V.zahl(fd.get(k) || '');
     if (Number.isNaN(w('arbeit'))) return null;
-    return { ab, arbeit: w('arbeit'), grund: w('grund'), grundJe: fd.get('grundJe'), ...(typ === 'wasser' ? { abwasser: w('abwasser') } : {}), ...(typ === 'gas' ? { brennwert: w('brennwert'), zustand: w('zustand') } : {}) };
+    return { ab, arbeit: w('arbeit'), grund: w('grund'), grundJe: fd.get('grundJe'), ...(typ === 'wasser' ? { abwasser: w('abwasser'), abwasserGrund: w('abwasserGrund') } : {}), ...(typ === 'gas' ? { brennwert: w('brennwert'), zustand: w('zustand') } : {}) };
   }
   // Typische Verwechslungen, z. B. Euro statt Cent. Speichern geht trotzdem nur bei Brennwert und Zustandszahl nicht.
   function preisPruefen(f) {

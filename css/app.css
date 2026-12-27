@@ -469,6 +469,12 @@ button.bilanz-zeile { cursor: pointer; }
 /* Auswertung „Verbrauch“ */
 .vb-neu { width: 100%; margin: 0 0 10px; }
 .vb-zeile[aria-pressed=true] { background: var(--accent-soft); }
+/* Gartenzähler: eingerückt und zurückhaltender unter seinem Wasserzähler, mit Winkel statt Trennlinie */
+li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }
+.vb-unter > .vb-zeile { position: relative; padding: 6px 12px 10px 36px; }
+.vb-unter > .vb-zeile::before { content: ""; position: absolute; left: 18px; top: 2px; width: 10px; height: 15px; border: solid var(--muted); border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 4px; opacity: .6; }
+.vb-unter .tx-merchant, .vb-unter .tx-amount { font-size: 14px; font-weight: 500; color: var(--muted); }
+.vb-unter .tx-sub { font-size: 12px; }
 .vb-summe { font-weight: 700; }
 .vb-karte { margin-top: 12px; }
 .vb-karte .seg { margin: 0; }

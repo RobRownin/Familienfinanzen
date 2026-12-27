@@ -581,6 +581,7 @@
         <section class="card">
           <h2>Regeln (${aktiveRegeln().length})</h2>
           ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche oder archiviere sie.</p>` : ''}
+          <button class="btn" id="add-rule" type="button">+ Neue Regel</button>
           ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
         </section>
@@ -1601,6 +1602,7 @@
       if (neueKat) neueKat.addEventListener('click', addCategory);
       document.querySelectorAll('[data-edit-cat]').forEach((b) => b.addEventListener('click', () => renameCategory(b.dataset.editCat)));
       document.querySelectorAll('[data-del-cat]').forEach((b) => b.addEventListener('click', () => deleteCategory(b.dataset.delCat)));
+      document.getElementById('add-rule').addEventListener('click', () => regelAnlegen({}));
       const regelFeld = document.getElementById('rule-q');
       if (regelFeld) {
         regelFeld.addEventListener('input', () => { regelSuche = regelFeld.value; regelnZeigen(); });
@@ -1818,14 +1820,19 @@
 
   // Neue Regel aus einem früher einzeln markierten Umsatz. Gibt es schon eine Regel dafür,
   // ist der Betrag vorbelegt, damit die neue nur diesen Teil übernimmt.
-  async function neueRegel(g) {
+  function neueRegel(g) {
     const [t] = g.umsaetze;
     const alt = S.rule(g.ruleId);
     const unbekannt = !alt && window.Rules.ohneHaendler(t.raw);
     const pattern = alt ? alt.pattern : unbekannt ? '' : window.Rules.suggestPattern(t.raw);
     const vorlage = { pattern, pattern2: alt && alt.pattern2, amount: alt ? Math.abs(t.amount) : null, merchant: t.merchant || titleCase(pattern), category: t.category, turnus: g.turnus };
-    const antwort = dialog('Regel anlegen', `${unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum. Für ein Abo geht es mit dem Text „PP.“ und dem genauen Betrag.</p>' : ''}
-      ${regelFelder(vorlage, g.umsaetze)}`, 'Speichern');
+    regelAnlegen(vorlage, g.umsaetze, unbekannt ? '<p class="hint-warn">Die Bank nennt hier keinen Händler. Eine Regel passt deshalb kaum. Für ein Abo geht es mit dem Text „PP.“ und dem genauen Betrag.</p>' : '');
+  }
+
+  // vorlage: vorbelegte Felder, leer beim Knopf „Neue Regel“ in den Einstellungen
+  async function regelAnlegen(vorlage, umsaetze = [], hinweis = '') {
+    const antwort = dialog('Regel anlegen', `${hinweis}${regelFelder(vorlage, umsaetze)}
+      <p class="muted small">Gilt auch für vorhandene Umsätze. Passen mehrere Regeln gleich gut, gilt die neueste.</p>`, 'Speichern');
     doppelteMelden(document.querySelector('dialog form'), '');
     const fd = await antwort;
     if (fd) tun(null, async () => { const { id } = await S.addRule(regelWerte(fd)); toast(`Regel gespeichert. ${passtAuf(id)}`); });

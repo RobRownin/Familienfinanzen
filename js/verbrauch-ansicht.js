@@ -233,9 +233,12 @@ window.VerbrauchAnsicht = function (h) {
       grundText(p),
       z.typ === 'gas' && `Brennwert ${fuerFeld(p.brennwert)}, Zustandszahl ${fuerFeld(p.zustand)}`
     ].filter(Boolean).join(' · ');
+    const zeile = (s, stand, neu, text) => `<li${neu ? ' class="vb-tausch"' : ''}><span>${esc(dateDE(s.datum))} · <b>${zahlen(stand, 3)} ${t.einheit}</b>${text ? `<br><span class="${neu ? 'vb-tausch-text' : 'muted'}">${text}</span>` : ''}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" ${neu ? 'data-neu="1"' : ''} aria-label="${neu ? 'Anfangsstand des neuen Zählers' : 'Stand'} vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`;
+    // Ein Zählertausch ist ein Stand mit zwei Werten, in der Liste stehen sie als zwei Einträge (neueste oben)
+    const zeilen = (s) => (s.neu === undefined ? zeile(s, s.stand) : zeile(s, s.neu, true, 'Neuer Zähler, Anfangsstand') + zeile(s, s.stand, false, 'Alter Zähler, Endstand'));
     return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
-        <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${zahlen(s.stand, 3)} ${t.einheit}</b>${s.neu === undefined ? '' : `<br><span class="muted">Zähler getauscht, der neue beginnt bei ${zahlen(s.neu, 3)}</span>`}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" aria-label="Stand vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>
-        ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length} zeigen</button>`}
+        <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map(zeilen).join('')}</ul>
+        ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length + staende.filter((s) => s.neu !== undefined).length} zeigen</button>`}
         <button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button>
         ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
         ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
@@ -526,7 +529,8 @@ window.VerbrauchAnsicht = function (h) {
     });
   }
 
-  async function standAendern(z, datum) {
+  // amNeuen: gleich ins Feld für den Anfangsstand des neuen Zählers
+  async function standAendern(z, datum, amNeuen) {
     const alt = z.staende.find((s) => s.datum === datum);
     if (!alt) return;
     const antwort = dialog(`${z.name}: Zählerstand ändern`, `<div class="vb-paar">${datumFeld('datum', 'Abgelesen am', alt.datum, bisHeute())}${zahlFeld('stand', `Stand in ${V.TYPEN[z.typ].einheit}`, alt.stand, 'required')}</div>
@@ -544,11 +548,12 @@ window.VerbrauchAnsicht = function (h) {
       const andere = V.staende(z).filter((s) => s.datum !== datum);
       zeile.innerHTML = fehler ? `<span class="neg">${esc(fehler)}</span>` : folge(z, [...andere, neu], neu.datum, andere.filter((s) => s.datum < neu.datum).pop());
     });
+    if (amNeuen) form().elements.neu.focus();
     const fd = await antwort;
     if (!fd) return;
     const ohne = (jetzt) => jetzt.staende.filter((s) => s.datum !== datum);
     if (fd === 'loeschen') {
-      if (await dialog('Zählerstand löschen?', `<p>${esc(z.name)}: ${zahlen(alt.stand, 3)} am ${esc(dateDE(datum))}</p>`, 'Löschen')) tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: ohne(jetzt) })); toast('Zählerstand gelöscht.'); });
+      if (await dialog('Zählerstand löschen?', `<p>${esc(z.name)}: ${zahlen(alt.stand, 3)} am ${esc(dateDE(datum))}</p>${alt.neu === undefined ? '' : `<p>Damit verschwinden beide Einträge vom Zählertausch, auch der Anfangsstand ${zahlen(alt.neu, 3)} des neuen Zählers.</p>`}`, 'Löschen')) tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: ohne(jetzt) })); toast('Zählerstand gelöscht.'); });
       return;
     }
     tun(null, async () => { await S.zaehlerAendern(z.id, (jetzt) => ({ staende: [...ohne(jetzt), werte((k) => fd.get(k))] })); toast('Gespeichert.'); });
@@ -739,7 +744,7 @@ window.VerbrauchAnsicht = function (h) {
       case 'monat': { const m = d.monat; monatWahl = monatWahl === m ? '' : m; neuZeigen(`.vb-diagramm [data-monat="${m}"]`); break; }
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
       case 'liste': if (z) listeEinfuegen(z); break;
-      case 'stand-aendern': if (z) standAendern(z, d.datum); break;
+      case 'stand-aendern': if (z) standAendern(z, d.datum, !!d.neu); break;
       case 'preis': if (z) preisBearbeiten(z, d.ab); break;
       case 'zaehler': if (z) zaehlerBearbeiten(z); break;
       case 'abschlag': if (z) abschlagZuordnen(z); break;

@@ -185,7 +185,7 @@ window.VerbrauchAnsicht = function (h) {
   const GRUND_JE = { tag: ['Tag', 'am Tag'], monat: ['Monat', 'im Monat'], jahr: ['Jahr', 'im Jahr'] };
   const grundJeFeld = (text, wert = 'monat') => `<label>${text}<select name="grundJe">${Object.entries(GRUND_JE).map(([k, [name]]) => `<option value="${k}" ${k === wert ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
   // Tagespreise haben oft mehr als zwei Nachkommastellen
-  const euroGenau = (v) => `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} €`;
+  const euroGenau = (v) => `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}\u00a0€`;
   const grundText = (p) => `${p.abwasserGrund === undefined ? `Grundpreis ${euroGenau(p.grund)}` : `Grundpreis Frischwasser ${euroGenau(p.grund)}, Schmutzwasser ${euroGenau(p.abwasserGrund)}`} ${GRUND_JE[p.grundJe][1]}`;
   const datumFeld = (name, text, wert, mehr = 'required') => `<label>${text}<input name="${name}" type="date" value="${esc(wert || '')}" ${mehr}></label>`;
   const bisHeute = () => `max="${Z.heute()}" required`;

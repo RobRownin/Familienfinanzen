@@ -468,6 +468,7 @@ button.bilanz-zeile { cursor: pointer; }
 
 /* Auswertung „Verbrauch“ */
 .vb-neu { width: 100%; margin: 0 0 10px; }
+.vb-kopf { align-items: baseline; }
 .vb-zeile[aria-pressed=true] { background: var(--accent-soft); }
 /* Gartenzähler: eingerückt und zurückhaltender unter seinem Wasserzähler, mit Winkel statt Trennlinie */
 li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }

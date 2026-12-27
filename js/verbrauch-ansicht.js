@@ -157,7 +157,7 @@ window.VerbrauchAnsicht = function (h) {
             <ul class="rule-list">${a.zahlungen.map(({ t, zaehlt }) => `<li><span class="${zaehlt ? '' : 'muted'}">${esc(dateDE(t.date))} · ${money(-t.amount)}${zaehlt ? '' : '<br>zählt nicht'}</span><button class="link link-edit" type="button" data-vb="zahlt" data-id="${esc(g.zaehler[0].id)}" data-tx-id="${esc(t.id)}" data-wert="${zaehlt ? '' : 1}">${zaehlt ? 'Nicht zählen' : 'Mitzählen'}</button></li>`).join('')}</ul></details>
         </li>`;
     };
-    return `<div class="tx-main"><h2>Reichen die Abschläge?</h2>${wahlZ && haupt.length > 1 ? '<button class="link link-edit" type="button" data-vb="alle">Alle Zähler</button>' : ''}</div>
+    return `<div class="tx-main vb-kopf"><h2>Reichen die Abschläge?</h2>${wahlZ && haupt.length > 1 ? '<button class="link link-edit" type="button" data-vb="alle">Alle Zähler</button>' : ''}</div>
       <ul class="tx-list">${gruppen.map(karte).join('')}${ohne.map((z) => `<li class="tx tx-main"><span>${esc(z.name)}</span><button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">Abschlag zuordnen</button></li>`).join('')}</ul>
       ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`;
   }

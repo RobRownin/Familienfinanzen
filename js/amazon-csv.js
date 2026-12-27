@@ -111,35 +111,37 @@ window.AmazonCsv = (function () {
   }
 
   // Sucht zu den Umsätzen die Artikel. vergeben: Kennungen, die schon an einem Umsatz stehen.
-  // sicher: [{ t, teile }], unklar: [{ t, moeglich: [teile, …] }] zum Auswählen, ohne: [t]
+  // sicher: [{ t, teile, nummer }], offen: [{ t, moeglich: [teile, …], nummer }].
+  // nummer: 'da' oder 'fremd', wenn im Buchungstext eine Bestellnummer steht, die in der Datei ist oder fehlt
   function zuordnen(umsaetze, teile, vergeben = []) {
     const weg = new Set(vergeben);
-    const sicher = [], ohne = [];
-    let unklar = [];
+    const sicher = [], offen = [];
     const frei = (g) => g.every((x) => !weg.has(x.id));
-    const nehmen = (t, g) => { sicher.push({ t, teile: g }); if (t.amount < 0) g.forEach((x) => weg.add(x.id)); };
+    const nehmen = (t, g, nummer) => { sicher.push({ t, teile: g, nummer }); if (t.amount < 0) g.forEach((x) => weg.add(x.id)); };
     const verschieden = (liste) => [...new Map(liste.map((g) => [text(g), g]).reverse()).values()].reverse(); // gleicher Text = egal, welche
     const jeNr = new Map(gruppiert(teile, (t) => t.nr).map((g) => [g[0].nr, g]));
-    const alleGruppen = gruppen(teile);
     const jeBetrag = new Map();
-    for (const g of alleGruppen) { const c = summe(g); if (!jeBetrag.has(c)) jeBetrag.set(c, []); jeBetrag.get(c).push(g); }
+    for (const g of gruppen(teile)) { const c = summe(g); if (!jeBetrag.has(c)) jeBetrag.set(c, []); jeBetrag.get(c).push(g); }
 
     // 1. Mit Bestellnummer im Buchungstext
-    const rest = [];
+    const rest = [], abweichend = [];
     for (const t of [...umsaetze].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
-      const nrn = nummern(t).filter((nr) => jeNr.has(nr));
-      if (!nrn.length) {
-        // Eine Nummer, die nicht in der Datei steht, gehört z. B. zum anderen Amazon-Konto: nicht über den Betrag raten.
-        if (nummern(t).length) ohne.push(t); else rest.push(t);
-        continue;
-      }
+      const alle = nummern(t);
+      const nrn = alle.filter((nr) => jeNr.has(nr));
+      // Eine Nummer, die nicht in der Datei steht, gehört z. B. zum anderen Amazon-Konto: nicht über den Betrag raten.
+      if (!nrn.length) { if (alle.length) offen.push({ t, moeglich: [], nummer: 'fremd' }); else rest.push(t); continue; }
       const c = Math.round(Math.abs(t.amount) * 100);
-      const da = nrn.flatMap((nr) => jeNr.get(nr)).filter((x) => t.amount > 0 || !weg.has(x.id));
-      const passend = [da, ...gruppen(da)].filter((g) => g.length && summe(g) === c);
-      const treffer = verschieden(passend.length ? passend : auswahlen(da, c));
-      if (treffer.length === 1) nehmen(t, treffer[0]);
-      else if (da.length) unklar.push({ t, moeglich: treffer.length ? treffer : verschieden([da, ...gruppen(da)]) });
-      else ohne.push(t);
+      const da = () => nrn.flatMap((nr) => jeNr.get(nr)).filter((x) => t.amount > 0 || !weg.has(x.id));
+      const passend = [da(), ...gruppen(da())].filter((g) => g.length && summe(g) === c);
+      const treffer = verschieden(passend.length ? passend : auswahlen(da(), c));
+      if (treffer.length === 1) nehmen(t, treffer[0], 'da'); else abweichend.push({ t, nrn, da, treffer });
+    }
+    // Die Nummer stimmt, nur der Betrag nicht (Gutschein, Teilerstattung): zuordnen, wenn nichts anderes gemeint sein kann.
+    for (const x of abweichend) {
+      const uebrig = x.da();
+      const allein = x.t.amount > 0 ? uebrig.length === 1 : abweichend.every((y) => y === x || y.t.amount > 0 || !y.nrn.some((nr) => x.nrn.includes(nr)));
+      if (uebrig.length && allein && !x.treffer.length) nehmen(x.t, uebrig, 'da');
+      else offen.push({ t: x.t, moeglich: x.treffer.length ? x.treffer : uebrig.length ? [uebrig] : [], nummer: 'da' });
     }
 
     // 2. Über Betrag und Datum. Sicher nur, wenn kein anderer Umsatz dieselben Artikel meinen könnte.
@@ -159,18 +161,10 @@ window.AmazonCsv = (function () {
       if (g) nehmen(s.t, g);
     }
     const fertig = new Set(sicher.map((s) => s.t));
-    for (const s of suchen.filter((x) => !fertig.has(x.t))) unklar.push({ t: s.t, moeglich: verschieden(s.moeglich) });
-
-    // Was inzwischen vergeben ist, steht nicht mehr zur Wahl.
-    unklar = unklar.map(({ t, moeglich }) => ({ t, moeglich: moeglich.filter((g) => t.amount > 0 || frei(g)) }));
-    ohne.push(...unklar.filter((u) => !u.moeglich.length).map((u) => u.t));
-    const neueste = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-    return {
-      sicher: sicher.sort((a, b) => neueste(a.t, b.t)),
-      unklar: unklar.filter((u) => u.moeglich.length).sort((a, b) => neueste(a.t, b.t)),
-      ohne: ohne.sort(neueste)
-    };
+    for (const s of suchen) if (!fertig.has(s.t)) offen.push({ t: s.t, moeglich: s.moeglich });
+    const neueste = (a, b) => (a.t.date < b.t.date ? 1 : a.t.date > b.t.date ? -1 : 0);
+    return { sicher: sicher.sort(neueste), offen: offen.sort(neueste) };
   }
 
-  return { istAmazon, lesen, zuordnen, text, summe };
+  return { istAmazon, lesen, zuordnen, text, summe, plus };
 })();

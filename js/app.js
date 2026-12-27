@@ -1199,6 +1199,8 @@
 
   const kredit = window.KreditAnsicht({ S, esc, money, money0, dateDE, monthLabel, dialog, tun, toast, render, stehenBleiben });
 
+  const amazon = window.AmazonAnsicht({ S, esc, money, dateDE, dialog, toast, katErste: (regel) => katErste(regel) });
+
   // ---------- Events ----------
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
@@ -1541,7 +1543,7 @@
         const file = e.target.files[0];
         if (file) tun(null, async () => {
           const text = window.BankCsv.dekodieren(await file.arrayBuffer());
-          return window.AmazonCsv.istAmazon(text) ? importAmazon(text) : importCsv(text);
+          return window.AmazonCsv.istAmazon(text) ? amazon.importieren(text) : importCsv(text);
         });
         e.target.value = ''; // dieselbe Datei lässt sich danach nochmal wählen
       });
@@ -1710,61 +1712,6 @@
     const mitKontostand = neuerStand(id);
     await S.importieren(id ? { id } : konto, neu, staende);
     toast([neu.length || !mitKontostand ? `${anzahl(neu.length)} importiert.` : '', mitKontostand ? 'Kontostand übernommen.' : ''].filter(Boolean).join(' '));
-  }
-
-  // Amazon-Bestellungen: zeigt zu jedem Amazon-Umsatz die gefundenen Artikel und speichert sie nach Bestätigung.
-  // Umsätze, an denen schon ein Artikel steht, bleiben, wie sie sind.
-  async function importAmazon(text) {
-    const A = window.AmazonCsv;
-    const { teile, unlesbar } = A.lesen(text);
-    await S.aktualisieren();
-    const amazon = S.transactions().filter((t) => window.Rules.istAmazon(t));
-    if (!amazon.length) throw new Error('Es gibt noch keine Amazon-Umsätze. Bitte zuerst die Umsätze der Bank importieren.');
-    const fehlend = amazon.filter((t) => !t.artikel);
-    const { sicher, unklar, ohne } = A.zuordnen(fehlend, teile, amazon.flatMap((t) => t.amazonTeile || []));
-    const kopf = (t) => `<span class="amz-kopf"><span>${esc(dateDE(t.date))}${t.amount > 0 ? ' · Erstattung' : ''}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></span>`;
-    const option = (t, g) => {
-      const abweichend = A.summe(g) !== Math.round(Math.abs(t.amount) * 100);
-      return `${dateDE(g[0].bestellt)}${abweichend ? ` (${money(A.summe(g) / 100)})` : ''}: ${A.text(g)}`;
-    };
-    const n = (zahl) => `${zahl} ${zahl === 1 ? 'Umsatz' : 'Umsätze'}`;
-    const schon = amazon.length - fehlend.length;
-    const wahl = dialog('Amazon-Artikel übernehmen', `
-      <p class="small">${teile.length} Artikel in der Datei, ${amazon.length} Amazon-Umsätze in der App${schon ? `, ${schon} davon schon mit Artikel` : ''}.</p>
-      ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
-      <div class="amz-listen">
-      ${sicher.length ? `<h3>${n(sicher.length)} gefunden</h3><p class="muted small">Haken weg, wenn etwas nicht stimmt.</p>
-        <ul class="amz-liste">${sicher.map((s, i) => `<li><label class="amz-treffer"><input type="checkbox" name="s${i}" checked><span>${kopf(s.t)}<span>${esc(A.text(s.teile))}</span></span></label></li>`).join('')}</ul>` : ''}
-      ${unklar.length ? `<h3>${n(unklar.length)} unklar</h3><p class="muted small">Bitte selbst wählen oder so lassen.</p>
-        <ul class="amz-liste">${unklar.map((u, i) => `<li>${kopf(u.t)}<select name="u${i}" aria-label="Artikel für ${esc(dateDE(u.t.date))}, ${money(u.t.amount)}"><option value="">Nicht zuordnen</option>${u.moeglich.map((g, j) => `<option value="${j}">${esc(option(u.t, g))}</option>`).join('')}</select><span class="amz-gewaehlt small" data-gewaehlt="${i}"></span></li>`).join('')}</ul>` : ''}
-      ${ohne.length ? `<details class="hilfe"><summary>${n(ohne.length)} ohne Treffer</summary><p class="muted small">Zum Beispiel Prime, digitale Käufe, Gutscheine oder ein anderes Amazon-Konto.</p>
-        <ul class="amz-liste">${ohne.map((t) => `<li>${kopf(t)}<span class="tx-raw">${esc(t.zweck || t.raw)}</span></li>`).join('')}</ul></details>` : ''}
-      ${fehlend.length ? '' : '<p class="ok">An allen Amazon-Umsätzen steht schon ein Artikel.</p>'}
-      </div>`, 'Übernehmen');
-    const form = document.querySelector('dialog form');
-    const gewaehlt = (fd) => [
-      ...sicher.filter((s, i) => fd.has(`s${i}`)),
-      ...unklar.map((u, i) => fd.get(`u${i}`) && { t: u.t, teile: u.moeglich[fd.get(`u${i}`)] }).filter(Boolean)
-    ];
-    // Jeder gekaufte Artikel gehört zu höchstens einer Abbuchung: Was gewählt ist, fällt bei den anderen weg.
-    const nachfuehren = () => {
-      const fd = new FormData(form);
-      const auswahl = gewaehlt(fd);
-      form.querySelector('[value=ok]').disabled = !auswahl.length;
-      unklar.forEach((u, i) => {
-        const feld = form.elements[`u${i}`];
-        const belegt = new Set(auswahl.filter((x) => x.t !== u.t && x.t.amount < 0).flatMap((x) => x.teile.map((y) => y.id)));
-        u.moeglich.forEach((g, j) => { feld.options[j + 1].disabled = u.t.amount < 0 && g.some((x) => belegt.has(x.id)); });
-        form.querySelector(`[data-gewaehlt="${i}"]`).textContent = feld.value ? A.text(u.moeglich[feld.value]) : '';
-      });
-    };
-    form.addEventListener('change', nachfuehren);
-    nachfuehren();
-    const fd = await wahl;
-    if (!fd) return;
-    const liste = gewaehlt(fd).map(({ t, teile: g }) => ({ id: t.id, werte: { artikel: A.text(g), ...(t.amount < 0 ? { amazonTeile: g.map((x) => x.id) } : {}) } }));
-    await S.artikelSpeichern(liste, (fertig) => { if (liste.length > 20) toast(`${fertig} von ${liste.length} gespeichert …`); });
-    toast(`Artikel an ${liste.length === 1 ? '1 Umsatz' : `${liste.length} Umsätzen`} gespeichert.`);
   }
 
   async function editTx(id) {

@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -256,6 +256,19 @@ window.Store = (function () {
     async zaehlerLoeschen(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.zaehler = data.zaehler.filter((z) => z.id !== id);
+    },
+
+    // Kredite samt Sondertilgungen, siehe kredit.js. werte wie bei zaehlerAendern()
+    kredite: () => data.kredite,
+    kreditAnlegen: (k) => anlegen('kredit', k),
+    kreditAendern: (id, werte) => {
+      const k = data.kredite.find((x) => x.id === id);
+      if (!k) throw new Error('Diesen Kredit gibt es nicht mehr.');
+      return aendern('kredit', id, typeof werte === 'function' ? werte(k) : werte);
+    },
+    async kreditLoeschen(id) {
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.kredite = data.kredite.filter((k) => k.id !== id);
     },
 
     updateRule: (id, werte) => aendern('regel', id, werte),

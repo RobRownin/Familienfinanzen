@@ -532,10 +532,10 @@
     },
 
     reports() {
-      const by = (location.hash.match(/by=(fix|verbrauch)/) || [])[1] || '';
+      const by = (location.hash.match(/by=(fix|verbrauch|kredit)/) || [])[1] || '';
       return `
-        <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung'], ['fix', 'Fixkosten'], ['verbrauch', 'Verbrauch']].map(([k, text]) => `<a href="#/reports${k && `?by=${k}`}" class="${k === by ? 'active' : ''}" ${k === by ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
-        ${by === 'fix' ? fixkosten() : by ? verbrauch.html() : entwicklung()}`;
+        <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung'], ['fix', 'Fixkosten'], ['verbrauch', 'Verbrauch'], ['kredit', 'Kredit']].map(([k, text]) => `<a href="#/reports${k && `?by=${k}`}" class="${k === by ? 'active' : ''}" ${k === by ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
+        ${by === 'fix' ? fixkosten() : by === 'kredit' ? kredit.html() : by ? verbrauch.html() : entwicklung()}`;
     },
 
     settings() {
@@ -1158,6 +1158,8 @@
 
   const verbrauch = window.VerbrauchAnsicht({ S, esc, money, money0, dateDE, monatKurz, pfeil, dialog, tun, toast, render, stehenBleiben });
 
+  const kredit = window.KreditAnsicht({ S, esc, money, money0, dateDE, monthLabel, dialog, tun, toast, render, stehenBleiben });
+
   // ---------- Events ----------
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
@@ -1207,6 +1209,8 @@
     }
     const vb = e.target.closest('[data-vb]');
     if (vb) verbrauch.klick(vb);
+    const kr = e.target.closest('[data-kr]');
+    if (kr) kredit.klick(kr);
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
     const weg = e.target.closest('[data-filter-loeschen]');
@@ -1252,6 +1256,7 @@
       }
     }
     if (e.target.dataset.vbOffen && e.target.isConnected) verbrauch.umschalten(e.target);
+    if (e.target.dataset.krOffen && e.target.isConnected) kredit.umschalten(e.target);
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
     if (e.target.id === 'fix-frueher' && e.target.isConnected) fixFrueherOffen = e.target.open;
     if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;
@@ -1260,6 +1265,8 @@
   $view.addEventListener('change', (e) => {
     if (e.target.id === 'ausw-konto' || e.target.id === 'ausw-zeitraum') auswertungWaehlen(e.target);
   });
+
+  $view.addEventListener('input', (e) => { if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target); });
 
   // Mit der Maus reicht es, über einen Monat im Diagramm zu fahren.
   $view.addEventListener('pointerover', (e) => {

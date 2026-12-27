@@ -6,7 +6,7 @@ window.BankCsv = (function () {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { return new TextDecoder('windows-1252').decode(bytes); }
   }
 
-  function zeilen(text) {
+  function zeilen(text, trenner = ';') {
     const alle = [];
     let zeile = [], feld = '', inQuotes = false;
     const feldEnde = () => { zeile.push(feld.trim()); feld = ''; };
@@ -16,7 +16,7 @@ window.BankCsv = (function () {
         if (c !== '"') feld += c;
         else if (text[i + 1] === '"') { feld += '"'; i++; } else inQuotes = false;
       } else if (c === '"' && !feld) inQuotes = true;
-      else if (c === ';') feldEnde();
+      else if (c === trenner) feldEnde();
       else if (c === '\n') { feldEnde(); alle.push(zeile); zeile = []; }
       else feld += c;
     }
@@ -58,7 +58,7 @@ window.BankCsv = (function () {
   function lesen(text) {
     const z = zeilen(text.replace(/^\ufeff/, ''));
     const kopfNr = z.findIndex((f) => f[0] === 'Buchung' && f.includes('Verwendungszweck') && f.includes('Betrag'));
-    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher geht der CSV-Export „Umsatzanzeige“ vom ING-Girokonto.');
+    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher gehen der CSV-Export „Umsatzanzeige“ vom ING-Girokonto und die Amazon-Bestellungen („Retail.OrderHistory….csv“).');
     const kopf = z[kopfNr];
     const angabe = (name) => (z.slice(0, kopfNr).find((f) => f[0] === name) || [])[1] || '';
     const spalte = (name) => kopf.indexOf(name);
@@ -104,5 +104,5 @@ window.BankCsv = (function () {
     });
   }
 
-  return { dekodieren, lesen, neue };
+  return { dekodieren, zeilen, lesen, neue };
 })();

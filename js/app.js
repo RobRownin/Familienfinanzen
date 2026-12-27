@@ -43,8 +43,10 @@
   const markenZeichen = (t) => marken(t).map((m) => `<span class="marke marke-${m.toLowerCase()}" role="img" aria-label="${m}" title="${m}">${m === 'PayPal' ? 'PP' : 'A'}</span>`).join('');
 
   const NAMENSFELD = 'Händler / Auftraggeber / Beschreibung';
-  // Überschrift eines Umsatzes: der eigene Text, sonst der Händler, sonst der Text der Bank.
-  const ueberschrift = (t) => t.beschreibung || t.merchant || titelKurz(t.raw);
+  // Überschrift eines Umsatzes: der eigene Text, sonst der gekaufte Artikel, der Händler oder der Text der Bank.
+  // In der Auswertung zählt der Artikel nicht, dort bleibt es beim Händler.
+  const ueberschrift = (t) => t.beschreibung || t.artikel || t.merchant || titelKurz(t.raw);
+  const artikelFeld = (t) => `<label>Artikel (freiwillig)<textarea name="artikel" rows="2" placeholder="Was wurde gekauft?" autocomplete="off">${esc(t.artikel)}</textarea></label>`;
 
   // Kleines Symbol für wiederkehrende Umsätze
   const fixSymbol = (turnus) => (turnus ? `<svg class="fix-symbol" viewBox="0 0 24 24" role="img" aria-label="Regelmäßig wiederkehrend: ${F.name(turnus)}"><title>Regelmäßig wiederkehrend: ${F.name(turnus)}</title><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/></svg>` : '');
@@ -53,14 +55,15 @@
     const acc = S.account(t.accountId);
     return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
-        <span class="tx-merchant">${markenZeichen(t)}${esc(ueberschrift(t))}</span>
+        <span class="tx-merchant${t.artikel && !t.beschreibung ? ' zweizeilig' : ''}">${markenZeichen(t)}${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
       </span>
       <span class="tx-sub">
         <span>${fixSymbol(t.turnus)}${esc(dateDE(t.date))} · ${esc(acc ? acc.name : '')}</span>
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
-      ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant !== t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
+      ${t.beschreibung && t.artikel ? `<span class="tx-artikel">${esc(t.artikel)}</span>` : ''}
+      ${t.merchant || t.beschreibung || t.artikel ? `<span class="tx-raw">${esc([t.merchant !== ueberschrift(t) && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
     </button></li>`;
   }
 
@@ -227,7 +230,7 @@
         </section>`;
   }
 
-  const gefunden = () => imFilter().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.category, t.zweck, F.name(t.turnus)]));
+  const gefunden = () => imFilter().filter((t) => passt(suche, [t.raw, titel(t.raw), ...marken(t), t.merchant, t.beschreibung, t.artikel, t.category, t.zweck, F.name(t.turnus)]));
 
   const aktiveRegeln = () => S.rules().filter((r) => !r.bis); // ohne die archivierten
 
@@ -487,14 +490,23 @@
       return `
         <h1>Umsätze</h1>
         <div class="toolbar">
-          <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Händler, Text oder Kategorie suchen" autocomplete="off">
+          <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Artikel, Händler oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
           <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
         </div>
         <details class="filter" id="filter" ${filterOffen ? 'open' : ''}><summary>Filter</summary>${filterFelder()}</details>
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
         <div id="umsatz-liste">${umsatzListe()}</div>
-        <p class="muted small">Der CSV-Import liest bisher das Girokonto der ING.</p>`;
+        <p class="muted small">Der CSV-Import liest das Girokonto der ING und die Bestellungen von Amazon.</p>
+        <details class="hilfe"><summary>Amazon-Artikel übernehmen</summary>
+          <ol class="small">
+            <li>Bei Amazon <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">die eigenen Daten anfordern</a>, „Ihre Bestellungen“ genügt.</li>
+            <li>Den Link in der E-Mail von Amazon bestätigen und auf die zweite E-Mail mit dem Download warten.</li>
+            <li>Die ZIP-Datei entpacken. Gebraucht wird „Retail.OrderHistory….csv“. Bitte nicht in Excel öffnen und speichern, das kann Beträge verändern.</li>
+            <li>Zuerst die Umsätze der Bank importieren, dann oben mit „CSV importieren“ die Amazon-Datei wählen.</li>
+          </ol>
+          <p class="muted small">Gespeichert werden nur Artikel und Bestellnummer, verschlüsselt. Adressen und alles andere bleiben in der Datei.</p>
+        </details>`;
     },
 
     review() {
@@ -522,6 +534,7 @@
           return `
           <li class="tx review-item ${g.fertig ? 'erledigt' : ''}" data-key="${esc(g.key)}">
             <div class="tx-main"><span class="tx-merchant">${markenZeichen(g.umsaetze[0])}${esc(titelKurz(g.raw))}</span><span class="tx-amount ${g.amount < 0 ? 'neg' : 'pos'}">${money(g.amount)}</span></div>
+            ${g.count === 1 && g.umsaetze[0].artikel ? `<span class="tx-artikel">${esc(g.umsaetze[0].artikel)}</span>` : ''}
             ${g.zweck ? `<span class="tx-raw">${esc(g.zweck)}</span>` : ''}
             <div class="tx-sub"><span>${g.count === 1 ? esc(dateDE(g.date)) : `${g.count}× · zuletzt ${esc(dateDE(g.date))}`}</span></div>
             ${g.fertig || g === daneben ? erledigtTeil(g.umsaetze[0], g.fertig) : ''}
@@ -1498,7 +1511,10 @@
       document.getElementById('add-cash').addEventListener('click', addCash);
       document.getElementById('csv-import').addEventListener('change', (e) => {
         const file = e.target.files[0];
-        if (file) tun(null, async () => importCsv(window.BankCsv.dekodieren(await file.arrayBuffer())));
+        if (file) tun(null, async () => {
+          const text = window.BankCsv.dekodieren(await file.arrayBuffer());
+          return window.AmazonCsv.istAmazon(text) ? importAmazon(text) : importCsv(text);
+        });
         e.target.value = ''; // dieselbe Datei lässt sich danach nochmal wählen
       });
     }
@@ -1524,8 +1540,8 @@
     }
     if (route === 'reports' && document.getElementById('export-csv')) {
       document.getElementById('export-csv').addEventListener('click', () => {
-        const rows = [['Datum', 'Konto', NAMENSFELD, 'Händler in der Auswertung', 'Kategorie', 'Regelmäßig wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck']].concat(
-          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', eigenerText(S.transaction(t.id)) || t.merchant || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '']));
+        const rows = [['Datum', 'Konto', NAMENSFELD, 'Händler in der Auswertung', 'Kategorie', 'Regelmäßig wiederkehrend', 'Betrag', 'Buchungstext', 'Verwendungszweck', 'Artikel']].concat(
+          S.transactions().map((t) => [t.date, (S.account(t.accountId) || {}).name || '', eigenerText(S.transaction(t.id)) || t.merchant || '', t.merchant || '', t.category || '', F.name(t.turnus), t.amount.toFixed(2).replace('.', ','), t.raw, t.zweck || '', t.artikel || '']));
         const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
         download(`umsaetze-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv');
       });
@@ -1598,6 +1614,7 @@
     : `<label>Datum<input name="date" type="date" value="${esc(t.date)}" required></label>
       <label>${NAMENSFELD}<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
+      ${artikelFeld(t)}
       <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag.</p>` : ''}`;
   }
@@ -1614,6 +1631,9 @@
   function txWerte(fd, t, vorzeichen) {
     const w = { category: fd.get('category') || null };
     if (fd.has('text')) Object.assign(w, textWerte(fd.get('text').trim(), t));
+    // Ohne Artikel findet ihn der nächste Amazon-Import wieder.
+    const artikel = (fd.get('artikel') || '').replace(/\s+/g, ' ').trim();
+    if (artikel) w.artikel = artikel; else if (fd.has('artikel') && t.artikel) Object.assign(w, { artikel: null, amazonTeile: null });
     if (fd.has('raw')) Object.assign(w, { date: fd.get('date'), raw: fd.get('raw').trim(), amount: vorzeichen * Math.abs(parseFloat(fd.get('amount'))) });
     return w;
   }
@@ -1662,6 +1682,61 @@
     const mitKontostand = neuerStand(id);
     await S.importieren(id ? { id } : konto, neu, staende);
     toast([neu.length || !mitKontostand ? `${anzahl(neu.length)} importiert.` : '', mitKontostand ? 'Kontostand übernommen.' : ''].filter(Boolean).join(' '));
+  }
+
+  // Amazon-Bestellungen: zeigt zu jedem Amazon-Umsatz die gefundenen Artikel und speichert sie nach Bestätigung.
+  // Umsätze, an denen schon ein Artikel steht, bleiben, wie sie sind.
+  async function importAmazon(text) {
+    const A = window.AmazonCsv;
+    const { teile, unlesbar } = A.lesen(text);
+    await S.aktualisieren();
+    const amazon = S.transactions().filter((t) => window.Rules.istAmazon(t));
+    if (!amazon.length) throw new Error('Es gibt noch keine Amazon-Umsätze. Bitte zuerst die Umsätze der Bank importieren.');
+    const fehlend = amazon.filter((t) => !t.artikel);
+    const { sicher, unklar, ohne } = A.zuordnen(fehlend, teile, amazon.flatMap((t) => t.amazonTeile || []));
+    const kopf = (t) => `<span class="amz-kopf"><span>${esc(dateDE(t.date))}${t.amount > 0 ? ' · Erstattung' : ''}</span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></span>`;
+    const option = (t, g) => {
+      const abweichend = A.summe(g) !== Math.round(Math.abs(t.amount) * 100);
+      return `${dateDE(g[0].bestellt)}${abweichend ? ` (${money(A.summe(g) / 100)})` : ''}: ${A.text(g)}`;
+    };
+    const n = (zahl) => `${zahl} ${zahl === 1 ? 'Umsatz' : 'Umsätze'}`;
+    const schon = amazon.length - fehlend.length;
+    const wahl = dialog('Amazon-Artikel übernehmen', `
+      <p class="small">${teile.length} Artikel in der Datei, ${amazon.length} Amazon-Umsätze in der App${schon ? `, ${schon} davon schon mit Artikel` : ''}.</p>
+      ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
+      <div class="amz-listen">
+      ${sicher.length ? `<h3>${n(sicher.length)} gefunden</h3><p class="muted small">Haken weg, wenn etwas nicht stimmt.</p>
+        <ul class="amz-liste">${sicher.map((s, i) => `<li><label class="amz-treffer"><input type="checkbox" name="s${i}" checked><span>${kopf(s.t)}<span>${esc(A.text(s.teile))}</span></span></label></li>`).join('')}</ul>` : ''}
+      ${unklar.length ? `<h3>${n(unklar.length)} unklar</h3><p class="muted small">Bitte selbst wählen oder so lassen.</p>
+        <ul class="amz-liste">${unklar.map((u, i) => `<li>${kopf(u.t)}<select name="u${i}" aria-label="Artikel für ${esc(dateDE(u.t.date))}, ${money(u.t.amount)}"><option value="">Nicht zuordnen</option>${u.moeglich.map((g, j) => `<option value="${j}">${esc(option(u.t, g))}</option>`).join('')}</select><span class="amz-gewaehlt small" data-gewaehlt="${i}"></span></li>`).join('')}</ul>` : ''}
+      ${ohne.length ? `<details class="hilfe"><summary>${n(ohne.length)} ohne Treffer</summary><p class="muted small">Zum Beispiel Prime, digitale Käufe, Gutscheine oder ein anderes Amazon-Konto.</p>
+        <ul class="amz-liste">${ohne.map((t) => `<li>${kopf(t)}<span class="tx-raw">${esc(t.zweck || t.raw)}</span></li>`).join('')}</ul></details>` : ''}
+      ${fehlend.length ? '' : '<p class="ok">An allen Amazon-Umsätzen steht schon ein Artikel.</p>'}
+      </div>`, 'Übernehmen');
+    const form = document.querySelector('dialog form');
+    const gewaehlt = (fd) => [
+      ...sicher.filter((s, i) => fd.has(`s${i}`)),
+      ...unklar.map((u, i) => fd.get(`u${i}`) && { t: u.t, teile: u.moeglich[fd.get(`u${i}`)] }).filter(Boolean)
+    ];
+    // Jeder gekaufte Artikel gehört zu höchstens einer Abbuchung: Was gewählt ist, fällt bei den anderen weg.
+    const nachfuehren = () => {
+      const fd = new FormData(form);
+      const auswahl = gewaehlt(fd);
+      form.querySelector('[value=ok]').disabled = !auswahl.length;
+      unklar.forEach((u, i) => {
+        const feld = form.elements[`u${i}`];
+        const belegt = new Set(auswahl.filter((x) => x.t !== u.t && x.t.amount < 0).flatMap((x) => x.teile.map((y) => y.id)));
+        u.moeglich.forEach((g, j) => { feld.options[j + 1].disabled = u.t.amount < 0 && g.some((x) => belegt.has(x.id)); });
+        form.querySelector(`[data-gewaehlt="${i}"]`).textContent = feld.value ? A.text(u.moeglich[feld.value]) : '';
+      });
+    };
+    form.addEventListener('change', nachfuehren);
+    nachfuehren();
+    const fd = await wahl;
+    if (!fd) return;
+    const liste = gewaehlt(fd).map(({ t, teile: g }) => ({ id: t.id, werte: { artikel: A.text(g), ...(t.amount < 0 ? { amazonTeile: g.map((x) => x.id) } : {}) } }));
+    await S.artikelSpeichern(liste, (fertig) => { if (liste.length > 20) toast(`${fertig} von ${liste.length} gespeichert …`); });
+    toast(`Artikel an ${liste.length === 1 ? '1 Umsatz' : `${liste.length} Umsätzen`} gespeichert.`);
   }
 
   async function editTx(id) {

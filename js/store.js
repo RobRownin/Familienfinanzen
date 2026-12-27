@@ -282,6 +282,24 @@ window.Store = (function () {
 
     updateRule: (id, werte) => aendern('regel', id, werte),
     updateTransaction: (id, werte) => aendern('umsatz', id, werte),
+    // Artikel an vielen Umsätzen auf einmal speichern: [{ id, werte }]. fortschritt(n) nach jedem Schub.
+    async artikelSpeichern(liste, fortschritt) {
+      const k = key;
+      let n = 0;
+      try {
+        while (n < liste.length) {
+          if (key !== k) throw new Error('Die App wurde gesperrt.');
+          const schub = liste.slice(n, n + 6);
+          const fehler = (await Promise.allSettled(schub.map(({ id, werte }) => aendern('umsatz', id, werte)))).find((r) => r.status === 'rejected');
+          if (fehler) throw fehler.reason;
+          n += schub.length;
+          fortschritt(n);
+        }
+      } catch (e) {
+        if (n || liste.length > 1) e.message += ' Ein Teil der Artikel kann schon gespeichert sein. Bitte die Datei nochmal wählen, dann geht es mit dem Rest weiter.';
+        throw e;
+      }
+    },
     async deleteTransaction(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.transactions = data.transactions.filter((t) => t.id !== id);

@@ -30,6 +30,8 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Login, gemeinsames Finanz-Passwort, Notfall-Code, automatische Sperre nach 15 Minuten ohne Eingabe (Neuladen geht ohne Passwort), verschlüsseltes Backup
 - Einrichtung: [docs/einrichtung.md](docs/einrichtung.md)
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
+- CSV-Import für Amazon-Bestellungen (Datenauskunft, „Retail.OrderHistory….csv“): sucht zu jedem Amazon-Umsatz die Artikel, über die Bestellnummer im Buchungstext, sonst über Betrag und Datum. Zugeordnete Umsätze stehen mit Kategorie-Auswahl zum Bestätigen da. Unter „Offen“ stehen sich Umsätze ohne Bestellung und Bestellungen ohne Umsatz gegenüber und lassen sich von Hand verbinden. Gespeichert werden nur Artikel und eine Kennung aus Bestellnummer und Produktnummer. Spalten findet die App über den Namen, alte und neue Bezeichnungen (seit Februar 2026) gehen
+- Umsätze haben ein freiwilliges Feld „Artikel“. Es steht als Überschrift in der Liste, wenn kein eigener Text da ist, und lässt sich suchen. In der Auswertung zählt weiter der Händler
 - „Prüfen“: je Umsatz erst wählen, ob einzeln zuordnen oder Regel anlegen, dann öffnet sich das passende Formular. PayPal-Buchungen ohne Händlername heißen „Händler unbekannt“
 - „Prüfen“: Der zuletzt zugeordnete Eintrag bleibt mit „Ändern“ und „Rückgängig“ stehen, bis der nächste zugeordnet oder die App gesperrt wird
 - PayPal-Umsätze tragen in allen Umsatzlisten ein kleines blaues „PP“ vor dem Namen, Amazon-Umsätze ein braunes „A“. Die Suche nach „PayPal“ oder „Amazon“ findet sie alle
@@ -60,6 +62,8 @@ js/verbrauch-ansicht.js  Ansicht und Formulare dazu
 js/kredit.js          Tilgungsplan und Restschuld eines Kredits, Sondertilgungen
 js/kredit-ansicht.js  Ansicht und Formulare dazu
 js/bank-csv.js        Bank-CSVs lesen, doppelte Umsätze erkennen
+js/amazon-csv.js      Amazon-Bestellungen lesen und Umsätzen zuordnen
+js/amazon-ansicht.js  Fenster dazu
 js/tresor.js          Verschlüsselung im Browser
 js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)
 js/supabase.js        Login und Tabellenzugriff per fetch

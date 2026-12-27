@@ -520,6 +520,9 @@ li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }
 .vb-regeln input { flex: none; width: 20px; min-height: 20px; margin: 0; }
 @media (min-width: 640px) { .vb-wert { font-size: 12px; } .vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex-basis: 22px; } }
 .vb-details { margin-top: 12px; }
+.vb-knoepfe { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.vb-knoepfe .btn { margin-right: 0; }
+@media (max-width: 460px) { .vb-knoepfe .btn { flex: 1 1 auto; padding: 0 8px; font-size: 15px; } }
 textarea { resize: vertical; }
 .vb-pruefen { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vb-pruefen p { margin: 0; }

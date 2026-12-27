@@ -8,6 +8,7 @@ window.VerbrauchAnsicht = function (h) {
   let jahr = ''; // leer = das neueste
   let gewaehlt = ''; // id des angetippten Zählers, leer = keiner: Diagramm und Stände vom ersten, Abschläge von allen
   let inEuro = false; // Diagramm in € statt Verbrauch
+  let monatWahl = ''; // im Diagramm angetippter Monat ('01' bis '12'), leer = keiner
   const offen = new Set(); // aufgeklappte Abschnitte, bleibt beim Bearbeiten und Seitenwechsel stehen
 
   const zahlen = (v, stellen) => v.toLocaleString('de-DE', { maximumFractionDigits: stellen });
@@ -118,9 +119,10 @@ window.VerbrauchAnsicht = function (h) {
     const balken = (d) => {
       const [a, b] = [zeigen(d.v), zeigen(d.s)];
       const lesen = `${monatKurz(d.m)}: ${text(b)} ${inEuro ? '€' : einheit}${teilen && b !== null ? ` (Grundgebühr ${money0(geteilt(d.s)[0])}, Verbrauch ${money0(geteilt(d.s)[1])})` : ''}${d.teil ? ', Monat nicht vollständig' : ''}${a === null ? '' : `, Vorjahr ${text(a)}`}`;
-      return `<li class="${d.teil ? 'vb-teil' : ''}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
+      const nr = d.m.slice(5);
+      return `<li class="${d.teil ? 'vb-teil' : ''}"><button type="button" data-vb="monat" data-monat="${nr}" aria-pressed="${nr === monatWahl}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
           <span class="vb-saeulen" aria-hidden="true">${b === null ? '' : `<span class="vb-wert" data-stil="bottom:${((Math.max(a || 0, b) / max) * 100).toFixed(2)}%">${text(b)}</span>`}${vorjahr ? `<span class="vb-vorjahr" data-stil="${hoehe(a || 0)}">${grund(d.v)}</span>` : ''}<span class="vb-jetzt" data-stil="${hoehe(b || 0)}">${grund(d.s)}</span></span>
-          <span class="vb-name" aria-hidden="true">${esc(monatKurz(d.m))}</span></li>`;
+          <span class="vb-name" aria-hidden="true">${esc(monatKurz(d.m))}</span></button></li>`;
     };
     const teile = mitWert.filter((d) => d.teil).map((d) => `${monatKurz(d.m)} (${Number(d.s.von.slice(8))}. bis ${Number(d.s.bis.slice(8))}.)`);
     const hinweis = [
@@ -137,12 +139,50 @@ window.VerbrauchAnsicht = function (h) {
         ${teilen ? `<div class="v-legende"><span><span class="teil-punkt vb-jetzt"></span>Verbrauch</span><span><span class="teil-punkt vb-grund"></span>Grundgebühr</span>${vorjahr ? `<span>blass: ${Number(j) - 1}</span>` : ''}</div>`
     : vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
         <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
+        ${jahresVergleich(z, reihe, j)}
         ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
         <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
           ${teilen ? tabelleEuro : `<table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
           <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>`}
           ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>
       </section></div>`;
+  }
+
+  // Der angetippte Monat in allen Jahren, das neueste oben. Der Balken folgt dem Umschalter kWh/€.
+  function jahresVergleich(z, reihe, j) {
+    const jahre = [...new Set(reihe.map((t) => t.datum.slice(0, 4)))].reverse();
+    if (!monatWahl) return jahre.length > 1 ? '<p class="muted small">Tippe einen Monat an, um ihn mit den anderen Jahren zu vergleichen.</p>' : '';
+    const liste = jahre.map((jj) => {
+      const m = `${jj}-${monatWahl}`;
+      const s = V.summe(reihe, `${m}-01`, `${m}-${Z.tageIm(m)}`);
+      return { jj, s, teil: !!s && s.tage < Z.tageIm(m) };
+    }).filter((x) => x.s);
+    const name = new Date(Date.UTC(2000, Number(monatWahl) - 1, 1)).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' });
+    const kopf = `<div class="tx-main"><h3>${name} im Vergleich</h3><button class="link link-edit" type="button" data-vb="monat" data-monat="${monatWahl}">Schließen</button></div>`;
+    if (!liste.length) return `<div class="vb-jahre">${kopf}<p class="muted small">Für diesen Monat gibt es noch keinen Verbrauch.</p></div>`;
+    // Fehlt in einem Jahr der Brennwert, stehen alle Jahre in m³, sonst sind sie nicht vergleichbar.
+    const kwh = liste.every((x) => inKwh(z, x.s));
+    const ohneBrennwert = !kwh && liste.some((x) => inKwh(z, x.s));
+    const mengeVon = (s) => (kwh ? s.kwh : s.menge);
+    const euro = (s) => (s.kosten === null ? null : Math.abs(s.kosten));
+    const balkenWert = (s) => (inEuro ? euro(s) : mengeVon(s)) || 0;
+    const max = Math.max(...liste.map((x) => balkenWert(x.s))) || 1;
+    const zeile = ({ jj, s, teil }) => {
+      const grund = inEuro && z.typ !== 'garten' && s.kosten ? `<span class="vb-grund" data-stil="width:${((s.grund / s.kosten) * 100).toFixed(2)}%"></span>` : '';
+      return `<tr class="${jj === j ? 'vb-dieses' : ''} ${teil ? 'vb-teil' : ''}"><th scope="row">${jj}${teil ? ' *' : ''}</th>
+          <td class="vb-strecke" aria-hidden="true"><span class="vb-jetzt" data-stil="width:${((balkenWert(s) / max) * 100).toFixed(2)}%">${grund}</span></td>
+          <td>${zahlen(mengeVon(s), kwh ? 0 : V.TYPEN[z.typ].stellen)} ${kwh ? 'kWh' : 'm³'}</td><td>${euro(s) === null ? '–' : money0(euro(s))}${s.kosten !== null && s.ohnePreis ? ' **' : ''}</td></tr>`;
+    };
+    const teile = liste.filter((x) => x.teil).map(({ jj, s }) => `${jj} nur ${Number(s.von.slice(8))}. bis ${Number(s.bis.slice(8))}.`);
+    const hinweise = [
+      teile.length ? `* Nicht vollständig: ${teile.join(', ')}` : '',
+      liste.some((x) => x.s.kosten !== null && x.s.ohnePreis) ? '** Für einen Teil des Monats fehlt der Preis.' : '',
+      liste.some((x) => x.s.geschaetzt && x.jj !== j) ? 'Manche Jahre sind geschätzt, weil die Zählerstände weit auseinander liegen.' : '',
+      ohneBrennwert ? 'In m³, weil für manche Jahre der Brennwert fehlt.' : ''
+    ].filter(Boolean);
+    return `<div class="vb-jahre">${kopf}
+        <table><thead class="nur-vorlesen"><tr><th scope="col">Jahr</th><td></td><th scope="col">Verbrauch</th><th scope="col">${z.typ === 'garten' ? 'Gespart' : 'Kosten'}</th></tr></thead><tbody>${liste.map(zeile).join('')}</tbody></table>
+        ${hinweise.map((t) => `<p class="muted small">${esc(t)}</p>`).join('')}</div>`;
   }
 
   // Mit gewähltem Zähler nur dessen Vergleich. Teilen sich Zähler eine Abbuchung, bleiben sie zusammen,
@@ -696,6 +736,7 @@ window.VerbrauchAnsicht = function (h) {
       case 'waehlen': gewaehlt = gewaehlt === d.id ? '' : d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
       case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen('[data-vb="waehlen"]'); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
+      case 'monat': { const m = d.monat; monatWahl = monatWahl === m ? '' : m; neuZeigen(`.vb-diagramm [data-monat="${m}"]`); break; }
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
       case 'liste': if (z) listeEinfuegen(z); break;
       case 'stand-aendern': if (z) standAendern(z, d.datum); break;

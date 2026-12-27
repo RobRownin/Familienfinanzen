@@ -319,7 +319,7 @@ window.VerbrauchAnsicht = function (h) {
       ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`;
   }
 
-  // Stände und Preise des gewählten Zählers
+  // Stände und Preise des gewählten Zählers, je eine Kachel. Ein Gartenzähler hat keine Preise.
   function details(z) {
     const t = V.TYPEN[z.typ];
     const staende = V.staende(z).reverse();
@@ -337,11 +337,13 @@ window.VerbrauchAnsicht = function (h) {
     return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
         <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map(zeilen).join('')}</ul>
         ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length + staende.filter((s) => s.neu !== undefined).length} zeigen</button>`}
-        <button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button>
-        ${z.typ === 'garten' ? `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>` : `<h2>Preise</h2>
+        <div class="vb-knoepfe"><button class="btn" type="button" data-vb="stand" data-id="${esc(z.id)}">+ Stand erfassen</button><button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button></div>
+        ${z.typ !== 'garten' ? '' : `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>`}
+      </section>
+      ${z.typ === 'garten' ? '' : `<section class="card vb-details"><h2>${esc(z.name)}: Preise</h2>
         ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
-        <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>`}
-      </section>`;
+        <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>
+      </section>`}`;
   }
 
   // ---------- Formulare ----------
@@ -538,11 +540,11 @@ window.VerbrauchAnsicht = function (h) {
     return `<b>${menge(z, s)}</b> in ${s.tage} ${s.tage === 1 ? 'Tag' : 'Tagen'}${s.kosten === null || s.ohnePreis ? '' : z.typ === 'garten' ? `, spart ${money(-s.kosten)}` : `, ${money(s.kosten)} mit Grundpreis`}${viel ? '<br><span class="neg">Viel mehr als sonst. Stimmt der Stand?</span>' : ''}`;
   }
 
-  // Alle Zähler in einem Rutsch, leere Felder bleiben aus. Geprüft wird jeder Zähler für sich wie eine Liste mit einer Zeile.
-  async function standErfassen() {
-    const alle = alleZaehler();
-    const antwort = dialog('Zählerstand erfassen', `${datumFeld('datum', 'Abgelesen am', Z.heute(), bisHeute())}
-      ${alle.map((z, i) => `<div data-i="${i}">${zahlFeld(`stand${i}`, `${esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" role="status"></p>
+  // nur: ein einzelner Zähler, sonst alle Zähler in einem Rutsch, leere Felder bleiben aus. Geprüft wird jeder Zähler für sich wie eine Liste mit einer Zeile.
+  async function standErfassen(nur) {
+    const alle = nur ? [nur] : alleZaehler();
+    const antwort = dialog(nur ? `${nur.name}: Zählerstand erfassen` : 'Zählerstand erfassen', `${datumFeld('datum', 'Abgelesen am', Z.heute(), bisHeute())}
+      ${alle.map((z, i) => `<div data-i="${i}">${zahlFeld(`stand${i}`, `${nur ? 'Stand' : esc(z.name)} in ${V.TYPEN[z.typ].einheit}`, null)}<p class="small muted vb-folge" role="status"></p>
         ${amTagHtml}
         <label class="vb-haken" data-teil="ersetzen" hidden><input type="checkbox" data-tun="ersetzen"><span>Durch diesen Stand ersetzen</span></label>
         ${tauschHtml}</div>`).join('')}
@@ -835,7 +837,7 @@ window.VerbrauchAnsicht = function (h) {
     const z = d.id && zaehler(d.id);
     switch (d.vb) {
       case 'neu': neuerZaehler(d.typ); break;
-      case 'stand': standErfassen(); break;
+      case 'stand': standErfassen(z); break;
       case 'waehlen': gewaehlt = gewaehlt === d.id ? '' : d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
       case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen(el.matches('.vb-alle') ? '.vb-alle' : '[data-vb="waehlen"]'); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;

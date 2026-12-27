@@ -7,7 +7,8 @@ window.KreditAnsicht = function (h) {
   const zahl = (t) => window.Verbrauch.zahl(t, true); // „250.000“ sind Euro, kein Komma
 
   let gewaehlt = ''; // id des Kredits, leer = der erste
-  let monat = null; // am Regler gewählter Monat als Zahl ab der Auszahlung, null = heute
+  let tag = ''; // am Regler oder im Datumsfeld gewählter Tag, leer = heute
+  let bild = null; // was das Diagramm gerade zeigt, damit der Regler nur Punkte und Zahlen verschiebt
   let probe = leer(); // „Durchspielen“, wird nie gespeichert
   let jahrOffen = ''; // im Tilgungsplan aufgeklapptes Jahr
   const offen = new Set(); // aufgeklappte Abschnitte
@@ -22,6 +23,8 @@ window.KreditAnsicht = function (h) {
     const [j, m] = [Math.floor(n / 12), n % 12];
     return [j && `${j} ${j === 1 ? 'Jahr' : 'Jahre'}`, m && `${m} ${m === 1 ? 'Monat' : 'Monate'}`].filter(Boolean).join(', ') || 'unter 1 Monat';
   }
+  // Wer wann in Rente geht, der Früheste zuerst
+  const renten = () => S.personen().map((p) => ({ p, ab: p.rente })).sort((a, b) => (a.ab < b.ab ? -1 : 1));
   const zeile = (name, wert, klasse = '', farbe = '') => `<tr class="${klasse}"><th scope="row">${name}</th><td class="${farbe}">${wert}</td></tr>`;
 
   // ---------- Ansicht ----------
@@ -81,10 +84,10 @@ window.KreditAnsicht = function (h) {
   const amMonatsende = (k, n) => { const m = R.plusMonate(`${k.auszahlung.slice(0, 7)}-01`, n).slice(0, 7); return `${m}-${Z.tageIm(m)}`; };
   function verlauf(k, p) {
     const s = probePlan(k);
-    const letzter = [p, s].filter(Boolean).map((x) => x.ende || R.plusMonate(k.auszahlung, 600)).sort().pop();
+    const rente = renten().filter((r) => r.ab > k.auszahlung);
+    // Bis zur letzten Rente, auch wenn der Kredit früher abbezahlt ist
+    const letzter = [...[p, s].filter(Boolean).map((x) => x.ende || R.plusMonate(k.auszahlung, 600)), ...rente.map((r) => r.ab)].sort().pop();
     const n = Math.max(1, R.monate(k.auszahlung, letzter));
-    const heuteN = Math.min(n, Math.max(0, R.monate(k.auszahlung, Z.heute())));
-    const jetzt = Math.min(n, monat ?? heuteN);
     const reihe = (x) => Array.from({ length: n + 1 }, (_, i) => R.rest(k, x, amMonatsende(k, i)));
     const [a, b] = [reihe(p), s && reihe(s)];
     const skala = Z.skala(Math.max(...a, ...(b || [])));
@@ -99,24 +102,45 @@ window.KreditAnsicht = function (h) {
     const jahre = [];
     for (let j = Math.ceil((start + (versatz ? 1 : 0)) / schritt) * schritt; (j - start) * 12 - versatz <= n; j += schritt) jahre.push([j, (j - start) * 12 - versatz]);
     const bindung = k.bindung ? R.monate(k.auszahlung, k.bindung) : -1;
-    const punkt = (r, klasse) => `<span class="v-punkt ${klasse}" data-stil="left:${x(jetzt)}%;bottom:${y(r[jetzt])}%"></span>`;
-    const datum = jetzt === heuteN && monat === null ? Z.heute() : amMonatsende(k, jetzt);
-    const [ra, rb] = [R.rest(k, p, datum), s && R.rest(k, s, datum)];
+    // Senkrechte Linien, jede Beschriftung in einer eigenen Zeile, damit sie sich nicht überdecken
+    const marken = [...(bindung > 0 && bindung <= n ? [[bindung, 'Zinsbindung endet', '']] : []), ...rente.map((r) => [R.monate(k.auszahlung, r.ab), `Rente ${r.p.name}`, 'kr-rente'])];
+    bild = { k, p, s, n, max };
+    const z = stelle();
     return `<div class="verlauf-titel"><h2>Restschuld im Verlauf</h2>${s ? '<div class="v-legende"><span><span class="kr-strich"></span>Plan</span><span><span class="kr-strich kr-probe"></span>Durchgespielt</span></div>' : ''}</div>
         <div class="kr-diagramm" aria-hidden="true">
           <div class="v-achse kr-hoch">${skala.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w)}%"><span>${money0(w)}</span></div>`).join('')}</div>
           <div class="v-kurve kr-hoch">
-            ${bindung > 0 && bindung <= n ? `<span class="kr-bindung ${bindung > n / 2 ? 'kr-links' : ''}" data-stil="left:${x(bindung)}%"><span>Zinsbindung endet</span></span>` : ''}
-            <span class="kr-zeiger" data-stil="left:${x(jetzt)}%"></span>
+            ${marken.map(([i, text, klasse], nr) => `<span class="kr-marke ${klasse} ${i > n / 2 ? 'kr-links' : ''}" data-stil="left:${x(i)}%"><span data-stil="top:${nr * 15 - 2}px">${esc(text)}</span></span>`).join('')}
+            <span class="kr-zeiger" data-stil="left:${z.x}%"></span>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${pfad(a)}"/>${b ? `<path class="kr-probe" d="${pfad(b)}"/>` : ''}</svg>
-            ${punkt(a, '')}${b ? punkt(b, 'kr-probe') : ''}
+            <span class="v-punkt" data-stil="left:${z.x}%;bottom:${z.ya}%"></span>${b ? `<span class="v-punkt kr-probe" data-stil="left:${z.x}%;bottom:${z.yb}%"></span>` : ''}
           </div>
           <div class="kr-jahre">${jahre.filter(([, i]) => i <= n * 0.97).map(([j, i]) => `<span data-stil="left:${x(i)}%">${j}</span>`).join('')}</div>
         </div>
-        <label class="kr-regler"><span class="nur-vorlesen">Monat wählen</span><input type="range" id="kr-regler" min="0" max="${n}" value="${jetzt}" aria-valuetext="${esc(dateDE(datum))}: ${money0(ra)} offen"></label>
-        <div class="tx-main"><label class="kr-tag">Offen am<input type="date" id="kr-tag" value="${datum}" min="${k.auszahlung}" max="${amMonatsende(k, n)}"></label>
-          <output class="kr-wert" id="kr-wert">${wertText(ra, rb)}</output></div>
-        ${monat === null ? '<p class="muted small">Ziehe den Regler oder wähle einen Tag.</p>' : '<button class="link link-edit" type="button" data-kr="heute">Zurück zu heute</button>'}`;
+        <label class="kr-regler"><span class="nur-vorlesen">Monat wählen</span><input type="range" id="kr-regler" min="0" max="${n}" value="${z.i}" aria-valuetext="${esc(z.lesen)}"></label>
+        <div class="tx-main"><label class="kr-tag">Offen am<input type="date" id="kr-tag" value="${z.datum}" min="${k.auszahlung}" max="${amMonatsende(k, n)}"></label>
+          <output class="kr-wert" id="kr-wert">${z.wert}</output></div>
+        <div class="kr-fuss"><span class="muted small" id="kr-hinweis" ${tag ? 'hidden' : ''}>Ziehe den Regler oder wähle einen Tag.</span><button class="link link-edit" type="button" data-kr="heute" ${tag ? '' : 'hidden'}>Zurück zu heute</button></div>
+        ${rentenTeil(k, p, s)}`;
+  }
+  // Was beim Renteneintritt noch offen ist, bei „Durchspielen“ beide Werte
+  function rentenTeil(k, p, s) {
+    const offenText = (v) => (v > 0 ? `noch ${money0(v)} offen` : 'abbezahlt');
+    return `<div class="kr-renten">${renten().map(({ p: wer, ab }) => {
+      const [a, b] = [p, s].map((x) => (x && ab >= k.auszahlung ? R.rest(k, x, ab) : null));
+      return `<div class="tx-main"><span><b>Rente ${esc(wer.name)}</b> ab ${esc(dateDE(ab))}<br>${a === null ? '<span class="muted">vor dem Kredit</span>' : `<span class="${a > 0 ? 'neg' : 'pos'}">${offenText(a)}</span>${b === null ? '' : `<span class="small"> · durchgespielt <b>${offenText(b)}</b></span>`}`}</span><button class="link link-edit" type="button" data-kr="person" data-id="${esc(wer.id)}" aria-label="Rente ${esc(wer.name)} ändern">Ändern</button></div>`;
+    }).join('')}<button class="link link-edit" type="button" data-kr="person">+ Renteneintritt${S.personen().length ? '' : ' eintragen'}</button></div>`;
+  }
+  // Wo Regler, Punkte und Zahlen für den gewählten Tag stehen
+  function stelle() {
+    const { k, p, s, n, max } = bild;
+    const grenze = (d) => (d < k.auszahlung ? k.auszahlung : d);
+    let datum = grenze(tag || Z.heute());
+    let i = R.monate(k.auszahlung, datum);
+    if (i > n) { i = n; datum = amMonatsende(k, n); }
+    const [a, b] = [R.rest(k, p, datum), s && R.rest(k, s, datum)];
+    const y = (v) => ((v / max) * 100).toFixed(2);
+    return { i, datum, x: ((i / n) * 100).toFixed(2), ya: y(a), yb: s && y(b), wert: wertText(a, b), lesen: `${dateDE(datum)}: ${money0(a)} offen` };
   }
   const wertText = (a, b) => `<b>${money0(a)}</b>${b === null || b === undefined ? '' : `<span class="small">durchgespielt <b>${money0(b)}</b></span>`}`;
 
@@ -161,6 +185,7 @@ window.KreditAnsicht = function (h) {
           <tr><th scope="row">Schuldenfrei</th>${neu(p.ende ? esc(monatName(p.ende)) : 'nie', esc(monatName(s.ende)))}</tr>
           <tr><th scope="row">Zinsen gesamt</th>${neu(p.ende ? money0(zinsen(p)) : '–', money0(zinsen(s)))}</tr>
           ${k.bindung && k.bindung > Z.heute() ? `<tr><th scope="row">Offen ${esc(monatName(k.bindung))}</th>${neu(money0(R.rest(k, p, k.bindung)), money0(R.rest(k, s, k.bindung)))}</tr>` : ''}
+          ${renten().filter((r) => r.ab > Z.heute()).map((r) => `<tr><th scope="row">Offen Rente ${esc(r.p.name)}</th>${neu(money0(R.rest(k, p, r.ab)), money0(R.rest(k, s, r.ab)))}</tr>`).join('')}
         </tbody></table>
         ${frei.length ? `<p class="hint-warn">${frei.length > 1 ? `In ${frei.length} Jahren, zuerst ${frei[0].jahr},` : `${frei[0].jahr}`} wären es ${money0(frei[0].betrag)} Sondertilgung. Kostenlos sind laut deiner Angabe ${money0((k.summe * k.frei) / 100)} pro Jahr.</p>` : ''}
         ${betrag && datum <= Z.heute() ? '<button class="btn" type="button" data-kr="uebernehmen">Als echte Sondertilgung eintragen</button>' : ''}`;
@@ -316,8 +341,23 @@ window.KreditAnsicht = function (h) {
     });
   }
 
+  async function personBearbeiten(id) {
+    const alt = S.personen().find((x) => x.id === id);
+    const p = alt || {};
+    const antwort = dialog(alt ? 'Renteneintritt ändern' : 'Renteneintritt eintragen', `<label>Name<input name="name" value="${esc(p.name || '')}" maxlength="20" required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"></label>
+      ${datumFeld('rente', 'Regelaltersrente ab', p.rente, 'min="1990-01-01" max="2100-12-31" required')}
+      <p class="muted small">Das Datum steht im Rentenbescheid oder in der Renteninformation.</p>
+      <p class="muted small">Gilt für alle Kredite. Gespeichert wird verschlüsselt wie alles andere.</p>`, 'Speichern', [alt && ['loeschen', 'Eintrag löschen', 'btn-danger']]);
+    pruefen();
+    const fd = await antwort;
+    if (!fd) return;
+    if (fd === 'loeschen') { tun(null, async () => { await S.personLoeschen(id); toast('Eintrag gelöscht.'); }); return; }
+    const neu = { name: fd.get('name').trim(), rente: fd.get('rente') };
+    tun(null, async () => { if (alt) await S.personAendern(id, neu); else await S.personAnlegen(neu); toast('Gespeichert.'); });
+  }
+
   // ---------- Klicks und Eingaben ----------
-  function wechseln(id) { gewaehlt = id; monat = null; probe = leer(); jahrOffen = ''; }
+  function wechseln(id) { gewaehlt = id; tag = ''; probe = leer(); jahrOffen = ''; }
   function neuZeigen(selektor) {
     const y = window.scrollY;
     h.render();
@@ -325,39 +365,40 @@ window.KreditAnsicht = function (h) {
     if (el) el.focus({ preventScroll: true });
     h.stehenBleiben(y);
   }
-  // Nur Diagramm und Ergebnis neu, damit Regler und Felder beim Bedienen stehen bleiben
+  // Nur das Diagramm neu, damit die Felder unter „Durchspielen“ beim Tippen stehen bleiben
   function verlaufNeu(k) {
     const el = document.getElementById('kr-verlauf');
-    const neu = document.createElement('div');
-    neu.innerHTML = verlauf(k, R.plan(k));
-    neu.querySelectorAll('[data-stil]').forEach((x) => { x.style.cssText = x.dataset.stil; });
-    const aktiv = document.activeElement;
-    const behalten = aktiv && el.contains(aktiv) && aktiv.id ? aktiv : null;
-    const platz = behalten && neu.querySelector(`#${behalten.id}`);
-    if (!platz) { el.replaceChildren(...neu.childNodes); return; }
-    // Das bediente Feld bleibt dasselbe Element, sonst bricht das Ziehen ab: nur die Teile rundherum tauschen
-    for (const a of ['min', 'max', 'aria-valuetext']) if (platz.hasAttribute(a)) behalten.setAttribute(a, platz.getAttribute(a));
-    [...el.children].forEach((alt) => { if (!alt.contains(behalten)) alt.remove(); });
-    const zeileAlt = el.firstElementChild;
-    const kinder = [...neu.children];
-    const i = kinder.findIndex((x) => x.contains(platz));
-    zeileAlt.before(...kinder.slice(0, i));
-    zeileAlt.after(...kinder.slice(i + 1));
-    const wert = zeileAlt.querySelector('#kr-wert');
-    if (wert) wert.innerHTML = kinder[i].querySelector('#kr-wert').innerHTML;
+    el.innerHTML = verlauf(k, R.plan(k));
+    el.querySelectorAll('[data-stil]').forEach((x) => { x.style.cssText = x.dataset.stil; });
+  }
+  // Beim Ziehen bleiben alle Elemente dieselben. Würde der Regler ersetzt, bricht das Ziehen mit dem Finger ab.
+  // ohne: das gerade bediente Feld, es behält seinen Wert
+  function tagZeigen(ohne) {
+    const z = stelle();
+    const el = document.getElementById('kr-verlauf');
+    el.querySelector('.kr-zeiger').style.left = `${z.x}%`;
+    el.querySelectorAll('.v-punkt').forEach((x) => { x.style.left = `${z.x}%`; x.style.bottom = `${x.matches('.kr-probe') ? z.yb : z.ya}%`; });
+    const [regler, feldTag] = ['kr-regler', 'kr-tag'].map((id) => document.getElementById(id));
+    if (regler !== ohne) regler.value = z.i;
+    if (feldTag !== ohne) feldTag.value = z.datum;
+    regler.setAttribute('aria-valuetext', z.lesen);
+    document.getElementById('kr-wert').innerHTML = z.wert;
+    document.getElementById('kr-hinweis').hidden = !!tag;
+    el.querySelector('[data-kr="heute"]').hidden = !tag;
   }
   function eingabe(el) {
     const k = aktuell();
     if (!k) return;
-    if (el.id === 'kr-regler') { monat = Number(el.value); verlaufNeu(k); return; }
+    if (el.id === 'kr-regler') {
+      const i = Number(el.value);
+      tag = i ? amMonatsende(k, i) : k.auszahlung;
+      tagZeigen(el);
+      return;
+    }
     if (el.id === 'kr-tag') {
-      // Der genaue Tag, der Regler springt auf seinen Monat
       if (!el.value || !el.checkValidity()) return;
-      const wert = el.value;
-      monat = R.monate(k.auszahlung, wert);
-      verlaufNeu(k);
-      const s = probePlan(k);
-      document.getElementById('kr-wert').innerHTML = wertText(R.rest(k, R.plan(k), wert), s && R.rest(k, s, wert));
+      tag = el.value;
+      tagZeigen(el);
       return;
     }
     if (el.dataset.probe) {
@@ -373,11 +414,12 @@ window.KreditAnsicht = function (h) {
       case 'neu': bearbeiten(); break;
       case 'bearbeiten': bearbeiten(k); break;
       case 'waehlen': wechseln(d.id); neuZeigen(`[data-kr="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
-      case 'heute': monat = null; neuZeigen('#kr-regler'); break;
+      case 'heute': tag = ''; tagZeigen(); document.getElementById('kr-regler').focus({ preventScroll: true }); break;
       case 'leeren': probe = leer(); neuZeigen('#kr-betrag'); break;
       case 'uebernehmen': { const w = werte(); sonderBearbeiten(k, undefined, { datum: w.datum, betrag: w.betrag }); break; }
       case 'sonder': sonderBearbeiten(k, d.sid); break;
       case 'stand': standBearbeiten(k, d.datum); break;
+      case 'person': personBearbeiten(d.id); break;
       case 'jahr': jahrOffen = jahrOffen === d.jahr ? '' : d.jahr; neuZeigen(`[data-kr="jahr"][data-jahr="${d.jahr}"]`); break;
     }
   }

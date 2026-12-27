@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -269,6 +269,15 @@ window.Store = (function () {
     async kreditLoeschen(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.kredite = data.kredite.filter((k) => k.id !== id);
+    },
+
+    // Renteneintritt je Person: { id, name, rente }, rente: Beginn der Regelaltersrente laut Rentenbescheid
+    personen: () => data.personen,
+    personAnlegen: (p) => anlegen('person', p),
+    personAendern: (id, werte) => aendern('person', id, werte),
+    async personLoeschen(id) {
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.personen = data.personen.filter((p) => p.id !== id);
     },
 
     updateRule: (id, werte) => aendern('regel', id, werte),

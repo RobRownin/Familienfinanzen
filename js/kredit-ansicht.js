@@ -24,8 +24,7 @@ window.KreditAnsicht = function (h) {
     return [j && `${j} ${j === 1 ? 'Jahr' : 'Jahre'}`, m && `${m} ${m === 1 ? 'Monat' : 'Monate'}`].filter(Boolean).join(', ') || 'unter 1 Monat';
   }
   // Wer wann in Rente geht, der Früheste zuerst
-  const renten = () => S.personen().map((p) => ({ p, ab: R.renteAb(p) })).sort((a, b) => (a.ab < b.ab ? -1 : 1));
-  const alterText = (p) => `${p.jahre}${p.monate ? ` Jahren und ${p.monate} ${p.monate === 1 ? 'Monat' : 'Monaten'}` : ''}`;
+  const renten = () => S.personen().map((p) => ({ p, ab: p.rente })).sort((a, b) => (a.ab < b.ab ? -1 : 1));
   const zeile = (name, wert, klasse = '', farbe = '') => `<tr class="${klasse}"><th scope="row">${name}</th><td class="${farbe}">${wert}</td></tr>`;
 
   // ---------- Ansicht ----------
@@ -129,7 +128,7 @@ window.KreditAnsicht = function (h) {
     const offenText = (v) => (v > 0 ? `noch ${money0(v)} offen` : 'abbezahlt');
     return `<div class="kr-renten">${renten().map(({ p: wer, ab }) => {
       const [a, b] = [p, s].map((x) => (x && ab >= k.auszahlung ? R.rest(k, x, ab) : null));
-      return `<div class="tx-main"><span><b>Rente ${esc(wer.name)}</b> ab ${esc(monatName(ab))}, mit ${alterText(wer)}<br>${a === null ? '<span class="muted">vor dem Kredit</span>' : `<span class="${a > 0 ? 'neg' : 'pos'}">${offenText(a)}</span>${b === null ? '' : `<span class="small"> · durchgespielt <b>${offenText(b)}</b></span>`}`}</span><button class="link link-edit" type="button" data-kr="person" data-id="${esc(wer.id)}" aria-label="Rente ${esc(wer.name)} ändern">Ändern</button></div>`;
+      return `<div class="tx-main"><span><b>Rente ${esc(wer.name)}</b> ab ${esc(dateDE(ab))}<br>${a === null ? '<span class="muted">vor dem Kredit</span>' : `<span class="${a > 0 ? 'neg' : 'pos'}">${offenText(a)}</span>${b === null ? '' : `<span class="small"> · durchgespielt <b>${offenText(b)}</b></span>`}`}</span><button class="link link-edit" type="button" data-kr="person" data-id="${esc(wer.id)}" aria-label="Rente ${esc(wer.name)} ändern">Ändern</button></div>`;
     }).join('')}<button class="link link-edit" type="button" data-kr="person">+ Renteneintritt${S.personen().length ? '' : ' eintragen'}</button></div>`;
   }
   // Wo Regler, Punkte und Zahlen für den gewählten Tag stehen
@@ -346,21 +345,14 @@ window.KreditAnsicht = function (h) {
     const alt = S.personen().find((x) => x.id === id);
     const p = alt || {};
     const antwort = dialog(alt ? 'Renteneintritt ändern' : 'Renteneintritt eintragen', `<label>Name<input name="name" value="${esc(p.name || '')}" maxlength="20" required pattern=".*\\S.*" title="Bitte ausfüllen" autocomplete="off"></label>
-      ${datumFeld('geburt', 'Geburtsdatum', p.geburt, `min="1920-01-01" max="${Z.heute()}" required`)}
-      <div class="vb-paar"><label>Rente mit (Jahre)<input name="jahre" type="number" inputmode="numeric" min="40" max="80" step="1" value="${p.jahre ?? ''}" placeholder="z. B. 67" required></label>
-      <label>und Monaten<input name="monate" type="number" inputmode="numeric" min="0" max="11" step="1" value="${p.monate || ''}" placeholder="0"></label></div>
-      <p class="kr-fazit" data-hinweis role="status"></p>
+      ${datumFeld('rente', 'Regelaltersrente ab', p.rente, 'min="1990-01-01" max="2100-12-31" required')}
+      <p class="muted small">Das Datum steht im Rentenbescheid oder in der Renteninformation.</p>
       <p class="muted small">Gilt für alle Kredite. Gespeichert wird verschlüsselt wie alles andere.</p>`, 'Speichern', [alt && ['loeschen', 'Eintrag löschen', 'btn-danger']]);
-    const werteAus = (hol) => ({ name: hol('name').trim(), geburt: hol('geburt'), jahre: Number(hol('jahre')), monate: Number(hol('monate')) });
-    pruefen((f) => {
-      const { geburt, jahre, monate } = f.elements;
-      const da = [geburt, jahre, monate].every((x) => x.validity.valid);
-      f.querySelector('[data-hinweis]').textContent = da ? `Rente ab ${monatName(R.renteAb(werteAus((n) => f.elements[n].value)))}` : '';
-    });
+    pruefen();
     const fd = await antwort;
     if (!fd) return;
     if (fd === 'loeschen') { tun(null, async () => { await S.personLoeschen(id); toast('Eintrag gelöscht.'); }); return; }
-    const neu = werteAus((n) => fd.get(n));
+    const neu = { name: fd.get('name').trim(), rente: fd.get('rente') };
     tun(null, async () => { if (alt) await S.personAendern(id, neu); else await S.personAnlegen(neu); toast('Gespeichert.'); });
   }
 

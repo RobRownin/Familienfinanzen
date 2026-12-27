@@ -111,12 +111,5 @@ window.Kredit = (function () {
     return jahre(p).filter((j) => cent(j.sonder) > cent((k.summe * k.frei) / 100)).map((j) => ({ jahr: j.jahr, betrag: cent(j.sonder) }));
   }
 
-  // Erster Tag der Rente: der Monatserste, nachdem das Alter erreicht ist. Wer am Ersten geboren ist,
-  // hat es schon am Tag davor erreicht. person: { geburt, jahre, monate }
-  function renteAb({ geburt, jahre: j, monate: m }) {
-    const d = plusMonate(geburt, j * 12 + (m || 0));
-    return d.endsWith('-01') ? d : `${plusMonate(`${d.slice(0, 7)}-01`, 1)}`;
-  }
-
-  return { renteAb, plan, rest, zwischen, summe, jahre, jaehrlich, ueberFrei, rateAus, tilgungAus, plusMonate, monate, cent };
+  return { plan, rest, zwischen, summe, jahre, jaehrlich, ueberFrei, rateAus, tilgungAus, plusMonate, monate, cent };
 })();

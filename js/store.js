@@ -271,7 +271,7 @@ window.Store = (function () {
       data.kredite = data.kredite.filter((k) => k.id !== id);
     },
 
-    // Renteneintritt je Person: { id, name, geburt, jahre, monate }, siehe renteAb() in kredit.js
+    // Renteneintritt je Person: { id, name, rente }, rente: Beginn der Regelaltersrente laut Rentenbescheid
     personen: () => data.personen,
     personAnlegen: (p) => anlegen('person', p),
     personAendern: (id, werte) => aendern('person', id, werte),

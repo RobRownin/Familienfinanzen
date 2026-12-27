@@ -6,7 +6,7 @@ window.VerbrauchAnsicht = function (h) {
   const Z = window.Zeitraum;
 
   let jahr = ''; // leer = das neueste
-  let gewaehlt = ''; // id des angetippten Zählers, leer = keiner: Diagramm und Stände vom ersten, Abschläge von allen
+  let gewaehlt = ''; // id des angetippten Zählers, leer = keiner: Gesamtkosten und Abschläge von allen, Stände vom ersten
   let inEuro = false; // Diagramm in € statt Verbrauch
   let monatWahl = ''; // im Diagramm angetippter Monat ('01' bis '12'), leer = keiner
   const offen = new Set(); // aufgeklappte Abschnitte, bleibt beim Bearbeiten und Seitenwechsel stehen
@@ -51,9 +51,12 @@ window.VerbrauchAnsicht = function (h) {
     const wahlZ = alle.find((x) => x.id === gewaehlt);
     if (!wahlZ) gewaehlt = '';
     const z = wahlZ || alle[0];
+    // Ohne Auswahl die Kosten aller Zähler zusammen. Die Ersparnis der Gartenzähler steckt schon im Wasser.
+    const haupt = alle.filter((x) => x.typ !== 'garten').map((x) => ({ z: x, reihe: reihen.get(x.id) }));
+    const zusammen = !wahlZ && haupt.length > 1 && haupt.some(({ reihe }) => reihe.some((t) => t.kosten !== null));
     return `<button class="btn btn-primary vb-neu" type="button" data-vb="stand">+ Zählerstand erfassen</button>
       ${j ? uebersicht(alle, reihen, jahre, j) : `<p class="notice">Ab dem zweiten Zählerstand siehst du hier Verbrauch und Kosten.</p>${wahl(alle)}`}
-      ${j ? diagramm(z, reihen.get(z.id), j) : ''}
+      ${!j ? '' : zusammen ? gesamtkosten(haupt, j) : diagramm(z, reihen.get(z.id), j)}
       ${abschlaege(alle, wahlZ)}
       ${details(z)}
       <details class="filter" data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}><summary>Weiteren Zähler anlegen</summary><div class="vb-innen">${neuKnoepfe(alle)}</div></details>
@@ -88,15 +91,115 @@ window.VerbrauchAnsicht = function (h) {
     const i = jahre.indexOf(j);
     const zu = (richtung, ziel) => pfeil(richtung, `data-blaettern="${richtung}" ${ziel ? `data-jahr="${ziel}"` : 'disabled'}`, ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
     return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${zu('zurueck', jahre[i - 1])}<h2 aria-live="polite">${j}</h2>${zu('vor', jahre[i + 1])}</div></div>
-      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length > 1 ? `<li class="tx"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</li>` : ''}</ul></div>`;
+      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length && summen.filter(({ z }) => z.typ !== 'garten').length > 1 ? `<li><button class="tx tx-btn vb-zeile vb-alle" type="button" data-vb="alle" aria-pressed="${!gewaehlt}"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</button></li>` : ''}</ul></div>`;
   }
+
+  const imMonat = (jj, i) => `${jj}-${String(i + 1).padStart(2, '0')}`;
+  // Ein Monat im Diagramm. a, b: Vorjahr und dieses Jahr als { v, text, innen, klasse }, v null ohne Wert. a fehlt, wenn es kein Vorjahr gibt
+  function saeule(m, lesen, a, b, max, klasse = '') {
+    const nr = m.slice(5);
+    const hoehe = (v) => ((v / max) * 100).toFixed(2);
+    const balken = (x, art) => `<span class="${art} ${x.klasse || ''}" data-stil="height:${hoehe(x.v || 0)}%">${x.innen}</span>`;
+    return `<li class="${klasse}"><button type="button" data-vb="monat" data-monat="${nr}" aria-pressed="${nr === monatWahl}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
+          <span class="vb-saeulen" aria-hidden="true">${b.v === null ? '' : `<span class="vb-wert" data-stil="bottom:${hoehe(Math.max((a && a.v) || 0, b.v))}%">${b.text}</span>`}${a ? balken(a, 'vb-vorjahr') : ''}${balken(b, 'vb-jetzt')}</span>
+          <span class="vb-name" aria-hidden="true">${esc(monatKurz(m))}</span></button></li>`;
+  }
+  // Anteil der Grundgebühr in einem Kostenbalken. seite: height oder width
+  const grundTeil = (s, seite) => (s && s.kosten ? `<span class="vb-grund" data-stil="${seite}:${((s.grund / s.kosten) * 100).toFixed(2)}%"></span>` : '');
+
+  // Kosten aller Zähler je Monat neben dem Vorjahr. Fehlen irgendwo Preise oder Stände, ist die Summe zu klein:
+  // Solche Balken sind gestreift, und den Jahresvergleich gibt es nur für Zähler, deren Kosten in beiden Jahren vollständig sind.
+  function gesamtkosten(haupt, j) {
+    const davor = String(Number(j) - 1);
+    const titel = `<div class="verlauf-titel"><h2>Gesamtkosten ${j}</h2></div>`;
+    const letzter = haupt.map(({ reihe }) => (reihe.length ? reihe[reihe.length - 1].datum : '')).sort().pop();
+    const holen = (m) => V.gesamt(haupt, `${m}-01`, `${m}-${Z.tageIm(m)}`);
+    const daten = Array.from({ length: 12 }, (_, i) => ({ m: imMonat(j, i), s: holen(imMonat(j, i)), v: holen(imMonat(davor, i)) }));
+    const mitWert = daten.filter((d) => d.s.kosten !== null);
+    if (!mitWert.length) return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate">${titel}<p class="muted">Für ${j} gibt es noch keine Kosten, weil Preise fehlen.</p></section></div>`;
+    const vorjahr = daten.some((d) => d.v.kosten !== null);
+    const max = Math.max(...daten.flatMap((d) => [d.s.kosten || 0, d.v.kosten || 0])) || 1;
+    const lueckig = (s) => s.kosten !== null && s.fehlt.length > 0;
+    const balken = (d) => {
+      const seite = (s) => ({ v: s.kosten, text: s.kosten === null ? '' : zahlen(s.kosten, 0), innen: grundTeil(s, 'height'), klasse: lueckig(s) ? 'vb-lueckig' : '' });
+      const lesen = `${monatKurz(d.m)}: ${d.s.kosten === null ? '–' : `${money0(d.s.kosten)} (Grundgebühr ${money0(geteilt(d.s)[0])}, Verbrauch ${money0(geteilt(d.s)[1])})`}${lueckig(d.s) ? ', unvollständig' : ''}${d.v.kosten === null ? '' : `, Vorjahr ${money0(d.v.kosten)}${lueckig(d.v) ? ', unvollständig' : ''}`}`;
+      return saeule(d.m, lesen, vorjahr ? seite(d.v) : null, seite(d.s), max);
+    };
+    const ende = (jj) => (letzter < `${jj}-12-31` ? letzter : `${jj}-12-31`);
+    const hinweise = [
+      ...[j, ...(vorjahr ? [davor] : [])].map((jj) => [jj, fehltText(V.gesamt(haupt, `${jj}-01-01`, ende(jj)))]).filter(([, t]) => t).map(([jj, t]) => `${jj} unvollständig: ${t}.`),
+      letzter.startsWith(j) && Number(letzter.slice(8)) < Z.tageIm(letzter.slice(0, 7)) ? `${monatKurz(letzter.slice(0, 7))} reicht nur bis zum ${Number(letzter.slice(8))}.` : '',
+      mitWert.some((d) => d.s.geschaetzt) ? 'Manche Monate sind geschätzt, weil die Zählerstände weit auseinander liegen.' : ''
+    ].filter(Boolean);
+    const betrag = (s) => (s.kosten === null ? '–' : `${money0(s.kosten)}${lueckig(s) ? ' *' : ''}`);
+    const unterschied = (d) => {
+      if (d.s.kosten === null || d.v.kosten === null || lueckig(d.s) || lueckig(d.v)) return '<td>–</td>';
+      const u = Math.round(d.s.kosten) - Math.round(d.v.kosten);
+      return `<td class="${u > 0 ? 'neg' : u < 0 ? 'pos' : ''}">${mitZeichen(u)}</td>`;
+    };
+    const gestreift = daten.some((d) => lueckig(d.s) || lueckig(d.v));
+    return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate" aria-label="Gesamtkosten je Monat">
+        ${titel}
+        ${jahrGegenVorjahr(haupt, j, davor, V.gesamt(haupt, `${j}-01-01`, ende(j)).fehlt.length > 0)}
+        <div class="v-legende"><span><span class="teil-punkt vb-jetzt"></span>Verbrauch</span><span><span class="teil-punkt vb-grund"></span>Grundgebühr</span>${vorjahr ? `<span>blass: ${davor}</span>` : ''}${gestreift ? '<span>gestreift: unvollständig</span>' : ''}</div>
+        <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
+        ${gesamtMonat(haupt, j)}
+        ${hinweise.map((t) => `<p class="muted small">${esc(t)}</p>`).join('')}
+        <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
+          <table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${j}</th><th scope="col">${davor}</th><th scope="col">Unterschied</th></tr></thead>
+          <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}</th><td>${betrag(d.s)}</td><td class="vb-teilwert">${betrag(d.v)}</td>${unterschied(d)}</tr>`).join('')}</tbody></table>
+          ${mitWert.some((d) => lueckig(d.s) || lueckig(d.v)) ? '<p class="muted small">* unvollständig</p>' : ''}</details>
+      </section></div>`;
+  }
+  const mitZeichen = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${money0(Math.abs(v))}`;
+  const namen = (liste) => liste.map((z) => z.name).join(', ').replace(/, ([^,]*)$/, ' und $1');
+  const tageText = (n) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
+  const fehltText = (s) => s.fehlt.map((f) => `${f.z.name} (${[f.ohnePreis && `Preis fehlt für ${tageText(f.ohnePreis)}`, f.ohneStand && `Zählerstand fehlt für ${tageText(f.ohneStand)}`].filter(Boolean).join(', ')})`).join(', ');
+
+  // Jahressumme gegen dieselben Tage im Vorjahr, je Zähler gerundet wie in der Liste darüber
+  function jahrGegenVorjahr(haupt, j, davor, unvollstaendig) {
+    const teile = haupt.map(({ z, reihe }) => {
+      const s = V.summe(reihe, `${j}-01-01`, `${j}-12-31`);
+      const v = s && V.vorjahr(reihe, s);
+      return { z, s, v, geht: !!v && !s.ohnePreis && !v.ohnePreis };
+    });
+    const summe = (liste, feld) => liste.reduce((a, x) => a + Math.round((x[feld] && x[feld].kosten) || 0), 0);
+    const geht = teile.filter((x) => x.geht);
+    const ohne = teile.filter((x) => !x.geht).map((x) => x.z);
+    const [jetzt, frueher] = [summe(geht, 's'), summe(geht, 'v')];
+    const u = jetzt - frueher;
+    const zeile = (name, wert, klasse = '', farbe = '') => `<tr class="${klasse}"><th scope="row">${name}</th><td class="${farbe}">${wert}</td></tr>`;
+    return `<table class="zeitraum-werte vb-vergleich"><tbody>
+          ${zeile(`${j}${unvollstaendig ? ' (unvollständig)' : ''}`, money0(summe(teile, 's')))}
+          ${!geht.length ? '' : `${ohne.length ? zeile(`davon ${esc(namen(geht.map((x) => x.z)))}`, money0(jetzt), 'davon') : ''}
+          ${zeile(`${davor}, gleicher Zeitraum`, money0(frueher), ohne.length ? 'davon' : '')}
+          ${zeile(u > 0 ? 'Mehr als im Vorjahr' : u < 0 ? 'Weniger als im Vorjahr' : 'Wie im Vorjahr', `${mitZeichen(u)}${frueher > 0 ? ` (${u > 0 ? '+' : u < 0 ? '−' : '±'}${Math.abs(Math.round((u / frueher) * 100))} %)` : ''}`, 'saldo', u > 0 ? 'neg' : u < 0 ? 'pos' : '')}`}
+        </tbody></table>
+        ${!ohne.length ? '' : teile.every((x) => !x.v) ? `<p class="muted small">Kein Vergleich, für ${davor} gibt es nicht genug Zählerstände.</p>`
+    : `<p class="hint-warn">${geht.length ? `Vergleich ohne ${esc(namen(ohne))}` : `Kein Vergleich mit ${davor}`}, weil Preise oder Zählerstände fehlen.</p>`}`;
+  }
+
+  // Der angetippte Monat in allen Jahren, Kosten aller Zähler
+  function gesamtMonat(haupt, j) {
+    const jahre = [...new Set(haupt.flatMap(({ reihe }) => reihe.map((t) => t.datum.slice(0, 4))))].sort().reverse();
+    if (!monatWahl) return jahre.length > 1 ? '<p class="muted small">Tippe einen Monat an, um ihn mit den anderen Jahren zu vergleichen.</p>' : '';
+    const liste = jahre.map((jj) => ({ jj, s: V.gesamt(haupt, `${jj}-${monatWahl}-01`, `${jj}-${monatWahl}-${Z.tageIm(`${jj}-${monatWahl}`)}`) })).filter((x) => x.s.kosten !== null);
+    if (!liste.length) return `<div class="vb-jahre">${monatKopf()}<p class="muted small">Für diesen Monat gibt es noch keine Kosten.</p></div>`;
+    const max = Math.max(...liste.map((x) => x.s.kosten)) || 1;
+    const luecken = liste.filter((x) => x.s.fehlt.length);
+    return `<div class="vb-jahre">${monatKopf()}
+        <table><thead class="nur-vorlesen"><tr><th scope="col">Jahr</th><td></td><th scope="col">Kosten</th></tr></thead><tbody>${liste.map(({ jj, s }) => `<tr class="${jj === j ? 'vb-dieses' : ''}"><th scope="row">${jj}${s.fehlt.length ? ' *' : ''}</th>
+          <td class="vb-strecke" aria-hidden="true"><span class="vb-jetzt ${s.fehlt.length ? 'vb-lueckig' : ''}" data-stil="width:${((s.kosten / max) * 100).toFixed(2)}%">${grundTeil(s, 'width')}</span></td>
+          <td>${money0(s.kosten)}</td></tr>`).join('')}</tbody></table>
+        ${luecken.length ? `<p class="muted small">* Unvollständig bei ${esc(namen(haupt.map((x) => x.z).filter((z) => luecken.some(({ s }) => s.fehlt.some((f) => f.z === z)))))}, hier fehlen Preise oder Zählerstände.</p>` : ''}</div>`;
+  }
+  const monatKopf = () => `<div class="tx-main"><h3>${new Date(Date.UTC(2000, Number(monatWahl) - 1, 1)).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' })} im Vergleich</h3><button class="link link-edit" type="button" data-vb="monat" data-monat="${monatWahl}">Schließen</button></div>`;
 
   // Balken je Monat, blass daneben das Vorjahr. Größen stehen in data-stil, siehe render() in app.js.
   function diagramm(z, reihe, j) {
-    const monat = (jj, i) => `${jj}-${String(i + 1).padStart(2, '0')}`;
     const daten = Array.from({ length: 12 }, (_, i) => {
       const holen = (m) => V.summe(reihe, `${m}-01`, `${m}-${Z.tageIm(m)}`);
-      const [m, davor] = [monat(j, i), monat(Number(j) - 1, i)];
+      const [m, davor] = [imMonat(j, i), imMonat(Number(j) - 1, i)];
       const [s, v] = [holen(m), holen(davor)];
       return { m, s, v: v && v.tage === Z.tageIm(davor) ? v : null, teil: !!s && s.tage < Z.tageIm(m) };
     });
@@ -110,19 +213,15 @@ window.VerbrauchAnsicht = function (h) {
     const euro = (s) => (s.kosten === null ? null : Math.abs(s.kosten));
     const zeigen = (s) => (!s ? null : inEuro ? euro(s) : kwh ? s.kwh : s.menge);
     const max = Math.max(...alleS.map((s) => zeigen(s) || 0)) || 1;
-    const hoehe = (v) => `height:${((v / max) * 100).toFixed(2)}%`;
     const text = (v) => (v === null ? '–' : zahlen(v, inEuro ? 0 : stellen));
     // In € steht unten im Balken die Grundgebühr, darüber der Verbrauch
     const teilen = inEuro && z.typ !== 'garten';
-    const grund = (s) => (teilen && s && s.kosten ? `<span class="vb-grund" data-stil="height:${((s.grund / s.kosten) * 100).toFixed(2)}%"></span>` : '');
+    const grund = (s) => (teilen ? grundTeil(s, 'height') : '');
     const vorjahr = daten.some((d) => zeigen(d.v) !== null);
     const balken = (d) => {
       const [a, b] = [zeigen(d.v), zeigen(d.s)];
       const lesen = `${monatKurz(d.m)}: ${text(b)} ${inEuro ? '€' : einheit}${teilen && b !== null ? ` (Grundgebühr ${money0(geteilt(d.s)[0])}, Verbrauch ${money0(geteilt(d.s)[1])})` : ''}${d.teil ? ', Monat nicht vollständig' : ''}${a === null ? '' : `, Vorjahr ${text(a)}`}`;
-      const nr = d.m.slice(5);
-      return `<li class="${d.teil ? 'vb-teil' : ''}"><button type="button" data-vb="monat" data-monat="${nr}" aria-pressed="${nr === monatWahl}" title="${esc(lesen)}"><span class="nur-vorlesen">${esc(lesen)}</span>
-          <span class="vb-saeulen" aria-hidden="true">${b === null ? '' : `<span class="vb-wert" data-stil="bottom:${((Math.max(a || 0, b) / max) * 100).toFixed(2)}%">${text(b)}</span>`}${vorjahr ? `<span class="vb-vorjahr" data-stil="${hoehe(a || 0)}">${grund(d.v)}</span>` : ''}<span class="vb-jetzt" data-stil="${hoehe(b || 0)}">${grund(d.s)}</span></span>
-          <span class="vb-name" aria-hidden="true">${esc(monatKurz(d.m))}</span></button></li>`;
+      return saeule(d.m, lesen, vorjahr ? { v: a, innen: grund(d.v) } : null, { v: b, text: text(b), innen: grund(d.s) }, max, d.teil ? 'vb-teil' : '');
     };
     const teile = mitWert.filter((d) => d.teil).map((d) => `${monatKurz(d.m)} (${Number(d.s.von.slice(8))}. bis ${Number(d.s.bis.slice(8))}.)`);
     const hinweis = [
@@ -157,8 +256,7 @@ window.VerbrauchAnsicht = function (h) {
       const s = V.summe(reihe, `${m}-01`, `${m}-${Z.tageIm(m)}`);
       return { jj, s, teil: !!s && s.tage < Z.tageIm(m) };
     }).filter((x) => x.s);
-    const name = new Date(Date.UTC(2000, Number(monatWahl) - 1, 1)).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' });
-    const kopf = `<div class="tx-main"><h3>${name} im Vergleich</h3><button class="link link-edit" type="button" data-vb="monat" data-monat="${monatWahl}">Schließen</button></div>`;
+    const kopf = monatKopf();
     if (!liste.length) return `<div class="vb-jahre">${kopf}<p class="muted small">Für diesen Monat gibt es noch keinen Verbrauch.</p></div>`;
     // Fehlt in einem Jahr der Brennwert, stehen alle Jahre in m³, sonst sind sie nicht vergleichbar.
     const kwh = liste.every((x) => inKwh(z, x.s));
@@ -168,7 +266,7 @@ window.VerbrauchAnsicht = function (h) {
     const balkenWert = (s) => (inEuro ? euro(s) : mengeVon(s)) || 0;
     const max = Math.max(...liste.map((x) => balkenWert(x.s))) || 1;
     const zeile = ({ jj, s, teil }) => {
-      const grund = inEuro && z.typ !== 'garten' && s.kosten ? `<span class="vb-grund" data-stil="width:${((s.grund / s.kosten) * 100).toFixed(2)}%"></span>` : '';
+      const grund = inEuro && z.typ !== 'garten' ? grundTeil(s, 'width') : '';
       return `<tr class="${jj === j ? 'vb-dieses' : ''} ${teil ? 'vb-teil' : ''}"><th scope="row">${jj}${teil ? ' *' : ''}</th>
           <td class="vb-strecke" aria-hidden="true"><span class="vb-jetzt" data-stil="width:${((balkenWert(s) / max) * 100).toFixed(2)}%">${grund}</span></td>
           <td>${zahlen(mengeVon(s), kwh ? 0 : V.TYPEN[z.typ].stellen)} ${kwh ? 'kWh' : 'm³'}</td><td>${euro(s) === null ? '–' : money0(euro(s))}${s.kosten !== null && s.ohnePreis ? ' **' : ''}</td></tr>`;
@@ -739,7 +837,7 @@ window.VerbrauchAnsicht = function (h) {
       case 'neu': neuerZaehler(d.typ); break;
       case 'stand': standErfassen(); break;
       case 'waehlen': gewaehlt = gewaehlt === d.id ? '' : d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
-      case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen('[data-vb="waehlen"]'); break;
+      case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen(el.matches('.vb-alle') ? '.vb-alle' : '[data-vb="waehlen"]'); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
       case 'monat': { const m = d.monat; monatWahl = monatWahl === m ? '' : m; neuZeigen(`.vb-diagramm [data-monat="${m}"]`); break; }
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;

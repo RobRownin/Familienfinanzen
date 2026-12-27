@@ -270,6 +270,20 @@ window.Verbrauch = (function () {
     return liste.length && liste[0].datum <= von && liste[liste.length - 1].datum >= bis ? summe(liste, von, bis) : null;
   }
 
+  // Kosten mehrerer Zähler zusammen. liste: [{ z, reihe }], reihe aus tage(). kosten ist null, wenn es gar keine gibt.
+  // fehlt: [{ z, ohneStand, ohnePreis }], Zähler, die nicht für alle Tage von bis Kosten haben, mit der Zahl dieser Tage
+  function gesamt(liste, von, bis) {
+    const soll = nr(bis) - nr(von) + 1;
+    const teile = liste.map(({ z, reihe }) => ({ z, s: summe(reihe, von, bis) }));
+    const mit = teile.filter(({ s }) => s && s.kosten !== null).map(({ s }) => s);
+    return {
+      kosten: mit.length ? mit.reduce((a, s) => a + s.kosten, 0) : null,
+      grund: mit.reduce((a, s) => a + s.grund, 0),
+      geschaetzt: mit.some((s) => s.geschaetzt),
+      fehlt: teile.map(({ z, s }) => ({ z, ohneStand: soll - (s ? s.tage : 0), ohnePreis: s ? s.ohnePreis : 0 })).filter((f) => f.ohneStand || f.ohnePreis)
+    };
+  }
+
   // Zähler, deren Abschläge aus denselben Regeln kommen, z. B. Strom und Gas in einer Abbuchung.
   function gruppen(alle, regeln) {
     const da = new Set(regeln.map((r) => r.id));
@@ -305,5 +319,5 @@ window.Verbrauch = (function () {
     };
   }
 
-  return { TYPEN, zahl, brutto, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gruppen, abgleich };
+  return { TYPEN, zahl, brutto, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gesamt, gruppen, abgleich };
 })();

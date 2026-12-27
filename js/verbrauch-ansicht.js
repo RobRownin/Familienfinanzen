@@ -227,13 +227,65 @@ window.VerbrauchAnsicht = function (h) {
     los();
   }
 
+  // Rechenhilfe für Strom und Gas: Viele Rechnungen nennen Preise ohne Umsatzsteuer und in Teilen.
+  // Was hier steht, wird nicht gespeichert, es füllt nur Arbeits- und Grundpreis darunter.
+  const nettoHtml = (typ) => (typ !== 'strom' && typ !== 'gas' ? '' : `<details class="filter vb-netto"><summary>Aus Netto-Preisen berechnen</summary><div class="vb-innen">
+        <p class="muted small">Trage die Netto-Preise von der Rechnung ein. Was dort nicht steht, bleibt leer.</p>
+        <div class="vb-paar">${zahlFeld('n-arbeit', 'Verbrauchspreis in Cent je kWh')}${zahlFeld('n-steuer', `${typ === 'gas' ? 'Energiesteuer' : 'Stromsteuer'} in Cent je kWh`)}</div>
+        <div class="vb-paar">${zahlFeld('n-umlage', 'Umlagen in Cent je kWh')}${zahlFeld('n-rest', 'Weiteres in Cent je kWh')}</div>
+        <div class="vb-paar">${zahlFeld('n-grund', 'Grundpreis in €')}${grundJeFeld('gilt je').replace('name="grundJe"', 'name="n-je"')}</div>
+        ${zahlFeld('n-ust', 'Umsatzsteuer in %', 19)}
+        ${typ === 'gas' ? '<p class="muted small">Für Gas galten von Oktober 2022 bis März 2024 nur 7 %.</p>' : ''}
+        <p class="vb-ergebnis" role="status"></p></div></details>`);
+  // Vor pruefen() aufrufen, damit dort schon die berechneten Preise geprüft werden.
+  function nettoAnbinden() {
+    const f = form();
+    const box = f.querySelector('.vb-netto');
+    if (!box) return;
+    const feld = (name) => f.elements[name];
+    const vorher = { arbeit: feld('arbeit').value, grund: feld('grund').value }; // kommt zurück, wenn die Netto-Preise wieder leer sind
+    const berechnet = {};
+    function setzen(name, felder, stellen) {
+      const werte = felder.map(feld).filter((x) => x.value.trim()).map(lesen);
+      const v = werte.length ? V.brutto(werte, lesen(feld('n-ust')), stellen) : NaN;
+      if (!Number.isNaN(v)) feld(name).value = fuerFeld(v);
+      else if (berechnet[name] !== undefined) feld(name).value = vorher[name];
+      berechnet[name] = Number.isNaN(v) ? undefined : v;
+    }
+    const arbeit = () => setzen('arbeit', ['n-arbeit', 'n-steuer', 'n-umlage', 'n-rest'], 4);
+    const grund = () => setzen('grund', ['n-grund'], feld('grundJe').value === 'tag' ? 6 : 2);
+    feld('n-je').value = feld('grundJe').value;
+    // Zugeklappt sind die Felder aus, sonst könnte eine unlesbare Zahl das Speichern unsichtbar blockieren
+    const auf = () => box.querySelectorAll('input, select').forEach((x) => { x.disabled = !box.open; });
+    box.addEventListener('toggle', auf);
+    auf();
+    f.addEventListener('input', (ev) => {
+      const { name } = ev.target;
+      if (name === 'n-je') feld('grundJe').value = ev.target.value;
+      if (name === 'grundJe') feld('n-je').value = ev.target.value;
+      if (name === 'n-je' || name === 'grundJe') { if (berechnet.grund !== undefined) grund(); }
+      else if (name === 'n-grund') grund();
+      else if (name === 'n-ust') { arbeit(); grund(); }
+      else if (name.startsWith('n-')) arbeit();
+      else {
+        // Von Hand geändert: Das gilt ab jetzt und bleibt stehen
+        if (name in vorher) { vorher[name] = ev.target.value; berechnet[name] = undefined; }
+        else return;
+      }
+      box.querySelector('.vb-ergebnis').innerHTML = [
+        berechnet.arbeit !== undefined && `Arbeitspreis <b>${fuerFeld(berechnet.arbeit)} Cent je kWh</b>`,
+        berechnet.grund !== undefined && `Grundpreis <b>${euroGenau(berechnet.grund)} ${GRUND_JE[feld('grundJe').value][1]}</b>`
+      ].filter(Boolean).map((x, i) => (i ? x : `Mit Umsatzsteuer: ${x}`)).join(', ');
+    });
+  }
+
   // Preisfelder. zustand 0,9 und Brennwert 11 stehen nur als Beispiel im leeren Feld.
-  const preisFelder = (typ, p = {}) => `
+  const preisFelder = (typ, p = {}) => `${nettoHtml(typ)}
       ${typ === 'wasser' ? zahlFeld('arbeit', 'Frischwasser in € je m³', p.arbeit, 'data-preis') + zahlFeld('abwasser', 'Schmutzwasser in € je m³ (0, wenn getrennt abgerechnet)', p.abwasser, 'data-preis') : zahlFeld('arbeit', 'Arbeitspreis in Cent je kWh', p.arbeit, 'data-preis')}
       ${typ === 'wasser' ? `${grundJeFeld('Grundpreise gelten je', p.grundJe)}
       <div class="vb-paar">${zahlFeld('grund', 'Grundpreis Frischwasser in €', p.grund, 'data-preis')}${zahlFeld('abwasserGrund', 'Grundpreis Schmutzwasser in €', p.ab ? p.abwasserGrund ?? 0 : undefined, 'data-preis')}</div>` : `<div class="vb-paar">${zahlFeld('grund', 'Grundpreis in €', p.grund, 'data-preis')}${grundJeFeld('gilt je', p.grundJe)}</div>`}
       ${typ === 'gas' ? `<div class="vb-paar">${zahlFeld('brennwert', 'Brennwert', p.brennwert, 'data-preis placeholder="z. B. 11,2"')}${zahlFeld('zustand', 'Zustandszahl', p.zustand, 'data-preis placeholder="z. B. 0,95"')}</div>` : ''}
-      <p class="muted small">Preise mit Steuern, wie auf der Rechnung.${typ === 'gas' ? ' Brennwert und Zustandszahl stehen auch dort.' : ''}${typ === 'wasser' ? ' Feste Gebühren, z. B. für Niederschlagswasser, kannst du zu einem Grundpreis rechnen. Gibt es nur einen Grundpreis, trage beim anderen 0 ein.' : ''}</p>`;
+      <p class="muted small">${typ === 'wasser' ? 'Preise mit Steuern, wie auf der Rechnung.' : 'Preise mit Umsatzsteuer (brutto).'}${typ === 'gas' ? ' Brennwert und Zustandszahl stehen auch auf der Rechnung.' : ''}${typ === 'wasser' ? ' Feste Gebühren, z. B. für Niederschlagswasser, kannst du zu einem Grundpreis rechnen. Gibt es nur einen Grundpreis, trage beim anderen 0 ein.' : ''}</p>`;
   // null, wenn die Felder leer sind
   function preisWerte(fd, typ, ab) {
     const w = (k) => V.zahl(fd.get(k) || '');
@@ -266,6 +318,7 @@ window.VerbrauchAnsicht = function (h) {
       <div class="vb-paar">${datumFeld('datum', 'Erster Stand am', Z.heute(), bisHeute())}${zahlFeld('stand', `Zählerstand in ${t.einheit}`, null, 'required')}</div>
       <p class="muted small">Am besten der Stand aus der letzten Abrechnung, dann hast du gleich einen Vergleich. Hast du eine ganze Liste, z. B. in Excel? Trage hier nur den ältesten Stand ein, den Rest fügst du danach mit „Mehrere Stände einfügen“ ein.</p>
       ${typ === 'garten' ? '' : `<h2>Preis (geht auch später)</h2>${preisFelder(typ)}<p class="muted small">Gilt ab dem ersten Stand. Spätere Preise ergänzt du beim Zähler.</p>`}`, 'Speichern');
+    nettoAnbinden();
     pruefen((f) => {
       const felder = [...f.querySelectorAll('[data-preis]')];
       const einer = felder.some((x) => x.value.trim());
@@ -597,6 +650,7 @@ window.VerbrauchAnsicht = function (h) {
     const erster = V.staende(z)[0];
     // Beim neuen Preis steht der bisherige schon da, meist ändert sich nur ein Teil.
     const antwort = dialog(`${z.name}: ${alt ? 'Preis ändern' : 'Neuer Preis'}`, `${datumFeld('ab', 'Gilt ab', alt ? alt.ab : letzter ? '' : erster.datum)}${preisFelder(z.typ, alt || letzter)}`, 'Speichern', [alt && ['loeschen', 'Preis löschen', 'btn-danger']]);
+    nettoAnbinden();
     pruefen((f) => {
       f.querySelectorAll('[data-preis]').forEach((x) => { x.required = true; });
       preisPruefen(f);

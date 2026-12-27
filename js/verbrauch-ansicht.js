@@ -13,7 +13,12 @@ window.VerbrauchAnsicht = function (h) {
   const zahlen = (v, stellen) => v.toLocaleString('de-DE', { maximumFractionDigits: stellen });
   const fuerFeld = (v) => (v === undefined || v === null ? '' : v.toLocaleString('de-DE', { maximumFractionDigits: 6, useGrouping: false }));
   const REIHE = Object.keys(V.TYPEN);
-  const alleZaehler = () => [...S.zaehler()].sort((a, b) => REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || a.name.localeCompare(b.name, 'de'));
+  // Gartenzähler stehen direkt unter ihrem Wasserzähler, ohne einen solchen am Ende.
+  const gehoertZu = (z, alle) => (z.typ === 'garten' && alle.find((x) => x.typ === 'wasser' && x.id === z.zu)) || null;
+  const alleZaehler = () => {
+    const alle = [...S.zaehler()].sort((a, b) => REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || a.name.localeCompare(b.name, 'de'));
+    return alle.filter((z) => !gehoertZu(z, alle)).flatMap((z) => [z, ...alle.filter((x) => gehoertZu(x, alle) === z)]);
+  };
   const zaehler = (id) => S.zaehler().find((z) => z.id === id);
 
   // Gas in kWh, sobald ein Preis mit Brennwert da ist, sonst in m³
@@ -58,7 +63,7 @@ window.VerbrauchAnsicht = function (h) {
       const v = s && V.vorjahr(reihen.get(z.id), s);
       // Nur vergleichen, was in derselben Einheit vorliegt
       const vor = v && inKwh(z, v) === inKwh(z, s) && wert(z, v) > 0 ? Math.round((wert(z, s) / wert(z, v) - 1) * 100) : null;
-      return `<li><button class="tx tx-btn vb-zeile" type="button" data-vb="waehlen" data-id="${esc(z.id)}" aria-pressed="${an}">
+      return `<li class="${gehoertZu(z, alle) ? 'vb-unter' : ''}"><button class="tx tx-btn vb-zeile" type="button" data-vb="waehlen" data-id="${esc(z.id)}" aria-pressed="${an}">
           <span class="tx-main"><span class="tx-merchant">${esc(z.name)}</span><span class="tx-amount">${s ? kosten(z, s) : '–'}</span></span>
           <span class="tx-sub"><span>${s ? `${menge(z, s)}${z.typ === 'gas' && inKwh(z, s) ? ` (${zahlen(s.menge, 0)} m³)` : ''}` : 'keine Daten'}</span>${vor === null ? '' : `<span class="${vor > 0 ? 'neg' : vor < 0 ? 'pos' : ''}">${vor > 0 ? '+' : vor < 0 ? '−' : '±'}${Math.abs(vor)} % zum Vorjahr</span>`}</span>
           ${s ? `<span class="tx-sub"><span>${esc(dateDE(s.von).slice(0, 6))} bis ${esc(dateDE(s.bis))}</span>${s.ohnePreis ? `<span class="chip chip-warn">Preis fehlt für ${s.ohnePreis} ${s.ohnePreis === 1 ? 'Tag' : 'Tage'}</span>` : ''}</span>` : ''}

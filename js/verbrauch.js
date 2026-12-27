@@ -1,8 +1,9 @@
 // Verbrauch von Strom, Gas und Wasser aus Zählerständen, dazu die Kosten aus den Preisen.
 // Ein Zähler: { id, name, typ, staende, preise, regelIds, abrechnung, zahlt }
 //   staende: [{ datum, stand, neu }], Stand am Ende des Tages. neu: Anfangsstand des neuen Zählers, wenn an dem Tag getauscht wurde
-//   preise:  [{ ab, arbeit, abwasser, grund, grundJe, brennwert, zustand }], gelten ab dem Tag, bis der nächste beginnt.
-//            arbeit: Strom und Gas in ct/kWh, Wasser (Frischwasser) in €/m³. abwasser: €/m³. grund: € je 'monat' oder 'jahr'
+//   preise:  [{ ab, arbeit, abwasser, grund, abwasserGrund, grundJe, brennwert, zustand }], gelten ab dem Tag, bis der nächste beginnt.
+//            arbeit: Strom und Gas in ct/kWh, Wasser (Frischwasser) in €/m³. abwasser: €/m³. grund: € je 'tag', 'monat' oder 'jahr'
+//            abwasserGrund: nur Wasser, zweiter Grundpreis für Schmutzwasser. Fehlt bei Preisen von vor v0.55.0, dann steckt alles in grund
 //   zu:      nur beim Gartenzähler, id des Wasserzählers. Sein Wasser kostet kein Abwasser
 //   regelIds, abrechnung, zahlt: Abschläge, siehe abgleich()
 window.Verbrauch = (function () {
@@ -204,6 +205,12 @@ window.Verbrauch = (function () {
     return { staende: sortiert([...ergebnis.values()], 'datum'), neu: von.size + dazu, fehler: ergebnisse.filter((x) => x.fehler).length, zeilen: ergebnisse };
   }
 
+  // Grundpreis (beim Wasser beide zusammen) für einen Tag
+  function grundAmTag(p, d) {
+    const summe = p.grund + (p.abwasserGrund || 0);
+    return p.grundJe === 'tag' ? summe : (p.grundJe === 'jahr' ? summe / 12 : summe) / tageIm(d);
+  }
+
   // Verbrauch und Kosten je Tag, lückenlos vom Tag nach dem ersten bis zum letzten Stand. Zwischen zwei Ständen
   // ist jeder Tag gleich. kwh und kosten sind null, solange kein Preis gilt (bei Strom gibt es kwh immer).
   function tage(z, alle) {
@@ -217,8 +224,7 @@ window.Verbrauch = (function () {
       let kosten = null;
       if (p && z.typ === 'garten') kosten = -t.menge * p.abwasser;
       else if (p) {
-        const grund = (p.grundJe === 'jahr' ? p.grund / 12 : p.grund) / tageIm(t.datum);
-        kosten = grund + (z.typ === 'wasser' ? t.menge * p.arbeit + (t.menge - (garten.get(t.datum) || 0)) * p.abwasser : (kwh * p.arbeit) / 100);
+        kosten = grundAmTag(p, t.datum) + (z.typ === 'wasser' ? t.menge * p.arbeit + (t.menge - (garten.get(t.datum) || 0)) * p.abwasser : (kwh * p.arbeit) / 100);
       }
       return { ...t, kwh, kosten };
     });

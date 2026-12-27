@@ -205,6 +205,12 @@ window.Verbrauch = (function () {
     return { staende: sortiert([...ergebnis.values()], 'datum'), neu: von.size + dazu, fehler: ergebnisse.filter((x) => x.fehler).length, zeilen: ergebnisse };
   }
 
+  // Brutto aus mehreren Netto-Preisen, gerundet auf stellen. NaN, wenn einer unlesbar ist
+  function brutto(netto, steuer, stellen) {
+    const v = netto.reduce((a, b) => a + b, 0) * (1 + steuer / 100);
+    return Math.round(Number((v * 10 ** stellen).toFixed(6))) / 10 ** stellen; // toFixed: sonst wird aus 1,005 manchmal 1,00
+  }
+
   // Grundpreis (beim Wasser beide zusammen) für einen Tag
   function grundAmTag(p, d) {
     const summe = p.grund + (p.abwasserGrund || 0);
@@ -299,5 +305,5 @@ window.Verbrauch = (function () {
     };
   }
 
-  return { TYPEN, zahl, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gruppen, abgleich };
+  return { TYPEN, zahl, brutto, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gruppen, abgleich };
 })();

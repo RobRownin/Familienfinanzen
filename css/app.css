@@ -487,6 +487,21 @@ li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }
 .zeitraum-werte .vb-teilwert { font-weight: 400; }
 .vb-diagramm { display: flex; margin: 0; padding: 22px 0 0; list-style: none; }
 .vb-diagramm > li { flex: 1 1 0; min-width: 0; text-align: center; }
+.vb-diagramm button { display: block; width: 100%; margin: -22px 0 0; padding: 22px 0 2px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.vb-diagramm button[aria-pressed=true] { background: var(--accent-soft); }
+.vb-diagramm button[aria-pressed=true] .vb-name { color: var(--accent); font-weight: 700; }
+@media (hover: hover) { .vb-diagramm button:hover { background: var(--accent-soft); } }
+.vb-jahre { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.vb-jahre h3 { margin: 0; font-size: 15px; }
+.vb-jahre .tx-main { align-items: center; }
+.vb-jahre .link { font-size: 14px; }
+.vb-jahre table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.vb-jahre tbody tr > * { padding: 6px 0 6px 10px; font-weight: 400; text-align: right; white-space: nowrap; }
+.vb-jahre tbody tr > :first-child { padding-left: 4px; text-align: left; }
+.vb-jahre .vb-dieses > * { background: var(--accent-soft); font-weight: 700; }
+.vb-jahre tbody .vb-strecke { width: 100%; }
+.vb-strecke > .vb-jetzt { display: block; height: 12px; overflow: hidden; border-radius: 0 3px 3px 0; }
+.vb-strecke .vb-grund { display: block; height: 100%; border-right: 1px solid var(--surface); }
 .vb-saeulen { position: relative; padding: 0 2px; display: flex; justify-content: center; align-items: flex-end; gap: 1px; height: 130px; border-bottom: 1px solid var(--muted); }
 .vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex: 0 1 14px; position: relative; overflow: hidden; min-width: 0; border-radius: 3px 3px 0 0; }
 .vb-wert { position: absolute; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }

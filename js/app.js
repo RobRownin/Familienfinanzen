@@ -49,9 +49,10 @@
   // Kleines Symbol für wiederkehrende Umsätze
   const fixSymbol = (turnus) => (turnus ? `<svg class="fix-symbol" viewBox="0 0 24 24" role="img" aria-label="Regelmäßig wiederkehrend: ${F.name(turnus)}"><title>Regelmäßig wiederkehrend: ${F.name(turnus)}</title><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/></svg>` : '');
 
-  function txRow(t) {
+  const txRow = (t) => `<li>${txKnopf(t)}</li>`;
+  function txKnopf(t) {
     const acc = S.account(t.accountId);
-    return `<li><button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
+    return `<button class="tx tx-btn" type="button" data-tx="${esc(t.id)}">
       <span class="tx-main">
         <span class="tx-merchant">${markenZeichen(t)}${esc(ueberschrift(t))}</span>
         <span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>
@@ -61,7 +62,7 @@
         <span class="chip ${t.category ? '' : 'chip-warn'}">${esc(t.category || K.OHNE)}</span>
       </span>
       ${t.merchant || t.beschreibung ? `<span class="tx-raw">${esc([t.beschreibung && t.merchant !== t.beschreibung && t.merchant, t.raw].filter(Boolean).join(' · '))}</span>` : ''}
-    </button></li>`;
+    </button>`;
   }
 
   let monat = ''; // in der Übersicht gewählter Monat, leer = der neueste, beim Seitenwechsel weg
@@ -1062,18 +1063,24 @@
       ${MONATE.map((_, i) => { const v = summe(liste, (f) => f.jeMonat[i]); return `<td class="${spalte(i)}">${v ? zahl0.format(v) : ''}</td>`; }).join('')}`;
     const zeile = (f) => {
       const an = f.key === fixOffen;
-      const rhythmus = f.beendet ? '<span class="fix-ende">vermutlich beendet</span>' : F.name(f.turnus);
+      const rhythmus = f.ausgenommen ? '<span class="fix-ende">zählt nicht mit</span>' : f.beendet ? '<span class="fix-ende">vermutlich beendet</span>' : F.name(f.turnus);
       const mal = f.anzahl > 1 ? ` (${f.anzahl} Abbuchungen)` : '';
+      // Alle Zahlungen, die für den Betrag zählen oder ausgenommen sind, dazu die neuesten zum Vergleich
+      const zahlungen = f.umsaetze.filter((t, i) => i < 12 || t.fixAus || f.aktuell.includes(t));
+      const zahlung = (t) => {
+        const zaehlt = f.aktuell.includes(t);
+        return zaehlt || t.fixAus ? `<li class="fix-zahlung ${zaehlt ? '' : 'fix-aus'}">${txKnopf(t)}<div><span class="muted small">${zaehlt ? 'Zählt für den Betrag' : 'Zählt nicht für den Betrag'}</span><button class="link link-edit" type="button" data-fix-zahlung="${esc(t.id)}">${zaehlt ? 'Nicht zählen' : 'Mitzählen'}</button></div></li>` : txRow(t);
+      };
       return `<tr class="fix-zeile ${an ? 'active' : ''} ${f.beendet ? 'fix-beendet' : ''}" data-fix="${esc(f.key)}">
         <td><button class="kat-knopf" type="button" aria-expanded="${an}"><span class="fix-name">${markenZeichen(f.neu)}${esc(f.regel.merchant)}</span><span class="fix-schmal">${rhythmus}<br>${money(f.betrag)}${mal}</span></button></td>
         <td class="fix-breit">${rhythmus}</td><td class="num fix-breit">${money(f.betrag)}</td>
         <td class="num">${f.beendet ? '–' : money(f.proMonat)}</td><td class="num">${f.beendet ? '–' : money(f.proMonat * 12)}</td>
         ${MONATE.map((name, i) => `<td class="${spalte(i)}">${!f.beendet && f.jeMonat[i] ? `<span title="${name}: ${money(f.jeMonat[i])}">x</span>` : ''}</td>`).join('')}
       </tr>${an ? `<tr class="fix-details"><td colspan="17"><div>
-        <p class="muted small">Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
+        <p class="muted small">Regel: ${esc([f.regel.pattern, f.regel.pattern2].filter(Boolean).join(' + '))} · zuletzt ${esc(dateDE(f.neu.date))}${mal}${f.ausgenommen ? '. Keine Zahlung zählt, der Eintrag fehlt deshalb in den Summen.' : f.beendet ? '. Die nächste Abbuchung ist ausgeblieben, der Eintrag zählt deshalb nicht mit. Ist der Vertrag zu Ende, archiviere die Regel.' : ''}</p>
         <button class="link link-edit fix-regel" type="button" data-fix-regel="${esc(f.regel.id)}">Regel bearbeiten</button>
-        <ul class="tx-list">${f.umsaetze.slice(0, 12).map(txRow).join('')}</ul>
-        ${f.umsaetze.length > 12 ? `<p class="muted small">Die neuesten 12 von ${f.umsaetze.length} Umsätzen.</p>` : ''}
+        <ul class="tx-list">${zahlungen.map(zahlung).join('')}</ul>
+        ${f.umsaetze.length > zahlungen.length ? `<p class="muted small">${zahlungen.length} von ${f.umsaetze.length} Umsätzen.</p>` : ''}
       </div></td></tr>` : ''}`;
     };
     return `
@@ -1094,7 +1101,7 @@
       ${frueher}
       ${ohneListe}
       ${archivListe}
-      <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
+      <p class="muted small">Es zählt der Betrag der letzten Abbuchung. Passt eine Zahlung nicht dazu, z. B. eine Nachzahlung, tippe den Namen und dann „Nicht zählen“ an. Die Monate sind daraus im Rhythmus weitergerechnet. Umbuchungen, Einnahmen und Rückerstattungen zählen nicht mit.</p>`;
   }
 
   // Neu zeichnen, ohne dass Seite oder Tabelle verspringen
@@ -1106,6 +1113,25 @@
     const el = $view.querySelector(fokus);
     if (el) el.focus({ preventScroll: true });
     stehenBleiben(y);
+  }
+
+  // Eine Zahlung für den Betrag der Fixkosten ausnehmen oder wieder mitzählen. Der Vertrag kann dadurch
+  // an eine andere Stelle rutschen, die Zahlung bleibt trotzdem dort stehen, wo sie angetippt wurde.
+  async function fixZahlung(knopf) {
+    const id = knopf.dataset.fixZahlung;
+    const aus = !(S.transaction(id) || {}).fixAus;
+    const oben = knopf.getBoundingClientRect().top;
+    const x = document.getElementById('fix-tabelle').scrollLeft;
+    await tun(knopf, async () => {
+      await S.updateTransaction(id, { fixAus: aus });
+      toast(aus ? 'Zahlung zählt nicht mehr für die Fixkosten.' : 'Zahlung zählt wieder mit.');
+    });
+    const tabelle = document.getElementById('fix-tabelle');
+    if (tabelle) tabelle.scrollLeft = x;
+    const neu = $view.querySelector(`[data-fix-zahlung="${CSS.escape(id)}"]`);
+    if (!neu) return;
+    neu.focus({ preventScroll: true });
+    stehenBleiben(window.scrollY + neu.getBoundingClientRect().top - oben);
   }
 
   const umstellHinweis = () => (S.kategorienPlan() ? '<button class="notice notice-btn" type="button" data-umstellen>Neue Kategorien übernehmen &rsaquo;</button>' : '');
@@ -1183,6 +1209,8 @@
     if (fixRegel) editRule(fixRegel.dataset.fixRegel);
     const frueher = e.target.closest('[data-frueher-tun]');
     if (frueher) frueherTun(frueher);
+    const zahlung = e.target.closest('[data-fix-zahlung]');
+    if (zahlung) fixZahlung(zahlung);
     const fixKopf = e.target.closest('[data-fix-monat]');
     if (fixKopf) {
       const m = Number(fixKopf.dataset.fixMonat);
@@ -1599,7 +1627,7 @@
       <label>${NAMENSFELD}<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
       <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag.</p>` : ''}`;
+      ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag. Soll er nur beim Betrag der Fixkosten fehlen, tippe dort bei der Zahlung „Nicht zählen“ an.</p>` : ''}`;
   }
   // Bei Bargeld hängt es von Beschreibung und Betrag ab, ob eine Regel passt: beim Tippen nachführen.
   function katMitfuehren(t) {

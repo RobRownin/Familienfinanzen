@@ -6,7 +6,7 @@ window.VerbrauchAnsicht = function (h) {
   const Z = window.Zeitraum;
 
   let jahr = ''; // leer = das neueste
-  let gewaehlt = ''; // id des Zählers im Diagramm
+  let gewaehlt = ''; // id des angetippten Zählers, leer = keiner: Diagramm und Stände vom ersten, Abschläge von allen
   let inEuro = false; // Diagramm in € statt Verbrauch
   const offen = new Set(); // aufgeklappte Abschnitte, bleibt beim Bearbeiten und Seitenwechsel stehen
 
@@ -38,12 +38,13 @@ window.VerbrauchAnsicht = function (h) {
     const jahre = [...new Set([...reihen.values()].flat().map((t) => t.datum.slice(0, 4)))].sort();
     if (!jahre.includes(jahr)) jahr = '';
     const j = jahr || jahre[jahre.length - 1];
-    const z = alle.find((x) => x.id === gewaehlt) || alle[0];
-    gewaehlt = z.id;
+    const wahlZ = alle.find((x) => x.id === gewaehlt);
+    if (!wahlZ) gewaehlt = '';
+    const z = wahlZ || alle[0];
     return `<button class="btn btn-primary vb-neu" type="button" data-vb="stand">+ Zählerstand erfassen</button>
-      ${j ? uebersicht(alle, reihen, jahre, j) : `<p class="notice">Ab dem zweiten Zählerstand siehst du hier Verbrauch und Kosten.</p>${wahl(alle, z)}`}
+      ${j ? uebersicht(alle, reihen, jahre, j) : `<p class="notice">Ab dem zweiten Zählerstand siehst du hier Verbrauch und Kosten.</p>${wahl(alle)}`}
       ${j ? diagramm(z, reihen.get(z.id), j) : ''}
-      ${abschlaege(alle)}
+      ${abschlaege(alle, wahlZ)}
       ${details(z)}
       <details class="filter" data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}><summary>Weiteren Zähler anlegen</summary><div class="vb-innen">${neuKnoepfe(alle)}</div></details>
       <p class="muted small">Die Kosten sind aus Zählerstand und Preis berechnet. Sie zählen nicht als Ausgabe, denn die Abschläge stehen schon bei den Umsätzen.</p>`;
@@ -54,7 +55,7 @@ window.VerbrauchAnsicht = function (h) {
     .map((typ) => `<button class="btn" type="button" data-vb="neu" data-typ="${typ}">+ ${V.TYPEN[typ].name}</button>`).join('');
 
   // Solange es noch keinen Verbrauch gibt, ersetzt das die Liste mit den Summen.
-  const wahl = (alle, z) => (alle.length < 2 ? '' : `<div class="seg vb-wahl">${alle.map((x) => `<button type="button" class="${x === z ? 'active' : ''}" data-vb="waehlen" data-id="${esc(x.id)}" aria-pressed="${x === z}">${esc(x.name)}</button>`).join('')}</div>`);
+  const wahl = (alle) => (alle.length < 2 ? '' : `<div class="seg vb-wahl">${alle.map((x) => `<button type="button" class="${x.id === gewaehlt ? 'active' : ''}" data-vb="waehlen" data-id="${esc(x.id)}" aria-pressed="${x.id === gewaehlt}">${esc(x.name)}</button>`).join('')}</div>`);
 
   function uebersicht(alle, reihen, jahre, j) {
     const summen = alle.map((z) => ({ z, s: V.summe(reihen.get(z.id), `${j}-01-01`, `${j}-12-31`) }));
@@ -126,11 +127,16 @@ window.VerbrauchAnsicht = function (h) {
       </section></div>`;
   }
 
-  function abschlaege(alle) {
+  // Mit gewähltem Zähler nur dessen Vergleich. Teilen sich Zähler eine Abbuchung, bleiben sie zusammen,
+  // ein Gartenzähler zeigt den seines Wasserzählers.
+  function abschlaege(alle, wahlZ) {
     const haupt = alle.filter((z) => z.typ !== 'garten');
     if (!haupt.length) return '';
-    const gruppen = V.gruppen(haupt, S.rules());
-    const ohne = haupt.filter((z) => !gruppen.some((g) => g.zaehler.includes(z)));
+    const alleGruppen = V.gruppen(haupt, S.rules());
+    const ziel = wahlZ && (wahlZ.typ === 'garten' ? gehoertZu(wahlZ, alle) : wahlZ);
+    const gruppen = alleGruppen.filter((g) => !wahlZ || g.zaehler.includes(ziel));
+    const ohne = haupt.filter((z) => (!wahlZ || z === ziel) && !alleGruppen.some((g) => g.zaehler.includes(z)));
+    if (!gruppen.length && !ohne.length) return '';
     const karte = (g) => {
       const key = `zahlungen-${g.zaehler[0].id}`;
       const knoepfe = g.zaehler.map((z) => `<button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">${g.zaehler.length > 1 ? `${esc(z.name)} ändern` : 'Ändern'}</button>`).join('');
@@ -151,7 +157,7 @@ window.VerbrauchAnsicht = function (h) {
             <ul class="rule-list">${a.zahlungen.map(({ t, zaehlt }) => `<li><span class="${zaehlt ? '' : 'muted'}">${esc(dateDE(t.date))} · ${money(-t.amount)}${zaehlt ? '' : '<br>zählt nicht'}</span><button class="link link-edit" type="button" data-vb="zahlt" data-id="${esc(g.zaehler[0].id)}" data-tx-id="${esc(t.id)}" data-wert="${zaehlt ? '' : 1}">${zaehlt ? 'Nicht zählen' : 'Mitzählen'}</button></li>`).join('')}</ul></details>
         </li>`;
     };
-    return `<h2>Reichen die Abschläge?</h2>
+    return `<div class="tx-main"><h2>Reichen die Abschläge?</h2>${wahlZ && haupt.length > 1 ? '<button class="link link-edit" type="button" data-vb="alle">Alle Zähler</button>' : ''}</div>
       <ul class="tx-list">${gruppen.map(karte).join('')}${ohne.map((z) => `<li class="tx tx-main"><span>${esc(z.name)}</span><button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">Abschlag zuordnen</button></li>`).join('')}</ul>
       ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`;
   }
@@ -614,7 +620,8 @@ window.VerbrauchAnsicht = function (h) {
     switch (d.vb) {
       case 'neu': neuerZaehler(d.typ); break;
       case 'stand': standErfassen(); break;
-      case 'waehlen': gewaehlt = d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
+      case 'waehlen': gewaehlt = gewaehlt === d.id ? '' : d.id; offen.delete('staende'); neuZeigen(`[data-vb="waehlen"][data-id="${CSS.escape(d.id)}"]`); break;
+      case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen('[data-vb="waehlen"]'); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
       case 'liste': if (z) listeEinfuegen(z); break;

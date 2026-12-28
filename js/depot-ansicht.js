@@ -56,7 +56,7 @@ window.DepotAnsicht = function (h) {
     return `<h1>Depot</h1>
       ${doppeltHinweis()}
       <section class="verlauf kr-karte" aria-label="Einstand im Verlauf">
-        ${grafik(konten, konto, konto ? D.rechnen(alle).verlauf : d.verlauf)}
+        ${grafik(konten, konto, konto ? D.rechnen(alle) : d)}
         <table class="zeitraum-werte"><tbody>
           ${zeile('Gewinne aus Verkäufen', money(gewinn), farbe(gewinn))}
           ${zeile('Dividenden nach Steuern', money(ertraege), farbe(ertraege))}
@@ -75,7 +75,8 @@ window.DepotAnsicht = function (h) {
 
   // ---------- Grafik ----------
   // Einstand am Monatsende, bei allen Depots übereinander. Darunter Regler und je Depot eine Zeile, die Legende und Auswahl zugleich ist.
-  function grafik(konten, konto, verlauf) {
+  // Unter jedem Depot steht, was im gewählten Monat gekauft und verkauft wurde.
+  function grafik(konten, konto, { verlauf, bestand, frueher }) {
     const heute = Z.heute();
     const gezeigt = konto ? [konto] : konten;
     const erster = gezeigt.map((k) => verlauf.get(k.id)[0].tag.slice(0, 7)).sort()[0];
@@ -101,7 +102,16 @@ window.DepotAnsicht = function (h) {
     const jahre = [];
     const schritt = [1, 2, 5, 10].find((s) => n / 12 / s <= 6) || 20;
     monate.forEach((m, i) => { if (m.endsWith('-01') && Number(m.slice(0, 4)) % schritt === 0 && i < n * 0.95) jahre.push([m.slice(0, 4), i]); });
-    bild = { konten, konto, tage, werte, summen, max, n };
+    const handel = new Map(); // Depot und Monat -> [{ p, b }]
+    for (const p of [...bestand, ...frueher]) {
+      for (const b of p.buchungen) {
+        if (b.typ === 'ertrag') continue;
+        const key = `${p.accountId}|${b.zeit.slice(0, 7)}`;
+        if (!handel.has(key)) handel.set(key, []);
+        handel.get(key).push({ p, b });
+      }
+    }
+    bild = { konten, konto, monate, tage, werte, summen, n, handel };
     const s = stelle();
     return `<p class="muted small" id="dp-titel">${s.titel}</p>
         <p class="kr-gross" id="dp-summe">${money(s.summe)}</p>
@@ -111,19 +121,24 @@ window.DepotAnsicht = function (h) {
           <div class="kr-jahre">${jahre.map(([j, i]) => `<span data-stil="left:${x(i)}%">${j}</span>`).join('')}</div>
         </div>
         <label class="kr-regler"><span class="nur-vorlesen">Monat wählen</span><input type="range" id="dp-regler" min="0" max="${tage.length - 1}" value="${s.i}" aria-valuetext="${esc(s.lesen)}"></label>
-        ${konten.length > 1 ? `<div class="dp-depots" role="group" aria-label="Depot wählen">${konten.map((k) => `<button type="button" data-dp="waehlen" data-id="${esc(k.id)}" aria-pressed="${k.id === gewaehlt}">${punkt(k)}<span class="dp-name">${esc(k.name)}</span><span class="muted small" data-dp-anteil="${esc(k.id)}">${s.anteil(k)}</span><b data-dp-wert="${esc(k.id)}">${money0(s.wert(k))}</b></button>`).join('')}</div>
-        <p class="muted small">${konto ? `Nur ${esc(konto.name)}. <button class="link link-edit" type="button" data-dp="waehlen" data-id="">Alle Depots zeigen</button>` : 'Tippe ein Depot an, um nur dieses zu sehen.'}</p>` : ''}`;
+        <p class="dp-monat" id="dp-monat">${s.monat}</p>
+        ${konten.length > 1 ? `<div class="dp-depots" role="group" aria-label="Depot wählen">${konten.map((k) => `<button type="button" data-dp="waehlen" data-id="${esc(k.id)}" aria-pressed="${k.id === gewaehlt}">${punkt(k)}<span class="dp-name">${esc(k.name)}</span><span class="muted small" data-dp-anteil="${esc(k.id)}">${s.anteil(k)}</span><b data-dp-wert="${esc(k.id)}">${money0(s.wert(k))}</b></button><div data-dp-handel="${esc(k.id)}">${s.handel(k)}</div>`).join('')}</div>
+        <p class="muted small">${konto ? `Nur ${esc(konto.name)}. <button class="link link-edit" type="button" data-dp="waehlen" data-id="">Alle Depots zeigen</button>` : 'Tippe ein Depot an, um nur dieses zu sehen.'}</p>` : `<div data-dp-handel="${esc(konten[0].id)}">${s.handel(konten[0])}</div>`}`;
   }
 
   function stelle() {
-    const { konten, konto, tage, werte, summen } = bild;
+    const { konten, konto, monate, tage, werte, summen, handel } = bild;
     const i = monat === null ? tage.length - 1 : Math.min(monat, tage.length - 1);
     const alle = konten.reduce((s, k) => s + werte.get(k.id)[i], 0);
+    const plus = Math.round(summen[i] - (summen[i - 1] || 0));
+    const eigene = (k) => (konto && konto.id !== k.id ? [] : handel.get(`${k.id}|${monate[i]}`) || []);
     const wann = i === tage.length - 1 ? 'heute' : `am ${dateDE(tage[i])}`;
     return {
       i, summe: summen[i],
       titel: `Einstand ${wann}${konto ? ` · ${esc(konto.name)}` : konten.length > 1 ? ' · alle Depots' : ''}`,
       lesen: `${wann}: ${money0(summen[i])}`,
+      monat: `<b>${esc(monatLang(monate[i]))}</b> · ${konten.some((k) => eigene(k).length) ? `Einstand ${plus ? `${plus > 0 ? '+' : '−'}${money0(Math.abs(plus))}` : 'unverändert'}` : 'nichts gekauft oder verkauft'}`,
+      handel: (k) => (eigene(k).length ? `<ul class="dp-handel">${[...eigene(k)].sort((a, b) => (a.b.zeit < b.b.zeit ? 1 : -1)).map(({ p, b }) => handelZeile(p, b)).join('')}</ul>` : ''),
       wert: (k) => werte.get(k.id)[i],
       anteil: (k) => (alle ? `${Math.round((werte.get(k.id)[i] / alle) * 100)} %` : '')
     };
@@ -136,8 +151,10 @@ window.DepotAnsicht = function (h) {
     regler.setAttribute('aria-valuetext', s.lesen);
     karte.querySelector('#dp-titel').innerHTML = s.titel;
     karte.querySelector('#dp-summe').textContent = money(s.summe);
+    karte.querySelector('#dp-monat').innerHTML = s.monat;
     karte.querySelector('.kr-zeiger').style.left = `${(s.i / bild.n) * 100}%`;
     for (const k of bild.konten) {
+      karte.querySelector(`[data-dp-handel="${CSS.escape(k.id)}"]`).innerHTML = s.handel(k);
       const wert = karte.querySelector(`[data-dp-wert="${CSS.escape(k.id)}"]`);
       if (!wert) continue;
       wert.textContent = money0(s.wert(k));
@@ -164,11 +181,20 @@ window.DepotAnsicht = function (h) {
       </div></details></li>`;
   }
 
+  const monatLang = (m) => new Date(`${m}-01T12:00:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  // Bei einem Verkauf sinkt die Kurve um den Einstand der verkauften Stücke, nicht um den Erlös. Deshalb steht beides da.
+  function handelZeile(p, b) {
+    const geld = Math.abs(b.betrag + b.gebuehr);
+    const verkauf = b.ergebnis === null ? '' : `<br>Einstand ${money(geld - b.ergebnis)}, <span class="${farbe(b.ergebnis)}">${b.ergebnis < 0 ? 'Verlust' : 'Gewinn'} ${money(Math.abs(b.ergebnis))}</span>`;
+    return `<li><span><span class="dp-was">${esc(p.name)}</span><br><span class="muted small">${artName(p, b)}${mengeText(p, b)}${verkauf}</span></span><span class="dp-geld">${geld ? money(geld) : ''}</span></li>`;
+  }
+
+  const artName = (p, b) => ({ kauf: 'Kauf', verkauf: 'Verkauf', ertrag: p.klasse === 'BOND' ? 'Zinsen' : 'Dividende', erloes: 'Rückzahlung', kapital: /SPLIT/.test(b.vorgang) ? 'Split' : b.stueck > 0 ? 'Einbuchung' : 'Ausbuchung' })[b.typ];
+  const mengeText = (p, b) => (b.stueck && b.typ !== 'ertrag' ? ` · ${b.typ === 'kapital' && b.stueck > 0 ? '+' : ''}${stueckText(p, b.typ === 'kapital' ? b.stueck : Math.abs(b.stueck))}` : '');
+
   function buchung(p, b) {
-    const name = { kauf: 'Kauf', verkauf: 'Verkauf', ertrag: p.klasse === 'BOND' ? 'Zinsen' : 'Dividende', erloes: 'Rückzahlung', kapital: /SPLIT/.test(b.vorgang) ? 'Split' : b.stueck > 0 ? 'Einbuchung' : 'Ausbuchung' }[b.typ];
-    const menge = b.stueck && b.typ !== 'ertrag' ? ` · ${b.typ === 'kapital' && b.stueck > 0 ? '+' : ''}${stueckText(p, b.typ === 'kapital' ? b.stueck : Math.abs(b.stueck))}` : '';
     const geld = b.betrag + b.gebuehr + (b.typ === 'ertrag' ? b.steuer : 0);
-    return `<li><span>${esc(dateDE(b.date))} · ${name}${menge}${b.ergebnis === null ? '' : `<br><span class="small ${farbe(b.ergebnis)}">${b.ergebnis < 0 ? 'Verlust' : 'Gewinn'} ${money(Math.abs(b.ergebnis))}</span>`}</span><span class="tx-amount">${geld ? money(geld) : ''}</span></li>`;
+    return `<li><span>${esc(dateDE(b.date))} · ${artName(p, b)}${mengeText(p, b)}${b.ergebnis === null ? '' : `<br><span class="small ${farbe(b.ergebnis)}">${b.ergebnis < 0 ? 'Verlust' : 'Gewinn'} ${money(Math.abs(b.ergebnis))}</span>`}</span><span class="tx-amount">${geld ? money(geld) : ''}</span></li>`;
   }
 
   function jahre(liste) {

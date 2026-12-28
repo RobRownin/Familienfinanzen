@@ -1,0 +1,128 @@
+// Bestand, Einstand und Gewinne aus den Buchungen im Depot. Nichts davon ist gespeichert, es wird immer neu gerechnet.
+// Buchung: { accountId, date, zeit, ref, typ, vorgang, isin, name, klasse, stueck, kurs, betrag, gebuehr, steuer }
+// typ: kauf | verkauf | ertrag (Dividende, Kupon) | erloes (Rückzahlung in Geld) | kapital (Stücke ohne Kauf, z. B. Split)
+// Zuerst gekaufte Stücke gelten als zuerst verkauft (FIFO). Gebühren zählen zum Einstand oder mindern den Erlös.
+window.Depot = (function () {
+  const NICHTS = 1e-9; // Rest durch Rundung
+  const cent = (v) => Math.round(v * 100);
+  const REIHE = ['kauf', 'kapital', 'verkauf', 'ertrag', 'erloes']; // bei gleicher Uhrzeit
+
+  // Gehen bei einem Split alte Stücke raus und neue rein, zählt nur der Unterschied.
+  function zusammengefasst(buchungen) {
+    const kapital = new Map();
+    const liste = [];
+    for (const b of buchungen) {
+      if (b.typ !== 'kapital') { liste.push(b); continue; }
+      const key = [b.accountId, b.isin, b.date, b.vorgang].join('|');
+      if (kapital.has(key)) { kapital.get(key).stueck += b.stueck; continue; }
+      kapital.set(key, { ...b });
+      liste.push(kapital.get(key));
+    }
+    return liste.sort((a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ)));
+  }
+
+  // Nimmt Stücke heraus, die ältesten zuerst. Liefert ihre Kosten, null, wenn sie nicht vollständig bekannt sind.
+  function entnehmen(p, stueck) {
+    let offen = stueck, kosten = 0, bekannt = true;
+    while (offen > NICHTS && p.posten.length) {
+      const [x] = p.posten;
+      const teil = Math.min(1, offen / x.stueck);
+      if (x.kosten === null) bekannt = false; else kosten += x.kosten * teil;
+      offen -= x.stueck * teil;
+      if (x.stueck * (1 - teil) < NICHTS) p.posten.shift();
+      else p.posten[0] = { stueck: x.stueck * (1 - teil), kosten: x.kosten === null ? null : x.kosten * (1 - teil) };
+    }
+    if (offen > NICHTS * 10) { p.hinweise.add('Für einen Teil der verkauften Stücke fehlt der Kauf. Vermutlich reicht die Datei nicht bis zur Eröffnung des Depots zurück.'); return null; }
+    return bekannt ? kosten : null;
+  }
+
+  function rechnen(buchungen) {
+    const papiere = new Map();
+    const jahre = new Map();
+    const jahr = (b) => {
+      const j = b.date.slice(0, 4);
+      if (!jahre.has(j)) jahre.set(j, { jahr: j, gekauft: 0, verkauft: 0, gewinn: 0, ertraege: 0 });
+      return jahre.get(j);
+    };
+    for (const b of zusammengefasst(buchungen)) {
+      const key = `${b.accountId}|${b.isin}`;
+      if (!papiere.has(key)) papiere.set(key, { key, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [] });
+      const p = papiere.get(key);
+      if (b.name) p.name = b.name;
+      if (b.klasse) p.klasse = b.klasse;
+      const gewinn = (v) => { p.gewinn += v; jahr(b).gewinn += v; };
+      const ohneGewinn = () => p.hinweise.add('Ein Verkauf zählt nicht im Gewinn, weil sein Einstand nicht bekannt ist.');
+      const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
+      let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
+      if (b.typ === 'kauf') {
+        const kosten = -(b.betrag + b.gebuehr);
+        p.posten.push({ stueck: b.stueck, kosten });
+        jahr(b).gekauft += kosten;
+      } else if (b.typ === 'verkauf') {
+        const erloes = b.betrag + b.gebuehr;
+        const kosten = entnehmen(p, -b.stueck);
+        jahr(b).verkauft += erloes;
+        if (kosten === null) ohneGewinn(); else { ergebnis = erloes - kosten; gewinn(ergebnis); }
+      } else if (b.typ === 'ertrag') {
+        const netto = b.betrag + b.gebuehr + b.steuer;
+        p.ertraege += netto;
+        jahr(b).ertraege += netto;
+      } else if (b.typ === 'erloes') {
+        jahr(b).verkauft += b.betrag + b.gebuehr;
+        gewinn(b.betrag + b.gebuehr);
+      } else if (/SPLIT/.test(b.vorgang) && bestand > NICHTS && bestand + b.stueck > NICHTS) {
+        const faktor = (bestand + b.stueck) / bestand;
+        p.posten = p.posten.map((x) => ({ ...x, stueck: x.stueck * faktor }));
+      } else if (b.stueck > 0) {
+        p.posten.push({ stueck: b.stueck, kosten: b.kurs ? b.stueck * b.kurs : null });
+        if (!b.kurs) p.hinweise.add('Stücke wurden ohne Kauf eingebucht. Ihr Einstand steht nicht in der Datei und fehlt hier.');
+      } else if (b.stueck < 0) {
+        const kosten = entnehmen(p, -b.stueck);
+        // Der Erlös steht in einer eigenen Buchung.
+        if (/MATURITY|LIQUIDATION|REDEMPTION/.test(b.vorgang)) { if (kosten === null) ohneGewinn(); else gewinn(-kosten); }
+        else p.hinweise.add('Stücke wurden ohne Verkauf ausgebucht, z. B. durch eine Umwandlung. Gewinn oder Verlust daraus fehlt hier.');
+      }
+      p.buchungen.push({ ...b, ergebnis });
+    }
+    const alle = [...papiere.values()].map((p) => {
+      const stueck = p.posten.reduce((s, x) => s + x.stueck, 0);
+      const mitKosten = p.posten.filter((x) => x.kosten !== null);
+      const einstand = mitKosten.reduce((s, x) => s + x.kosten, 0);
+      const bezahlt = mitKosten.reduce((s, x) => s + x.stueck, 0);
+      return { ...p, stueck, einstand, schnitt: bezahlt > NICHTS ? einstand / bezahlt : null, hinweise: [...p.hinweise], buchungen: p.buchungen.reverse() };
+    });
+    return {
+      bestand: alle.filter((p) => p.stueck > NICHTS).sort((a, b) => b.einstand - a.einstand || a.name.localeCompare(b.name, 'de')),
+      frueher: alle.filter((p) => p.stueck <= NICHTS).sort((a, b) => (a.buchungen[0].date < b.buchungen[0].date ? 1 : -1)),
+      jahre: [...jahre.values()].sort((a, b) => (a.jahr < b.jahr ? 1 : -1))
+    };
+  }
+
+  // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die
+  // Käufe einzeln dastehen, zählt dieses Geld sonst doppelt. Zusammen gehören gleicher Betrag und fast gleicher Tag.
+  function doppelt(umsaetze, kontoId) {
+    const { UMBUCHUNG } = window.Kategorien;
+    const tage = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+    const offen = umsaetze.filter((t) => t.accountId === kontoId && t.category === UMBUCHUNG);
+    const jeBetrag = new Map();
+    for (const t of umsaetze) {
+      if (t.accountId === kontoId) continue;
+      const c = cent(t.amount);
+      if (!jeBetrag.has(c)) jeBetrag.set(c, []);
+      jeBetrag.get(c).push(t);
+    }
+    const benutzt = new Set();
+    const treffer = [];
+    for (const t of offen) {
+      const naechste = (jeBetrag.get(-cent(t.amount)) || []).filter((x) => !benutzt.has(x.id) && Math.abs(tage(x.date, t.date)) <= 5)
+        // Eine Umbuchung in der Nähe ist wahrscheinlicher das Gegenstück als ein zufällig gleich hoher Einkauf.
+        .sort((a, b) => (b.category === UMBUCHUNG) - (a.category === UMBUCHUNG) || Math.abs(tage(a.date, t.date)) - Math.abs(tage(b.date, t.date)))[0];
+      if (!naechste) continue;
+      benutzt.add(naechste.id);
+      if (naechste.category && naechste.category !== UMBUCHUNG) treffer.push(naechste);
+    }
+    return treffer;
+  }
+
+  return { rechnen, doppelt };
+})();

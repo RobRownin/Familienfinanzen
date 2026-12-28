@@ -137,7 +137,9 @@ window.Rules = {
   },
 
   // bereit: from vorbereiten(). For many transactions prepare the rules only once.
+  // Purchases and dividends of securities get their category on import: a rule for the shop "Apple" must not take the share.
   match(tx, rules, bereit = this.vorbereiten(rules)) {
+    if (tx.depot && tx.category) return null;
     const r = this.erste(tx, bereit);
     // Does a newer rule take a transaction that belonged to a rule when that was archived?
     const alt = r && bereit.archiv.find((a) => r.erstellt > a.r.archiviertAm && this.erste(tx, a.nur) && this.erste(tx, a.damals) === a.r);

@@ -650,3 +650,21 @@ textarea { resize: vertical; }
 .kr-plan .kr-jetzt > * { background: var(--accent-soft); font-weight: 700; }
 .kr-plan .kr-monat > * { font-size: 13px; color: var(--muted); }
 .kr-plus { display: block; color: var(--accent); }
+
+/* Depot */
+@media (max-width: 420px) { .tabbar a { flex: 1 1 auto; font-size: 10.5px; } }
+.dp-papier > summary { padding: 10px 12px; cursor: pointer; list-style: none; }
+.dp-papier > summary::-webkit-details-marker { display: none; }
+.tx-list > li:not(:last-child) > .dp-papier { border-bottom: 1px solid var(--line); }
+.dp-papier[open] > summary { background: var(--accent-soft); }
+.dp-inhalt { padding: 4px 12px 12px; }
+.dp-inhalt .import-list { max-height: 50vh; }
+.dp-inhalt .import-list li:last-child { border-bottom: 0; }
+.dp-doppelt { margin: 0 0 12px; }
+.dp-doppelt p { margin: 4px 0; }
+.dp-doppelt ul { list-style: none; margin: 0; padding: 0; }
+.dp-doppelt li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
+.dp-doppelt li > span { min-width: 0; }
+.dp-doppelt .btn { flex: none; margin: 0; }
+.dp-haken { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text); cursor: pointer; }
+.dp-haken > input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }

@@ -1,5 +1,7 @@
 // Liest Umsatz-CSVs der Bank. Läuft nur im Browser, die Datei wird nirgends hingeschickt.
 // Bisher: ING Girokonto ("Umsatzanzeige").
+// Was die Import-Knöpfe annehmen. Manche Handys speichern eine CSV-Datei nur als xlsx, siehe xlsx.js.
+window.DATEI_ARTEN = '.csv,text/csv,text/plain,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 window.BankCsv = (function () {
   // Ältere Exporte der Bank sind nicht UTF-8, sondern Windows-1252.
   function dekodieren(bytes) {
@@ -58,7 +60,7 @@ window.BankCsv = (function () {
   function lesen(text) {
     const z = zeilen(text.replace(/^\ufeff/, ''));
     const kopfNr = z.findIndex((f) => f[0] === 'Buchung' && f.includes('Verwendungszweck') && f.includes('Betrag'));
-    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher gehen der CSV-Export „Umsatzanzeige“ vom ING-Girokonto und die Amazon-Bestellungen („Retail.OrderHistory….csv“).');
+    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher gehen der CSV-Export „Umsatzanzeige“ vom ING-Girokonto, der „Transaktionsexport“ von Trade Republic und die Amazon-Bestellungen („Retail.OrderHistory….csv“).');
     const kopf = z[kopfNr];
     const angabe = (name) => (z.slice(0, kopfNr).find((f) => f[0] === name) || [])[1] || '';
     const spalte = (name) => kopf.indexOf(name);

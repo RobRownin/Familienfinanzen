@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -216,13 +216,14 @@ window.Store = (function () {
     addTransaction: (tx) => anlegen('umsatz', { ...tx }),
 
     // Bankumsätze in einem Rutsch anlegen. konto: { id } oder ein neues { name, kennung }.
-    // staende: Kontostände aus der Datei, siehe kontostand.js
-    async importieren(konto, umsaetze, staende = []) {
+    // staende: Kontostände aus der Datei, siehe kontostand.js. depot: Buchungen im Depot, siehe depot.js
+    async importieren(konto, umsaetze, staende = [], depot = []) {
       const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung, staende };
       const accountId = konto.id || neuesKonto.id;
       const txs = umsaetze.map((t) => ({ ...t, id: crypto.randomUUID(), accountId }));
+      const buchungen = depot.map((b) => ({ ...b, id: crypto.randomUUID(), accountId }));
       const k = key;
-      const zeilen = await verschluesseln([...(neuesKonto ? [{ art: 'konto', ...neuesKonto }] : []), ...txs.map((t) => ({ art: 'umsatz', ...t }))]);
+      const zeilen = await verschluesseln([...(neuesKonto ? [{ art: 'konto', ...neuesKonto }] : []), ...txs.map((t) => ({ art: 'umsatz', ...t })), ...buchungen.map((b) => ({ art: 'depot', ...b }))]);
       try { await window.Supa.einfuegen(zeilen); } catch (e) {
         if (key === k) await laden().catch(() => {}); // ein Teil kann schon gespeichert sein
         e.message += ' Bitte die Datei nochmal importieren, schon gespeicherte Umsätze werden erkannt.';
@@ -231,7 +232,8 @@ window.Store = (function () {
       if (key !== k) return; // inzwischen gesperrt
       zeilen.forEach((z) => versionen.set(z.id, 1));
       if (neuesKonto) data.accounts.push(neuesKonto);
-      data.transactions.unshift(...txs);
+      data.transactions = [...txs, ...data.transactions];
+      data.depot = [...data.depot, ...buchungen];
       sortieren();
       if (konto.id && this.neueStaende(konto.id, staende)) await aendern('konto', konto.id, { staende: this.neueStaende(konto.id, staende) });
     },
@@ -243,6 +245,17 @@ window.Store = (function () {
     },
     // Von Hand eingetragen: gilt dann allein, bis eine Datei neue Stände liefert.
     kontostandSetzen: (id, datum, betrag) => aendern('konto', id, { staende: [{ datum, betrag }] }),
+
+    // Käufe, Verkäufe und Dividenden der Wertpapiere, siehe depot.js
+    depot: () => data.depot,
+    // Löscht ein Konto mit allen Umsätzen und Depot-Buchungen. Das Konto zuletzt: Bricht es ab, geht es beim zweiten Versuch weiter.
+    async kontoEntfernen(id) {
+      const k = key;
+      await laden(); // auch was ein anderes Gerät inzwischen importiert hat
+      if (key !== k) throw new Error('Die App wurde gesperrt. Bitte öffnen und nochmal versuchen.');
+      const weg = [...data.transactions, ...data.depot].filter((x) => x.accountId === id).map((x) => x.id);
+      try { await window.Supa.loeschen([...weg, id]); } finally { if (key === k) await laden(); }
+    },
 
     // Zähler für Strom, Gas und Wasser samt Ständen und Preisen, siehe verbrauch.js.
     // werte: Objekt oder Funktion, die es aus dem jetzigen Zähler bildet

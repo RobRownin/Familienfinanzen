@@ -11,6 +11,8 @@ window.DepotAnsicht = function (h) {
   let gewaehlt = ''; // id des Depots, leer = alle
   let monat = null; // am Regler gewählte Stelle, null = heute
   let bild = null; // was die Grafik gerade zeigt, damit der Regler nur Zeiger und Zahlen ändert
+  let frei = leer(); // Eingaben im Freibetrag-Rechner, werden nie gespeichert
+  function leer() { return { papier: '', betrag: '', kurs: '', gebuehr: '1', art: '' }; }
   const offen = new Set(); // aufgeklappte Wertpapiere und Abschnitte
 
   const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
@@ -65,6 +67,7 @@ window.DepotAnsicht = function (h) {
       </section>
       <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      ${rechner(d.bestand, konten)}
       <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${jahre(d.jahre)}
       ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten)).join('')}</ul></details>` : ''}
@@ -205,6 +208,73 @@ window.DepotAnsicht = function (h) {
       </table></section>`;
   }
 
+  // ---------- Freibetrag ----------
+  // Teilfreistellung für Privatanleger nach § 20 InvStG
+  const ARTEN = [['0', 'Aktie (nichts steuerfrei)'], ['30', 'Aktienfonds / Aktien-ETF (30 % steuerfrei)'], ['15', 'Mischfonds (15 % steuerfrei)'], ['60', 'Immobilienfonds (60 % steuerfrei)'], ['80', 'Immobilienfonds Ausland (80 % steuerfrei)'], ['0 ', 'Anderer Fonds, z. B. Anleihen (nichts steuerfrei)']];
+  const zahl = (t) => window.Verbrauch.zahl(t); // „98.50“ und „98,50“ sind dasselbe
+  const euro = (t) => window.Verbrauch.zahl(t, true); // „1.000“ sind Euro
+
+  function rechner(bestand, konten) {
+    // Kryptowerte haben eine eigene Freigrenze, bei Anleihen steht der Kurs in Prozent.
+    const liste = bestand.filter((p) => p.klasse === 'STOCK' || p.klasse === 'FUND');
+    if (!liste.length) return '';
+    if (!liste.some((p) => p.key === frei.papier)) frei = { ...frei, papier: '', kurs: '', art: '' };
+    const p = liste.find((x) => x.key === frei.papier);
+    const bank = p ? konten.find((k) => k.id === p.accountId).name : 'dieser Bank';
+    const name = (x) => `${x.name}${konten.length > 1 ? ` (${konten.find((k) => k.id === x.accountId).name})` : ''}`;
+    const feld = (k, text, mehr) => `<label>${text}<input id="dp-frei-${k}" data-dp-frei="${k}" inputmode="decimal" autocomplete="off" value="${esc(frei[k])}" ${mehr}></label>`;
+    return `<details class="filter dp-rechner" ${klapp('frei')}><summary>Freibetrag nutzen</summary><div class="vb-innen">
+        <p class="muted small">Wie viel kannst du verkaufen, ohne dass Steuern anfallen? Hier wird nichts gespeichert und nichts verkauft.</p>
+        <label>Wertpapier<select id="dp-frei-papier" data-dp-frei="papier"><option value="">Bitte wählen…</option>${liste.map((x) => `<option value="${esc(x.key)}" ${x === p ? 'selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>
+        ${p && p.klasse === 'FUND' ? `<label>Art des Fonds<select id="dp-frei-art" data-dp-frei="art"><option value="">Bitte wählen…</option>${ARTEN.slice(1).map(([w, text]) => `<option value="${w}" ${w === frei.art ? 'selected' : ''}>${text}</option>`).join('')}</select></label>` : ''}
+        ${feld('betrag', `Freistellungsauftrag bei ${esc(bank)}: noch frei (€)`, 'placeholder="z. B. 300"')}
+        <div class="vb-paar">${feld('kurs', 'Aktueller Kurs (€)', 'placeholder="z. B. 98,50"')}${feld('gebuehr', 'Gebühr je Verkauf (€)', '')}</div>
+        <div id="dp-ergebnis" role="status">${ergebnis(p)}</div></div></details>`;
+  }
+
+  function ergebnis(p) {
+    if (!p) return '';
+    const [betrag, kurs, gebuehr] = [euro(frei.betrag), zahl(frei.kurs), frei.gebuehr.trim() ? zahl(frei.gebuehr) : 0];
+    const falsch = [[frei.betrag, betrag], [frei.kurs, kurs], [frei.gebuehr, gebuehr]].some(([t, v]) => t.trim() && Number.isNaN(v));
+    if (falsch) return '<p class="hint-warn">Bitte Zahlen eingeben, z. B. 98,50.</p>';
+    if (p.klasse === 'FUND' && !frei.art) return '<p class="muted small">Wähle die Art des Fonds. Sie steht im Factsheet oder beim Wertpapier in der App deiner Bank.</p>';
+    if (!(betrag > 0) || !(kurs > 0)) return '<p class="muted small">Trage den freien Betrag und den Kurs ein, dann siehst du das Ergebnis.</p>';
+    const angaben = { kurs, gebuehr, steuerfrei: p.klasse === 'FUND' ? Number(frei.art) : 0 };
+    const e = D.fuerFreibetrag(p.posten, betrag, angaben);
+    if (!e) return '<p class="hint-warn">Der Einstand der ältesten Stücke ist nicht bekannt. Dafür lässt sich nichts ausrechnen.</p>';
+    if (!e.stueck) return '<p class="hint-warn">Bei diesem Kurs bringt ein Verkauf keinen Gewinn. Der Freibetrag lässt sich mit diesem Wertpapier nicht nutzen.</p>';
+    const ganze = Math.floor(e.stueck + 1e-9);
+    const g = ganze && e.stueck - ganze > 1e-6 && D.verkauf(p.posten, ganze, angaben);
+    const n = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
+    const spalten = g && g.gewinn > 0 ? [e, g] : [e];
+    const reihe = (name, wert, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => `<td>${wert(x)}</td>`).join('')}</tr>`;
+    return `<p class="kr-fazit"><b class="pos">Bis zu ${n(e.stueck)} Stück</b> verkaufen${e.alles ? `. Danach sind noch ${money(betrag - e.zaehlt)} frei, mehr Gewinn steckt in diesem Wertpapier nicht.` : `, dann ist der Freibetrag bei dieser Bank aufgebraucht.`}</p>
+        <table class="zeitraum-werte dp-werte">${spalten.length > 1 ? '<thead><tr><td></td><th scope="col">Genau</th><th scope="col">Ganze Stück</th></tr></thead>' : ''}<tbody>
+          ${reihe('Stück', (x) => n(x.stueck))}
+          ${reihe('Erlös nach Gebühr', (x) => money(x.erloes))}
+          ${reihe('Einstand', (x) => money(x.einstand))}
+          ${reihe('Gewinn', (x) => money(x.gewinn))}
+          ${reihe('Zählt für den Freibetrag', (x) => money(x.zaehlt), 'saldo')}
+        </tbody></table>
+        <p class="muted small">Schätzung, es gilt die Abrechnung der Bank. Lass etwas Abstand, der Kurs kann sich bis zum Verkauf ändern. Schon versteuerte Vorabpauschalen und Verluste aus früheren Verkäufen kennt die App nicht. Sie senken, was zählt.</p>`;
+  }
+
+  function freiEingabe(el) {
+    const k = el.dataset.dpFrei;
+    frei[k] = el.value;
+    if (k === 'papier') {
+      Object.assign(frei, { kurs: '', art: '', betrag: '' }); // gehören zum vorigen Wertpapier und seiner Bank
+      offen.add('frei'); // 'toggle' kommt erst nach dem Aufklappen
+      const y = window.scrollY;
+      render();
+      stehenBleiben(y);
+      document.getElementById('dp-frei-papier').focus({ preventScroll: true });
+      return;
+    }
+    const p = D.rechnen(S.depot()).bestand.find((x) => x.key === frei.papier);
+    document.getElementById('dp-ergebnis').innerHTML = ergebnis(p);
+  }
+
   // ---------- Doppelt gezählte Überweisungen ----------
   function doppeltHinweis() {
     const konto = depotKonto();
@@ -296,5 +366,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, importieren, klick, eingabe, umschalten, vergessen: () => { offen.clear(); gewaehlt = ''; monat = bild = null; } };
+  return { html, importieren, klick, eingabe, freiEingabe, umschalten, vergessen: () => { offen.clear(); frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

@@ -685,3 +685,8 @@ textarea { resize: vertical; }
 .dp-doppelt .btn { flex: none; margin: 0; }
 .dp-haken { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text); cursor: pointer; }
 .dp-haken > input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
+.dp-rechner { margin-top: 12px; }
+.dp-rechner select { text-overflow: ellipsis; }
+.dp-werte th, .dp-werte td { font-size: 14px; }
+.dp-werte th[scope="row"] { white-space: normal; }
+.dp-werte td, .dp-werte thead th { padding-left: 8px; white-space: nowrap; }

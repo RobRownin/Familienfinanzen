@@ -493,12 +493,12 @@
         <div class="toolbar">
           <input id="q" type="search" value="${esc(suche)}" placeholder="Beschreibung, Artikel, Händler oder Kategorie suchen" autocomplete="off">
           <button class="btn" id="add-cash">+ Bargeld</button>
-          <label class="btn">CSV importieren<input id="csv-import" type="file" accept=".csv,text/csv,text/plain" hidden></label>
+          <label class="btn">CSV importieren<input id="csv-import" type="file" accept="${window.DATEI_ARTEN}" hidden></label>
         </div>
         <details class="filter" id="filter" ${filterOffen ? 'open' : ''}><summary>Filter</summary>${filterFelder()}</details>
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
         <div id="umsatz-liste">${umsatzListe()}</div>
-        <p class="muted small">Der CSV-Import liest das Girokonto der ING und die Bestellungen von Amazon.</p>
+        <p class="muted small">Der CSV-Import liest das Girokonto der ING, den Transaktionsexport von Trade Republic (siehe <a href="#/depot">Depot</a>) und die Bestellungen von Amazon.</p>
         <details class="hilfe"><summary>Amazon-Artikel übernehmen</summary>
           <ol class="small">
             <li>Bei Amazon <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">die eigenen Daten anfordern</a>, „Ihre Bestellungen“ genügt.</li>
@@ -551,6 +551,8 @@
         <div class="ausw-kopf"><h1>Auswertung</h1><div class="seg">${[['', 'Entwicklung'], ['fix', 'Fixkosten'], ['verbrauch', 'Verbrauch'], ['kredit', 'Kredit']].map(([k, text]) => `<a href="#/reports${k && `?by=${k}`}" class="${k === by ? 'active' : ''}" ${k === by ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</div></div>
         ${by === 'fix' ? fixkosten() : by === 'kredit' ? kredit.html() : by ? verbrauch.html() : entwicklung()}`;
     },
+
+    depot: () => depot.html(),
 
     settings() {
       const { doppelt } = regelnSortiert();
@@ -775,7 +777,7 @@
   }
 
   // ---------- Kontostand ----------
-  const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash');
+  const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash' && k.type !== 'depot');
   // Alle Verläufe reichen bis zum ersten Umsatz oder Stand irgendeines Bankkontos zurück.
   function mitStand(txs) {
     const konten = bankkonten();
@@ -1202,6 +1204,17 @@
 
   const amazon = window.AmazonAnsicht({ S, esc, money, dateDE, dialog, toast, katErste: (regel) => katErste(regel) });
 
+  const depot = window.DepotAnsicht({ S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule: (id) => editRule(id), editTx: (id) => editTx(id) });
+
+  // Erkennt selbst, von wem die Datei ist.
+  function dateiImport(file) {
+    tun(null, async () => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const text = window.Xlsx.istXlsx(bytes) ? await window.Xlsx.alsCsv(bytes) : window.BankCsv.dekodieren(bytes);
+      return window.TradeRepublic.istTradeRepublic(text) ? depot.importieren(text) : window.AmazonCsv.istAmazon(text) ? amazon.importieren(text) : importCsv(text);
+    });
+  }
+
   // ---------- Events ----------
   $view.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tx]');
@@ -1255,6 +1268,8 @@
     if (vb) verbrauch.klick(vb);
     const kr = e.target.closest('[data-kr]');
     if (kr) kredit.klick(kr);
+    const dp = e.target.closest('[data-dp]');
+    if (dp) depot.klick(dp);
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
     const weg = e.target.closest('[data-filter-loeschen]');
@@ -1301,6 +1316,7 @@
     }
     if (e.target.dataset.vbOffen && e.target.isConnected) verbrauch.umschalten(e.target);
     if (e.target.dataset.krOffen && e.target.isConnected) kredit.umschalten(e.target);
+    if (e.target.dataset.dpOffen && e.target.isConnected) depot.umschalten(e.target);
     if (e.target.id === 'fix-ohne' && e.target.isConnected) fixOhneOffen = e.target.open;
     if (e.target.id === 'fix-frueher' && e.target.isConnected) fixFrueherOffen = e.target.open;
     if (e.target.id === 'fix-archiv' && e.target.isConnected) fixArchivOffen = e.target.open;
@@ -1310,7 +1326,10 @@
     if (e.target.id === 'ausw-konto' || e.target.id === 'ausw-zeitraum') auswertungWaehlen(e.target);
   });
 
-  $view.addEventListener('input', (e) => { if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target); });
+  $view.addEventListener('input', (e) => {
+    if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target);
+    if (e.target.id === 'dp-regler') depot.eingabe(e.target);
+  });
 
   // Mit der Maus reicht es, über einen Monat im Diagramm zu fahren.
   $view.addEventListener('pointerover', (e) => {
@@ -1542,11 +1561,15 @@
       document.getElementById('add-cash').addEventListener('click', addCash);
       document.getElementById('csv-import').addEventListener('change', (e) => {
         const file = e.target.files[0];
-        if (file) tun(null, async () => {
-          const text = window.BankCsv.dekodieren(await file.arrayBuffer());
-          return window.AmazonCsv.istAmazon(text) ? amazon.importieren(text) : importCsv(text);
-        });
+        if (file) dateiImport(file);
         e.target.value = ''; // dieselbe Datei lässt sich danach nochmal wählen
+      });
+    }
+    if (route === 'depot') {
+      document.getElementById('depot-import').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) dateiImport(file);
+        e.target.value = '';
       });
     }
     if (route === 'review') {
@@ -2051,7 +2074,7 @@
   function render() {
     const route = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
     const zu = S.zustand !== 'offen';
-    if (zu) { zuruecksetzen(); erledigt = rueckZeile = null; fixZu.clear(); }
+    if (zu) { zuruecksetzen(); erledigt = rueckZeile = null; fixZu.clear(); depot.vergessen(); }
     $view.innerHTML = zu ? zugang[S.zustand]() : (views[route] || views.dashboard)();
     // Die CSP in index.html verbietet style="…" im HTML, per JavaScript gesetzt ist es erlaubt.
     $view.querySelectorAll('[data-anteil]').forEach((el) => { el.style.flexGrow = el.dataset.anteil; });

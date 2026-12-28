@@ -38,6 +38,7 @@ window.Depot = (function () {
 
   function rechnen(buchungen) {
     const papiere = new Map();
+    const verlauf = new Map(); // Depot -> [{ tag, einstand }], Einstand nach jeder Buchung
     const jahre = new Map();
     const jahr = (b) => {
       const j = b.date.slice(0, 4);
@@ -46,13 +47,15 @@ window.Depot = (function () {
     };
     for (const b of zusammengefasst(buchungen)) {
       const key = `${b.accountId}|${b.isin}`;
-      if (!papiere.has(key)) papiere.set(key, { key, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [] });
+      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [] });
       const p = papiere.get(key);
       if (b.name) p.name = b.name;
       if (b.klasse) p.klasse = b.klasse;
       const gewinn = (v) => { p.gewinn += v; jahr(b).gewinn += v; };
       const ohneGewinn = () => p.hinweise.add('Ein Verkauf zählt nicht im Gewinn, weil sein Einstand nicht bekannt ist.');
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
+      const kostenJetzt = () => p.posten.reduce((s, x) => s + (x.kosten || 0), 0);
+      const vorher = kostenJetzt();
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
       if (b.typ === 'kauf') {
         const kosten = -(b.betrag + b.gebuehr);
@@ -83,6 +86,9 @@ window.Depot = (function () {
         else p.hinweise.add('Stücke wurden ohne Verkauf ausgebucht, z. B. durch eine Umwandlung. Gewinn oder Verlust daraus fehlt hier.');
       }
       p.buchungen.push({ ...b, ergebnis });
+      if (!verlauf.has(b.accountId)) verlauf.set(b.accountId, []);
+      const schritte = verlauf.get(b.accountId);
+      schritte.push({ tag: b.zeit.slice(0, 10), einstand: (schritte.length ? schritte[schritte.length - 1].einstand : 0) + kostenJetzt() - vorher });
     }
     const alle = [...papiere.values()].map((p) => {
       const stueck = p.posten.reduce((s, x) => s + x.stueck, 0);
@@ -92,10 +98,18 @@ window.Depot = (function () {
       return { ...p, stueck, einstand, schnitt: bezahlt > NICHTS ? einstand / bezahlt : null, hinweise: [...p.hinweise], buchungen: p.buchungen.reverse() };
     });
     return {
+      verlauf,
       bestand: alle.filter((p) => p.stueck > NICHTS).sort((a, b) => b.einstand - a.einstand || a.name.localeCompare(b.name, 'de')),
       frueher: alle.filter((p) => p.stueck <= NICHTS).sort((a, b) => (a.buchungen[0].date < b.buchungen[0].date ? 1 : -1)),
       jahre: [...jahre.values()].sort((a, b) => (a.jahr < b.jahr ? 1 : -1))
     };
+  }
+
+  // Einstand eines Depots am Ende eines Tages. schritte: aus rechnen().verlauf
+  function einstandAm(schritte, tag) {
+    let wert = 0;
+    for (const s of schritte || []) { if (s.tag > tag) break; wert = s.einstand; }
+    return Math.max(0, cent(wert) / 100);
   }
 
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die
@@ -124,5 +138,5 @@ window.Depot = (function () {
     return treffer;
   }
 
-  return { rechnen, doppelt };
+  return { rechnen, einstandAm, doppelt };
 })();

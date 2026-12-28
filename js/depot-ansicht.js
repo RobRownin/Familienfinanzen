@@ -1,15 +1,29 @@
 // Seite „Depot“ und das Import-Fenster für Trade Republic zu depot.js und trade-republic.js.
 // h: Helfer aus app.js (esc, money, dialog, tun, …)
 window.DepotAnsicht = function (h) {
-  const { S, esc, money, money0, dateDE, dialog, tun, toast, editRule, editTx } = h;
+  const { S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule, editTx } = h;
   const T = window.TradeRepublic;
   const D = window.Depot;
   const KLASSEN = { STOCK: 'Aktie', FUND: 'ETF / Fonds', CRYPTO: 'Krypto', BOND: 'Anleihe', DERIVATIVE: 'Derivat', PRIVATE_FUND: 'Private Market' };
+  const Z = window.Zeitraum;
+  // Jedes Depot behält seine Farbe (--dp-1 …), auch wenn andere dazukommen oder ausgeblendet sind.
+  const FARBEN = ['Trade Republic', 'Scalable Capital', 'Union Investment'];
+  let gewaehlt = ''; // id des Depots, leer = alle
+  let monat = null; // am Regler gewählte Stelle, null = heute
+  let bild = null; // was die Grafik gerade zeigt, damit der Regler nur Zeiger und Zahlen ändert
   const offen = new Set(); // aufgeklappte Wertpapiere und Abschnitte
 
   const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
   const stueckText = (p, v = p.stueck) => (p.klasse === 'BOND' ? `${money0(v)} Nennwert` : `${v.toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück`);
   const farbe = (v) => (!Math.round(v) ? '' : v > 0 ? 'pos' : 'neg');
+  function depots() {
+    const da = new Set(S.depot().map((b) => b.accountId));
+    const liste = S.accounts().filter((a) => da.has(a.id));
+    const fest = (a) => FARBEN.indexOf(a.kennung || a.name);
+    const rest = liste.filter((a) => fest(a) < 0).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    return liste.map((a) => ({ id: a.id, name: a.name, farbe: Math.min(8, (fest(a) < 0 ? FARBEN.length + rest.indexOf(a) : fest(a)) + 1) })).sort((a, b) => a.farbe - b.farbe);
+  }
+  const punkt = (d) => `<span class="dp-punkt dp-farbe-${d.farbe}"></span>`;
   const zeile = (name, wert, klasse = '') => `<tr><th scope="row">${name}</th><td class="${klasse}">${wert}</td></tr>`;
   const klapp = (key) => `data-dp-offen="${esc(key)}" ${offen.has(key) ? 'open' : ''}`;
   const depotKonto = () => S.accounts().find((a) => a.kennung === T.KENNUNG);
@@ -24,12 +38,16 @@ window.DepotAnsicht = function (h) {
 
   // ---------- Seite ----------
   function html() {
-    const buchungen = S.depot();
-    if (!buchungen.length) {
+    const alle = S.depot();
+    if (!alle.length) {
       return `<h1>Depot</h1>
-        <p>Hier siehst du deine Wertpapiere bei Trade Republic mit Stückzahl, Einstand, Gewinnen und Dividenden. Das Konto dazu steht mit Käufen, Zinsen und Kartenzahlungen unter „Umsätze“.</p>
+        <p>Hier siehst du deine Wertpapiere mit Stückzahl, Einstand, Gewinnen und Dividenden. Den Anfang macht Trade Republic: Das Konto dazu steht mit Käufen, Zinsen und Kartenzahlungen unter „Umsätze“.</p>
         ${anleitung}${importKnopf('btn-primary btn-breit')}`;
     }
+    const konten = depots();
+    if (!konten.some((k) => k.id === gewaehlt)) gewaehlt = '';
+    const konto = konten.find((k) => k.id === gewaehlt);
+    const buchungen = konto ? alle.filter((b) => b.accountId === gewaehlt) : alle;
     const d = D.rechnen(buchungen);
     const summe = (liste, k) => liste.reduce((s, x) => s + x[k], 0);
     const einstand = summe(d.bestand, 'einstand');
@@ -37,31 +55,105 @@ window.DepotAnsicht = function (h) {
     const stand = buchungen.reduce((a, b) => (b.date > a ? b.date : a), '');
     return `<h1>Depot</h1>
       ${doppeltHinweis()}
-      <section class="verlauf kr-karte">
-        <p class="muted small">Einstand · ${anzahl(d.bestand.length, 'Wertpapier', 'Wertpapiere')}</p>
-        <p class="kr-gross">${money(einstand)}</p>
+      <section class="verlauf kr-karte" aria-label="Einstand im Verlauf">
+        ${grafik(konten, konto, konto ? D.rechnen(alle).verlauf : d.verlauf)}
         <table class="zeitraum-werte"><tbody>
           ${zeile('Gewinne aus Verkäufen', money(gewinn), farbe(gewinn))}
           ${zeile('Dividenden nach Steuern', money(ertraege), farbe(ertraege))}
         </tbody></table>
-        <p class="muted small">Letzte Buchung im Depot: ${esc(dateDE(stand))}. Den heutigen Wert zeigt die App noch nicht, dafür fehlen ihr die Kurse.</p>
+        <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Der heutige Wert fehlt, weil die App noch keine Kurse hat. Letzte Buchung: ${esc(dateDE(stand))}.</p>
       </section>
-      <h2>Bestand</h2>
-      ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
-      <h2>Nach Jahren</h2>
+      <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
+      ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${jahre(d.jahre)}
-      ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0)).join('')}</ul></details>` : ''}
+      ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten)).join('')}</ul></details>` : ''}
       <details class="hilfe" ${klapp('import')}><summary>Neue Buchungen importieren</summary>${anleitung}${importKnopf()}</details>
-      <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gilt die Bescheinigung von Trade Republic.</p>
-      <button class="btn btn-danger" type="button" data-dp="entfernen">Trade Republic aus der App entfernen</button>`;
+      <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gelten die Bescheinigungen der Banken.</p>
+      ${depotKonto() && (!konto || konto.id === depotKonto().id) ? '<button class="btn btn-danger" type="button" data-dp="entfernen">Trade Republic aus der App entfernen</button>' : ''}`;
   }
 
-  function papier(p, einstand) {
+  // ---------- Grafik ----------
+  // Einstand am Monatsende, bei allen Depots übereinander. Darunter Regler und je Depot eine Zeile, die Legende und Auswahl zugleich ist.
+  function grafik(konten, konto, verlauf) {
+    const heute = Z.heute();
+    const gezeigt = konto ? [konto] : konten;
+    const erster = gezeigt.map((k) => verlauf.get(k.id)[0].tag.slice(0, 7)).sort()[0];
+    const monate = [Z.plus(erster, -1)];
+    while (monate[monate.length - 1] < heute.slice(0, 7)) monate.push(Z.plus(monate[monate.length - 1], 1));
+    const tage = monate.map((m) => { const ende = `${m}-${Z.tageIm(m)}`; return ende < heute ? ende : heute; });
+    const n = Math.max(1, tage.length - 1);
+    const werte = new Map(konten.map((k) => [k.id, tage.map((t) => D.einstandAm(verlauf.get(k.id), t))]));
+    const summen = tage.map((_, i) => gezeigt.reduce((s, k) => s + werte.get(k.id)[i], 0));
+    const skala = Z.skala(Math.max(1, ...summen));
+    const max = skala[skala.length - 1];
+    const x = (i) => ((i / n) * 100).toFixed(2);
+    const y = (v) => (100 - (v / max) * 100).toFixed(2);
+    // Eine Stufe je Monat mit dem Stand an seinem Ende, damit auch der laufende Monat zu sehen ist.
+    const unten = tage.map(() => 0);
+    const flaechen = gezeigt.map((k) => {
+      const oben = unten.map((v, i) => v + werte.get(k.id)[i]);
+      const hin = oben.map((v, i) => (i ? `V${y(v)}H${x(i)}` : `M0 ${y(v)}`)).join('');
+      const grund = `${unten.slice(1).map((v, i) => `V${y(v)}H${x(i)}`).reverse().join('')}Z`;
+      oben.forEach((v, i) => { unten[i] = v; });
+      return `<path class="dp-farbe-${k.farbe}" d="${hin}${grund}"/>`;
+    });
+    const jahre = [];
+    const schritt = [1, 2, 5, 10].find((s) => n / 12 / s <= 6) || 20;
+    monate.forEach((m, i) => { if (m.endsWith('-01') && Number(m.slice(0, 4)) % schritt === 0 && i < n * 0.95) jahre.push([m.slice(0, 4), i]); });
+    bild = { konten, konto, tage, werte, summen, max, n };
+    const s = stelle();
+    return `<p class="muted small" id="dp-titel">${s.titel}</p>
+        <p class="kr-gross" id="dp-summe">${money(s.summe)}</p>
+        <div class="kr-diagramm" aria-hidden="true">
+          <div class="v-achse kr-hoch">${skala.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${((w / max) * 100).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
+          <div class="v-kurve kr-hoch"><svg class="dp-flaechen" viewBox="0 0 100 100" preserveAspectRatio="none">${flaechen.join('')}</svg><span class="kr-zeiger" data-stil="left:${x(s.i)}%"></span></div>
+          <div class="kr-jahre">${jahre.map(([j, i]) => `<span data-stil="left:${x(i)}%">${j}</span>`).join('')}</div>
+        </div>
+        <label class="kr-regler"><span class="nur-vorlesen">Monat wählen</span><input type="range" id="dp-regler" min="0" max="${tage.length - 1}" value="${s.i}" aria-valuetext="${esc(s.lesen)}"></label>
+        ${konten.length > 1 ? `<div class="dp-depots" role="group" aria-label="Depot wählen">${konten.map((k) => `<button type="button" data-dp="waehlen" data-id="${esc(k.id)}" aria-pressed="${k.id === gewaehlt}">${punkt(k)}<span class="dp-name">${esc(k.name)}</span><span class="muted small" data-dp-anteil="${esc(k.id)}">${s.anteil(k)}</span><b data-dp-wert="${esc(k.id)}">${money0(s.wert(k))}</b></button>`).join('')}</div>
+        <p class="muted small">${konto ? `Nur ${esc(konto.name)}. <button class="link link-edit" type="button" data-dp="waehlen" data-id="">Alle Depots zeigen</button>` : 'Tippe ein Depot an, um nur dieses zu sehen.'}</p>` : ''}`;
+  }
+
+  function stelle() {
+    const { konten, konto, tage, werte, summen } = bild;
+    const i = monat === null ? tage.length - 1 : Math.min(monat, tage.length - 1);
+    const alle = konten.reduce((s, k) => s + werte.get(k.id)[i], 0);
+    const wann = i === tage.length - 1 ? 'heute' : `am ${dateDE(tage[i])}`;
+    return {
+      i, summe: summen[i],
+      titel: `Einstand ${wann}${konto ? ` · ${esc(konto.name)}` : konten.length > 1 ? ' · alle Depots' : ''}`,
+      lesen: `${wann}: ${money0(summen[i])}`,
+      wert: (k) => werte.get(k.id)[i],
+      anteil: (k) => (alle ? `${Math.round((werte.get(k.id)[i] / alle) * 100)} %` : '')
+    };
+  }
+
+  function eingabe(regler) {
+    monat = Number(regler.value) === bild.tage.length - 1 ? null : Number(regler.value);
+    const s = stelle();
+    const karte = regler.closest('section');
+    regler.setAttribute('aria-valuetext', s.lesen);
+    karte.querySelector('#dp-titel').innerHTML = s.titel;
+    karte.querySelector('#dp-summe').textContent = money(s.summe);
+    karte.querySelector('.kr-zeiger').style.left = `${(s.i / bild.n) * 100}%`;
+    for (const k of bild.konten) {
+      const wert = karte.querySelector(`[data-dp-wert="${CSS.escape(k.id)}"]`);
+      if (!wert) continue;
+      wert.textContent = money0(s.wert(k));
+      karte.querySelector(`[data-dp-anteil="${CSS.escape(k.id)}"]`).textContent = s.anteil(k);
+    }
+  }
+
+  function papier(p, einstand, konten) {
+    const depot = konten.length > 1 && !gewaehlt && konten.find((k) => k.id === p.accountId);
     const da = p.stueck > 1e-9;
     const anteil = einstand > 0 ? `${Math.round((p.einstand / einstand) * 100)} %` : '';
     const art = KLASSEN[p.klasse] || '';
     return `<li><details class="dp-papier" ${klapp(p.key)}><summary>
         <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(da ? p.einstand : p.gewinn)}</span></span>
+        ${da && einstand > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${((p.einstand / einstand) * 100).toFixed(2)}%"></span></span>` : ''}
+        ${depot ? `<span class="tx-sub"><span>${esc(depot.name)}</span></span>` : ''}
         <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Ø ${money(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
       </summary>
       <div class="dp-inhalt">
@@ -161,6 +253,15 @@ window.DepotAnsicht = function (h) {
   }
 
   function klick(el) {
+    if (el.dataset.dp === 'waehlen') {
+      const y = window.scrollY;
+      const { id } = el.dataset;
+      gewaehlt = id === gewaehlt ? '' : id;
+      monat = null; // jedes Depot beginnt woanders
+      render();
+      stehenBleiben(y);
+      if (id) document.querySelector(`[data-dp=waehlen][data-id="${CSS.escape(id)}"]`).focus({ preventScroll: true });
+    }
     if (el.dataset.dp === 'entfernen') entfernen();
     if (el.dataset.dp === 'aendern') {
       const [art, ...rest] = el.dataset.ziel.split(':');
@@ -169,5 +270,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, importieren, klick, umschalten, vergessen: () => offen.clear() };
+  return { html, importieren, klick, eingabe, umschalten, vergessen: () => { offen.clear(); gewaehlt = ''; monat = bild = null; } };
 };

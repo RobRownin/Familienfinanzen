@@ -777,7 +777,7 @@
   }
 
   // ---------- Kontostand ----------
-  const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash');
+  const bankkonten = () => S.accounts().filter((k) => k.type !== 'cash' && k.type !== 'depot');
   // Alle Verläufe reichen bis zum ersten Umsatz oder Stand irgendeines Bankkontos zurück.
   function mitStand(txs) {
     const konten = bankkonten();
@@ -1204,7 +1204,7 @@
 
   const amazon = window.AmazonAnsicht({ S, esc, money, dateDE, dialog, toast, katErste: (regel) => katErste(regel) });
 
-  const depot = window.DepotAnsicht({ S, esc, money, money0, dateDE, dialog, tun, toast, editRule: (id) => editRule(id), editTx: (id) => editTx(id) });
+  const depot = window.DepotAnsicht({ S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule: (id) => editRule(id), editTx: (id) => editTx(id) });
 
   // Erkennt selbst, von wem die Datei ist.
   function dateiImport(file) {
@@ -1326,7 +1326,10 @@
     if (e.target.id === 'ausw-konto' || e.target.id === 'ausw-zeitraum') auswertungWaehlen(e.target);
   });
 
-  $view.addEventListener('input', (e) => { if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target); });
+  $view.addEventListener('input', (e) => {
+    if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target);
+    if (e.target.id === 'dp-regler') depot.eingabe(e.target);
+  });
 
   // Mit der Maus reicht es, über einen Monat im Diagramm zu fahren.
   $view.addEventListener('pointerover', (e) => {

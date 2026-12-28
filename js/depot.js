@@ -112,6 +112,41 @@ window.Depot = (function () {
     return Math.max(0, cent(wert) / 100);
   }
 
+  // Ergebnis, wenn so viele Stücke verkauft werden, die ältesten zuerst. steuerfrei: Teilfreistellung in Prozent.
+  // null, wenn der Einstand dieser Stücke nicht vollständig bekannt ist.
+  function verkauf(posten, stueck, { kurs, gebuehr, steuerfrei }) {
+    let offen = stueck, einstand = 0;
+    for (const x of posten) {
+      if (offen <= NICHTS) break;
+      if (x.kosten === null) return null;
+      const teil = Math.min(1, offen / x.stueck);
+      einstand += x.kosten * teil;
+      offen -= x.stueck * teil;
+    }
+    const gewinn = stueck * kurs - gebuehr - einstand;
+    return { stueck, erloes: stueck * kurs - gebuehr, einstand, gewinn, zaehlt: gewinn * (1 - steuerfrei / 100) };
+  }
+
+  // Wie viele Stücke sich verkaufen lassen, bis der steuerpflichtige Gewinn den Betrag „frei“ erreicht. Reicht der Bestand
+  // dafür nicht, sind es die mit dem höchsten Gewinn (alles: true). null bei unbekanntem Einstand, stueck 0 ohne Gewinn.
+  function fuerFreibetrag(posten, frei, angaben) {
+    const ziel = frei / (1 - angaben.steuerfrei / 100);
+    let gewinn = -angaben.gebuehr, stueck = 0;
+    let beste = { stueck: 0, gewinn: 0 };
+    for (const x of posten) {
+      if (x.kosten === null) return null;
+      const jeStueck = angaben.kurs - x.kosten / x.stueck;
+      if (jeStueck > 0 && gewinn + jeStueck * x.stueck >= ziel) {
+        const genau = stueck + (ziel - gewinn) / jeStueck;
+        return { ...verkauf(posten, Math.floor(genau * 10000 + 1e-6) / 10000, angaben), alles: false };
+      }
+      gewinn += jeStueck * x.stueck;
+      stueck += x.stueck;
+      if (gewinn > beste.gewinn) beste = { stueck, gewinn };
+    }
+    return { ...verkauf(posten, beste.stueck, angaben), alles: true };
+  }
+
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die
   // Käufe einzeln dastehen, zählt dieses Geld sonst doppelt. Zusammen gehören gleicher Betrag und fast gleicher Tag.
   function doppelt(umsaetze, kontoId) {
@@ -138,5 +173,5 @@ window.Depot = (function () {
     return treffer;
   }
 
-  return { rechnen, einstandAm, doppelt };
+  return { rechnen, einstandAm, verkauf, fuerFreibetrag, doppelt };
 })();

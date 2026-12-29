@@ -76,7 +76,7 @@ window.DepotAnsicht = function (h) {
       ${d.bestand.length > 1 ? sortierWahl() : ''}
       ${d.bestand.length ? `<ul class="tx-list">${geordnet(d.bestand, kurse).map((p) => papier(p, gesamt, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
       <h2>Freibetrag</h2>
-      ${freibetrag.html(konten)}
+      ${freibetrag.html(konten, klapp)}
       ${rechner(d.bestand, konten)}
       <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${jahre(d.jahre)}
@@ -439,7 +439,6 @@ window.DepotAnsicht = function (h) {
 
   // ---------- Freibetrag ----------
   // Teilfreistellung für Privatanleger nach § 20 InvStG
-  const ARTEN = [['0', 'Aktie (nichts steuerfrei)'], ['30', 'Aktienfonds / Aktien-ETF (30 % steuerfrei)'], ['15', 'Mischfonds (15 % steuerfrei)'], ['60', 'Immobilienfonds (60 % steuerfrei)'], ['80', 'Immobilienfonds Ausland (80 % steuerfrei)'], ['0 ', 'Anderer Fonds, z. B. Anleihen (nichts steuerfrei)']];
   const zahl = (t) => window.Verbrauch.zahl(t); // „98.50“ und „98,50“ sind dasselbe
   const euro = (t) => window.Verbrauch.zahl(t, true); // „1.000“ sind Euro
 
@@ -455,7 +454,7 @@ window.DepotAnsicht = function (h) {
     return `<details class="filter dp-rechner" ${klapp('frei')}><summary>Was kann ich dafür verkaufen?</summary><div class="vb-innen">
         <p class="muted small">Wie viel kannst du verkaufen, ohne dass Steuern anfallen? Hier wird nichts gespeichert und nichts verkauft.</p>
         <label>Wertpapier<select id="dp-frei-papier" data-dp-frei="papier"><option value="">Bitte wählen…</option>${liste.map((x) => `<option value="${esc(x.key)}" ${x === p ? 'selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>
-        ${p && p.klasse === 'FUND' ? `<label>Art des Fonds<select id="dp-frei-art" data-dp-frei="art"><option value="">Bitte wählen…</option>${ARTEN.slice(1).map(([w, text]) => `<option value="${w}" ${w === frei.art ? 'selected' : ''}>${text}</option>`).join('')}</select></label>` : ''}
+        ${p && p.klasse === 'FUND' ? `<label>Art des Fonds<select id="dp-frei-art" data-dp-frei="art"><option value="">Bitte wählen…</option>${window.Freibetrag.FONDSARTEN.map(([w, text]) => `<option value="${w}" ${w === frei.art ? 'selected' : ''}>${text}</option>`).join('')}</select></label>` : ''}
         ${feld('betrag', `Freistellungsauftrag bei ${esc(bank)}: noch frei (€)`, 'placeholder="z. B. 300"')}
         <div class="vb-paar">${feld('kurs', 'Aktueller Kurs (€)', 'placeholder="z. B. 98,50"')}${feld('gebuehr', 'Gebühr je Verkauf (€)', '')}</div>
         <div id="dp-ergebnis" role="status">${ergebnis(p)}</div></div></details>`;
@@ -496,7 +495,7 @@ window.DepotAnsicht = function (h) {
     if (k === 'papier') {
       const neu = D.rechnen(S.depot()).bestand.find((x) => x.key === el.value);
       const w = neu && D.bewerten(neu, S.kurse());
-      Object.assign(frei, { kurs: w ? String(w.kurs).replace('.', ',') : '', art: '', betrag: (neu && freibetrag.fuerKonto(neu.accountId)) || '' }); // gehören zum vorigen Wertpapier und seiner Bank
+      Object.assign(frei, { kurs: w ? String(w.kurs).replace('.', ',') : '', art: neu ? freibetrag.fondsart(D.kursId(neu)) : '', betrag: (neu && freibetrag.fuerKonto(neu.accountId)) || '' }); // gehören zum vorigen Wertpapier und seiner Bank
       offen.add('frei'); // 'toggle' kommt erst nach dem Aufklappen
       const y = window.scrollY;
       render();
@@ -583,7 +582,7 @@ window.DepotAnsicht = function (h) {
 
   async function freibetragKlick(el) {
     if (el.dataset.fb === 'pausch') { await freibetrag.pauschbetrag(); return; }
-    if (!await freibetrag.bearbeiten(el.dataset.id || null, depots())) return;
+    if (!await (el.dataset.fb === 'fonds' ? freibetrag.fondsFestlegen() : freibetrag.bearbeiten(el.dataset.id || null, depots()))) return;
     // Der Rechner arbeitet mit dem neuen Rest weiter.
     const p = D.rechnen(S.depot()).bestand.find((x) => x.key === frei.papier);
     if (!p) return;

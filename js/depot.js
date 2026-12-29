@@ -102,14 +102,16 @@ window.Depot = (function () {
       if (!jahre.has(j)) jahre.set(j, { jahr: j, gekauft: 0, verkauft: 0, gewinn: 0, ertraege: 0 });
       return jahre.get(j);
     };
+    const fuerSteuer = []; // Gewinne, Verluste und Erträge vor Steuern, betrag null: unbekannt. Siehe freibetrag.js
     for (const b of zusammengefasst(buchungen)) {
       const key = `${b.accountId}|${b.isin}`;
       if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [], ausgebucht: [] });
       const p = papiere.get(key);
       if (b.name) p.name = b.name;
       if (b.klasse) p.klasse = b.klasse;
-      const gewinn = (v) => { p.gewinn += v; jahr(b).gewinn += v; };
-      const ohneGewinn = () => p.hinweise.add('Ein Verkauf zählt nicht im Gewinn, weil sein Einstand nicht bekannt ist.');
+      const steuerlich = (art, betrag) => fuerSteuer.push({ accountId: b.accountId, id: b.isin || p.name, name: p.name, klasse: p.klasse, date: b.date, art, betrag });
+      const gewinn = (v) => { p.gewinn += v; jahr(b).gewinn += v; steuerlich('verkauf', v); };
+      const ohneGewinn = () => { steuerlich('verkauf', null); p.hinweise.add('Ein Verkauf zählt nicht im Gewinn, weil sein Einstand nicht bekannt ist.'); };
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
       const kostenJetzt = () => [...papiere.values()].reduce((s, q) => s + (q.accountId === b.accountId ? q.posten.reduce((t, x) => t + (x.kosten || 0), 0) : 0), 0);
       const vorher = kostenJetzt();
@@ -126,6 +128,7 @@ window.Depot = (function () {
       } else if (b.typ === 'ertrag') {
         const netto = b.betrag + b.gebuehr + b.steuer;
         p.ertraege += netto;
+        steuerlich('ertrag', b.betrag);
         jahr(b).ertraege += netto;
       } else if (b.typ === 'erloes') {
         jahr(b).verkauft += b.betrag + b.gebuehr;
@@ -176,6 +179,7 @@ window.Depot = (function () {
     });
     return {
       verlauf,
+      fuerSteuer,
       bestand: alle.filter((p) => p.stueck > NICHTS).sort((a, b) => b.einstand - a.einstand || a.name.localeCompare(b.name, 'de')),
       frueher: alle.filter((p) => p.stueck <= NICHTS).sort((a, b) => (a.buchungen[0].date < b.buchungen[0].date ? 1 : -1)),
       jahre: [...jahre.values()].sort((a, b) => (a.jahr < b.jahr ? 1 : -1))

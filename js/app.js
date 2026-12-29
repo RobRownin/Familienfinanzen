@@ -816,7 +816,7 @@
     const kachel = (titel, liste) => (liste.length ? `<section class="bilanz kachel kachel-${titel.toLowerCase()}" aria-label="${titel}"><h2 class="kachel-kopf">${titel}${liste.length > 1 && liste.some((x) => x.wert !== null) ? `<span>${summe(liste)}</span>` : ''}</h2>${liste.map((x) => x.html).join('')}</section>` : '');
     if (!konten.length && !depots.length) return '';
     return `<div class="bestaende">${kachel('Konten', konten)}${kachel('Depots', depots)}</div>
-        ${konten.length && depots.some((x) => x.wert !== null) ? `<p class="bestand-summe"><span>Konten und Depots zusammen</span><b>${summe([...konten, ...depots])}</b></p>` : ''}`;
+        ${konten.length && depots.some((x) => x.wert !== null) ? `<div class="bilanz bestand-summe"><div class="bilanz-zeile"><b>Konten und Depots zusammen</b><span class="bilanz-wert">${summe([...konten, ...depots])}</span></div></div>` : ''}`;
   }
 
   // Stände von Tag zu Tag in diesen Monaten. Der erste Wert ist der Stand davor.

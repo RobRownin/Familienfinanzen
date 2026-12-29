@@ -241,7 +241,7 @@ label > input, label > select, label > textarea { margin-top: 4px; color: var(--
 .liste-kopf h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .liste-kopf .link { flex: none; }
 
-.bilanz { --fix: var(--accent); --flexibel: color-mix(in srgb, var(--accent) 38%, var(--surface)); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.bilanz { --fix: var(--neg); --flexibel: color-mix(in srgb, var(--neg) 42%, var(--surface)); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .wisch-feld { touch-action: pan-y pinch-zoom; } /* waagerecht wischen wechselt den Monat oder Zeitraum */
 .bilanz-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; }
 button.bilanz-zeile { cursor: pointer; }
@@ -260,6 +260,8 @@ button.bilanz-zeile { cursor: pointer; }
 .teil { min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .teil > span { display: block; }
 .teil .teil-name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.teil .teil-name, .teil-wert { color: var(--neg); }
+.bilanz-ausgaben .active { background: color-mix(in srgb, var(--neg) 14%, var(--surface)); }
 .teil-punkt { flex: none; width: 9px; height: 9px; border-radius: 3px; }
 .teil-prozent { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
 .teil-wert { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -496,7 +498,7 @@ button.bilanz-zeile { cursor: pointer; }
 .kachel-kopf > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bestaende { display: grid; gap: 10px; margin-top: 10px; }
 .bestaende .bilanz-stand > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.bestand-summe { display: flex; justify-content: space-between; gap: 12px; margin: 10px 16px; }
+.bestand-summe { margin: 10px 0; border-color: color-mix(in srgb, var(--accent) 45%, var(--surface)); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
 @media (min-width: 720px) { .bestaende { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } }
 @media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
 #kontostand, #kontostand > * + * { margin-top: 10px; }

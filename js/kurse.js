@@ -8,7 +8,7 @@ window.Kurse = (function () {
   // Kryptowerte heißen bei EODHD anders als bei der Bank und haben nur Kurse in Dollar.
   const KRYPTO = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL', XRP: 'XRP', Cardano: 'ADA', Litecoin: 'LTC', 'Bitcoin Cash': 'BCH', Dogecoin: 'DOGE', Chainlink: 'LINK', Avalanche: 'AVAX', Stellar: 'XLM', Aave: 'AAVE',
     Tron: 'TRX', BNB: 'BNB', Polkadot: 'DOT', Cosmos: 'ATOM', Near: 'NEAR', Algorand: 'ALGO', VeChain: 'VET', Hedera: 'HBAR', 'Internet Computer': 'ICP', Filecoin: 'FIL', Tezos: 'XTZ', 'Ethereum Classic': 'ETC', Monero: 'XMR', Zcash: 'ZEC', 'Shiba Inu': 'SHIB', Pepe: 'PEPE',
-    Polygon: 'POL', Jupiter: 'JUP', Uniswap: 'UNI', Arbitrum: 'ARB', Optimism: 'OP', Toncoin: 'TON', Sui: 'SUI', Aptos: 'APT', Hyperliquid: 'HYPE', Bittensor: 'TAO', Render: 'RENDER', Ondo: 'ONDO', Injective: 'INJ', Ethena: 'ENA', Cronos: 'CRO', Kaspa: 'KAS', Quant: 'QNT',
+    Polygon: 'POL', Jupiter: 'JUP', Uniswap: 'UNI', Arbitrum: 'ARB', Optimism: 'OP', Toncoin: 'TON', Sui: 'SUI', Aptos: 'APT', Hyperliquid: 'HYPE', Bittensor: 'TAO', Render: 'RENDER', Ondo: 'ONDO', Injective: 'INJ', Ethena: 'ENA', Cronos: 'CRO', Kaspa: 'KAS', Quant: 'QNT', Radix: 'XRD',
     'USD Coin': 'USDC', Tether: 'USDT', Dai: 'DAI' };
   // Bei EODHD tragen manche eine Nummer, ohne sie gibt es keinen Kurs oder den eines anderen Coins (JUP, ARB).
   // Alle ab Tron am 2026-12-29 auf eodhd.com/financial-summary/…-USD.CC geprüft.

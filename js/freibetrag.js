@@ -7,6 +7,15 @@
 window.Freibetrag = (function () {
   // Teilfreistellung in Prozent, § 20 InvStG (https://www.gesetze-im-internet.de/invstg_2018/__20.html)
   const FONDSARTEN = [['30', 'Aktienfonds / Aktien-ETF (30 % steuerfrei)'], ['15', 'Mischfonds (15 % steuerfrei)'], ['60', 'Immobilienfonds (60 % steuerfrei)'], ['80', 'Immobilienfonds Ausland (80 % steuerfrei)'], ['0', 'Anderer Fonds, z. B. Anleihen (nichts steuerfrei)']];
+  // Vorschlag für die Art eines Fonds nach dem Namen, '' wenn der Name es nicht eindeutig sagt. Gilt erst, wenn er bestätigt ist.
+  // Bei Immobilien, Mischfonds und gehebelten Fonds kommt es auf den einzelnen Fonds an, dort gibt es keinen.
+  const UNKLAR = /immobilien|real estate|property|\breits?\b|multi.?asset|life ?strategy|portfolio|balanced|misch|\bmix\b|strategie|short|inverse|leverage|\b[23]x\b|bitcoin|crypto|krypto|miner|mining|producer/i;
+  const OHNE_AKTIEN = /bond|anleihe|renten|treasur|\bgilts?\b|\bgov(t|ies?|ernment)?\b|staatsanl|\bcorp(orate)?\b|aggregate|fixed income|high yield|fallen angel|overnight|money market|geldmarkt|\bestr\b|€str|\bgold\b|commodit|rohstoff/i;
+  const AKTIEN = /aktie|equit|\bstocks?\b|\bmsci\b|\bftse\b|s&p ?500|stoxx|\b(tec|[mst])?dax\b|nasdaq|dow jones|nikkei|russell|dividend|infrastructure|\b(world|welt)\b|small.?cap|mid.?cap|large.?cap/i;
+  function vorschlag(name) {
+    if (UNKLAR.test(name)) return '';
+    return OHNE_AKTIEN.test(name) ? '0' : AKTIEN.test(name) ? '30' : '';
+  }
   const istFonds = (x) => x.klasse === 'FUND' || x.klasse === 'PRIVATE_FUND';
   const cent = (v) => Math.round(v * 100) / 100 + 0;
 
@@ -58,5 +67,5 @@ window.Freibetrag = (function () {
     return { banken, pausch, fondsart, auftrag: summe('auftrag'), verbraucht: summe('verbraucht'), frei: summe('frei') };
   }
 
-  return { FONDSARTEN, istFonds, zinsen, rechne, imJahr, uebersicht };
+  return { FONDSARTEN, vorschlag, istFonds, zinsen, rechne, imJahr, uebersicht };
 })();

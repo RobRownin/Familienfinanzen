@@ -15,6 +15,13 @@ window.Kurse = (function () {
     return paar ? paar[1] : null;
   }
 
+  // Einheitlicher Name für einen von Hand eingetragenen Coin, „btc“ und „bitcoin“ werden „Bitcoin“. Andere bleiben, wie sie sind.
+  function muenzName(text) {
+    const t = text.trim();
+    const paar = Object.entries(KRYPTO).find(([name, k]) => [name.toLowerCase(), k.toLowerCase()].includes(t.toLowerCase()));
+    return paar ? paar[0] : t;
+  }
+
   // Womit EODHD gefragt wird, null ohne automatischen Kurs. Bei Anleihen ist unklar, ob er in Prozent kommt.
   function frage(p) {
     const k = muenze(p);
@@ -81,5 +88,5 @@ window.Kurse = (function () {
     return ergebnis;
   }
 
-  return { abrufbar, auswahl, besterKurs, neue };
+  return { MUENZEN: Object.keys(KRYPTO), muenzName, abrufbar, auswahl, besterKurs, neue };
 })();

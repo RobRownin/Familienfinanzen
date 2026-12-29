@@ -36,6 +36,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - „Depot“: Bekommt eine Aktie eine neue ISIN, wandert ihr Einstand mit. Nach einer Abspaltung trägt man den Einstand der neuen Stücke von Hand ein („Einstand eintragen“), er wird beim alten Wertpapier abgezogen
 - „Depot“, „Kurse eintragen“: letzter Kurs je Wertpapier von Hand, daraus heutiger Wert und Gewinn. Gespeichert als verschlüsselte Eintragsart „kurse“
 - „Depot“, automatische Kurse (freiwillig, eigener EODHD-Schlüssel): einmal am Tag Schlusskurse über die Supabase-Funktion `supabase/functions/kurse`, weil EODHD keinen Abruf aus dem Browser erlaubt. Kurse in fremder Währung rechnet die App mit dem Referenzkurs der EZB um. Sie ist nur für Mitglieder nutzbar und speichert nichts. ISINs und Schlüssel gehen dabei unverschlüsselt durch Supabase, Stückzahlen und Beträge nie
+- „Depot“, „Krypto“: Bestand von Wallets über die öffentliche Adresse (Solana, Ethereum, Polygon und andere Netzwerke, die Zerion kennt) mit Wert in Euro, dazu Börsenbestände von Hand. Der Abruf braucht einen eigenen Zerion-Schlüssel und läuft über die Supabase-Funktion `supabase/functions/wallets`, beim Öffnen höchstens einmal in der Stunde. Sie ist nur für Mitglieder nutzbar und speichert nichts. Adressen, Bestand und Schlüssel gehen dabei unverschlüsselt durch Supabase. Staking und DeFi fehlen. Eintragsart „wallet“
 - „Depot“, „Freibetrag“: Freistellungsauftrag und Verbrauch je Bank und Jahr, eingetragen von Hand (Eintragsart „freibetrag“)
 - „Depot“, „Was kann ich dafür verkaufen?“: rechnet aus dem freien Rest des Freistellungsauftrags, dem Kurs (von Hand) und den echten Käufen (FIFO), wie viele Stücke einer Aktie oder eines Fonds sich ohne Steuern verkaufen lassen. Teilfreistellung nach § 20 InvStG. Nichts davon wird gespeichert
 - Umsätze haben ein freiwilliges Feld „Artikel“. Es steht als Überschrift in der Liste, wenn kein eigener Text da ist, und lässt sich suchen. In der Auswertung zählt weiter der Händler
@@ -76,6 +77,8 @@ js/trade-republic.js  Transaktionsexport von Trade Republic lesen
 js/scalable.js        Transaktionen von Scalable Capital lesen
 js/depot.js           Bestand, Einstand und Gewinne aus den Depot-Buchungen, doppelt gezählte Überweisungen
 js/depot-ansicht.js   Seite „Depot“ und Import-Fenster dazu
+js/krypto.js          Wallets und Börsenbestände: Adressen prüfen, Werte
+js/krypto-ansicht.js  Abschnitt „Krypto“ und Formulare dazu
 js/tresor.js          Verschlüsselung im Browser
 js/offenhalten.js     Tresor beim Neuladen offen halten (bis zur automatischen Sperre)
 js/supabase.js        Login und Tabellenzugriff per fetch

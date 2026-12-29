@@ -723,3 +723,7 @@ textarea { resize: vertical; }
 .fb-banken button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .fb-banken button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .fb-wert { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.ky-neu { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ky-neu > .btn { flex: 1 1 150px; margin: 0; }
+.ky-kopf { margin: 4px 0 0; }
+.ky-reihe { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 8px; }

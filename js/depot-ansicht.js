@@ -117,20 +117,21 @@ window.DepotAnsicht = function (h) {
     const dienst = S.kursDienst();
     if (!dienst || laeuft) return;
     const { bestand } = D.rechnen(S.depot());
-    const isins = K.auswahl(bestand, S.kurse(), Z.heute());
+    const gefragt = K.auswahl(bestand, S.kurse(), Z.heute());
     meldung = '';
-    if (!isins.length) toast(bestand.some(K.abrufbar) ? 'Die Kurse sind schon aktuell.' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs.');
-    laeuft = isins.length > 0;
+    if (!gefragt.length) toast(bestand.some(K.abrufbar) ? 'Die Kurse sind schon aktuell.' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs.');
+    laeuft = gefragt.length > 0;
     neuZeichnen();
     if (!laeuft) return;
     try {
-      const { treffer, wechsel, fehler } = await window.Supa.kurse(dienst.schluessel, isins);
+      const { treffer, wechsel, fehler } = await window.Supa.kurse(dienst.schluessel, gefragt.map((g) => g.frage));
       if (S.zustand !== 'offen') return;
       await S.aktualisieren(); // vielleicht hat ein anderes Gerät inzwischen Kurse geholt
-      const neu = K.neue(treffer, wechsel, S.kurse());
+      const neu = K.neue(gefragt, treffer, wechsel, S.kurse());
       const ganz = !fehler;
-      const ohne = isins.filter((i) => !K.besterKurs(treffer[i] || [], wechsel)).map((i) => bestand.find((p) => p.isin === i).name);
       if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute() } : {});
+      // Wer den Kurs schon von Hand pflegt, braucht den Hinweis nicht.
+      const ohne = gefragt.filter((g) => !S.kurse()[g.id]).map((g) => g.name);
       meldung = { schluessel: 'EODHD hat den Zugangsschlüssel abgelehnt. Prüfe ihn unter „Zugang zu EODHD“.', limit: 'Die 20 Gratis-Abrufe für heute sind aufgebraucht. Morgen geht es weiter.', dienst: 'EODHD antwortet gerade nicht. Versuche es später noch einmal.' }[fehler]
         || (wechsel ? '' : 'Die EZB-Wechselkurse waren nicht erreichbar. Kurse in Dollar fehlen deshalb. Versuche es später noch einmal.')
         || (ohne.length ? `EODHD hat keinen brauchbaren Kurs für: ${ohne.join(', ')}. Trage ihn von Hand ein.` : '');
@@ -165,7 +166,7 @@ window.DepotAnsicht = function (h) {
         <li>Dort im Konto den „API Token“ kopieren.</li>
         <li>Hier einfügen und speichern.</li></ol>
       <label>Zugangsschlüssel (API Token)<input name="schluessel" type="password" autocomplete="off" value="${alt ? esc(alt.schluessel) : ''}" pattern="[A-Za-z0-9_.\\-]{5,100}" title="Nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich" required></label>
-      <p class="muted small">Die App holt einmal am Tag die letzten Schlusskurse, höchstens 20. EODHD erfährt dabei die ISINs, aber weder Stückzahlen noch Beträge. Der Abruf läuft über eure Supabase. Dort wird davon nichts gespeichert. Der Schlüssel liegt verschlüsselt bei euren Daten.</p>`, 'Speichern', [alt && ['weg', 'Abruf beenden', 'btn-danger']]);
+      <p class="muted small">Die App holt einmal am Tag die letzten Schlusskurse, höchstens 20. EODHD erfährt dabei die ISINs und Namen von Kryptowerten, aber weder Stückzahlen noch Beträge. Der Abruf läuft über eure Supabase. Dort wird davon nichts gespeichert. Der Schlüssel liegt verschlüsselt bei euren Daten.</p>`, 'Speichern', [alt && ['weg', 'Abruf beenden', 'btn-danger']]);
     if (!fd) return;
     const y = window.scrollY;
     await tun(null, async () => { await S.kurseSpeichern({}, { schluessel: fd === 'weg' ? '' : fd.get('schluessel').trim(), abruf: '' }); meldung = ''; });

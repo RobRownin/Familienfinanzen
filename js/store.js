@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot', kurse: 'kurse', freibetrag: 'freibetraege' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot', kurse: 'kurse', freibetrag: 'freibetraege', wallet: 'wallets' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [], kurse: [], freibetraege: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [], kurse: [], freibetraege: [], wallets: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -273,7 +273,7 @@ window.Store = (function () {
     },
     // Ausbuchungen, deren Hinweis bestätigt wurde, siehe p.ausgebucht in depot.js. Steht auch in diesem Eintrag.
     erledigt: () => [...new Set(data.kurse.flatMap((e) => e.erledigt || []))],
-    // null als Wert entfernt den Kurs. mehr: { schluessel, abruf, ohne, erledigt }
+    // null als Wert entfernt den Kurs. mehr: { schluessel, abruf, ohne, erledigt, zerion }
     async kurseSpeichern(neu, mehr = {}) {
       if (!data.kurse.length) { await anlegen('kurse', { werte: Object.fromEntries(Object.entries(neu).filter(([, k]) => k)), ...mehr }); return; }
       for (const e of [...data.kurse]) {
@@ -333,6 +333,19 @@ window.Store = (function () {
     async freibetragLoeschen(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.freibetraege = data.freibetraege.filter((f) => f.id !== id);
+    },
+
+    // Krypto-Wallets und Börsenbestände, siehe krypto.js. Der Schlüssel für Zerion steht im Eintrag mit den Kursen.
+    wallets: () => data.wallets,
+    walletDienst: () => (data.kurse.find((e) => e.zerion) || { zerion: '' }).zerion,
+    walletAnlegen: (w) => anlegen('wallet', w),
+    walletAendern: (id, werte) => {
+      if (!data.wallets.some((w) => w.id === id)) throw new Error('Diesen Eintrag gibt es nicht mehr.');
+      return aendern('wallet', id, werte);
+    },
+    async walletLoeschen(id) {
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.wallets = data.wallets.filter((w) => w.id !== id);
     },
 
     updateRule: (id, werte) => aendern('regel', id, werte),

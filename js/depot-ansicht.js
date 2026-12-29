@@ -36,6 +36,9 @@ window.DepotAnsicht = function (h) {
     return liste.map((a) => ({ id: a.id, name: a.name, farbe: Math.min(8, (fest(a) < 0 ? FARBEN.length + rest.indexOf(a) : fest(a)) + 1) })).sort((a, b) => a.farbe - b.farbe);
   }
   const punkt = (d) => `<span class="dp-punkt dp-farbe-${d.farbe}"></span>`;
+  const krypto = window.KryptoAnsicht({ ...h, kursText, klapp: (key) => klapp(key), neuZeichnen, kurseHolen: () => abrufen() });
+  // Alles, wofür es Kurse braucht: Wertpapiere und Coins auf Börsen
+  const mitKurs = () => [...D.rechnen(S.depot()).bestand, ...krypto.papiere()];
   const zeile = (name, wert, klasse = '') => `<tr><th scope="row">${name}</th><td class="${klasse}">${wert}</td></tr>`;
   const klapp = (key) => `data-dp-offen="${esc(key)}" ${offen.has(key) ? 'open' : ''}`;
   const kontoVon = (bank) => S.accounts().find((a) => a.kennung === bank.modul.KENNUNG);
@@ -60,7 +63,8 @@ window.DepotAnsicht = function (h) {
     if (!alle.length) {
       return `<h1>Depot</h1>
         <p>Hier siehst du deine Wertpapiere mit Stückzahl, Einstand, Gewinnen und Dividenden. Bisher gehen Trade Republic und Scalable Capital. Das Konto dazu steht mit Käufen, Zinsen und Überweisungen unter „Umsätze“.</p>
-        ${anleitung}${importKnopf('btn-primary btn-breit')}`;
+        ${anleitung}${importKnopf('btn-primary btn-breit')}
+        ${krypto.html()}`;
     }
     const konten = depots();
     if (!konten.some((k) => k.id === gewaehlt)) gewaehlt = '';
@@ -86,6 +90,7 @@ window.DepotAnsicht = function (h) {
       <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${d.bestand.length > 1 ? sortierWahl() : ''}
       ${d.bestand.length ? `<ul class="tx-list">${geordnet(d.bestand, kurse).map((p) => papier(p, gesamt, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      ${krypto.html()}
       <h2>Freibetrag</h2>
       ${freibetrag.html(konten, klapp)}
       ${rechner(d.bestand, konten)}
@@ -144,7 +149,7 @@ window.DepotAnsicht = function (h) {
       const eigene = bestand.filter((p) => p.accountId === d.id);
       const mit = eigene.map((p) => D.bewerten(p, kurse)).filter(Boolean);
       return { ...d, leer: !eigene.length, wert: mit.length ? mit.reduce((s, w) => s + w.wert, 0) : null, datum: mit.map((w) => w.datum).sort()[0] || '', ohne: eigene.length - mit.length };
-    }).filter((d) => !d.leer);
+    }).filter((d) => !d.leer).concat(krypto.werte());
   }
 
   const namen = (liste) => esc([...new Set(liste.map((p) => p.name))].join(', '));
@@ -174,7 +179,7 @@ window.DepotAnsicht = function (h) {
   async function abrufen() {
     const dienst = S.kursDienst();
     if (!dienst || laeuft) return;
-    const { bestand } = D.rechnen(S.depot());
+    const bestand = mitKurs();
     const gefragt = K.auswahl(bestand, S.kurse(), Z.heute());
     meldung = '';
     if (!gefragt.length) toast(bestand.some(K.abrufbar) ? 'Die Kurse sind schon aktuell.' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs.');
@@ -202,14 +207,20 @@ window.DepotAnsicht = function (h) {
   }
 
   // Einmal am Tag von selbst, wenn die Seite geöffnet wird. Nach einem Fehler erst wieder auf Knopfdruck.
-  function vonSelbst() {
+  // Erst die Kurse, dann die Wallets: Beides speichert und soll sich nicht in die Quere kommen.
+  async function vonSelbst() {
+    if (laeuft) return;
+    await kurseVonSelbst();
+    if (S.zustand === 'offen') await krypto.vonSelbst();
+  }
+  async function kurseVonSelbst() {
     const dienst = S.kursDienst();
-    if (!dienst || laeuft || versucht === Z.heute() || !S.depot().length) return;
+    if (!dienst || versucht === Z.heute() || !mitKurs().length) return;
     versucht = Z.heute();
     // Heute schon geholt: nur noch einmal, wenn ein Wertpapier dazukam, nach dem noch nicht gefragt wurde.
     const kurse = S.kurse();
-    if (dienst.abruf === versucht && !K.auswahl(D.rechnen(S.depot()).bestand, kurse, versucht).some((g) => !kurse[g.id] && !dienst.ohne.includes(g.id))) return;
-    abrufen();
+    if (dienst.abruf === versucht && !K.auswahl(mitKurs(), kurse, versucht).some((g) => !kurse[g.id] && !dienst.ohne.includes(g.id))) return;
+    await abrufen();
   }
 
   // Nur wenn die Seite noch zu sehen ist und kein Fenster offen ist, in dem gerade getippt wird
@@ -238,7 +249,7 @@ window.DepotAnsicht = function (h) {
   // Ein Feld je Wertpapier, auch wenn es in mehreren Depots liegt.
   async function kurseEintragen() {
     const kurse = S.kurse();
-    const liste = [...new Map(D.rechnen(S.depot()).bestand.map((p) => [D.kursId(p), p]))];
+    const liste = [...new Map(mitKurs().map((p) => [D.kursId(p), p]))];
     const zeigen = (k) => k.kurs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false });
     const alt = liste.map(([id]) => (kurse[id] ? zeigen(kurse[id]) : ''));
     const antwort = dialog('Kurse eintragen', `<p class="muted small">Kurs je Stück in Euro, zum Beispiel aus der App deiner Bank. Was du nicht änderst, behält sein Datum.</p>
@@ -637,6 +648,7 @@ window.DepotAnsicht = function (h) {
       stehenBleiben(y);
       if (id) document.querySelector(`[data-dp=waehlen][data-id="${CSS.escape(id)}"]`).focus({ preventScroll: true });
     }
+    krypto.klick(el.dataset.dp, el.dataset.id);
     if (el.dataset.dp === 'kurse') kurseEintragen();
     if (el.dataset.dp === 'abrufen') abrufen();
     if (el.dataset.dp === 'dienst') dienstEinrichten();
@@ -651,5 +663,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, erkennt: (text) => BANKEN.some((b) => b.erkennt(text)), werte, waehlen: (id) => { gewaehlt = id; monat = null; }, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
+  return { html, erkennt: (text) => BANKEN.some((b) => b.erkennt(text)), werte, waehlen: (id) => { gewaehlt = id; monat = null; }, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); krypto.vergessen(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

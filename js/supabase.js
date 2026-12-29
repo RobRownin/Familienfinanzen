@@ -1,5 +1,5 @@
 // Schmale Anbindung an Supabase (Login und Tabellen) per fetch, ohne fremde Bibliothek.
-// Sieht und verschickt nur verschlüsselte Einträge, einzige Ausnahme ist kurse().
+// Sieht und verschickt nur verschlüsselte Einträge, einzige Ausnahmen sind kurse() und wallets().
 window.Supa = (function () {
   const SESSION_KEY = 'ff.session.v1'; // nur Login-Token, nie das Finanz-Passwort
   let url = '', key = '';
@@ -83,8 +83,10 @@ window.Supa = (function () {
     },
     vergessen,
 
-    // Schlusskurse über supabase/functions/kurse, das einzige, was unverschlüsselt durch Supabase geht: ISINs, Kryptowerte und EODHD-Schlüssel
+    // Schlusskurse über supabase/functions/kurse, unverschlüsselt gehen dabei nur ISINs, Kryptowerte und EODHD-Schlüssel durch Supabase
     kurse: (schluessel, isins) => mitLogin('/functions/v1/kurse', { method: 'POST', body: JSON.stringify({ schluessel, isins }) }),
+    // Bestand öffentlicher Wallet-Adressen über supabase/functions/wallets, unverschlüsselt gehen Adressen, Bestand und Zerion-Schlüssel durch
+    wallets: (schluessel, adressen) => mitLogin('/functions/v1/wallets', { method: 'POST', body: JSON.stringify({ schluessel, adressen }) }),
 
     mitglieder: () => rest('mitglieder?select=user_id,name'),
     tresor: async () => (await rest('tresor?select=huellen,version'))[0] || null,

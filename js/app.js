@@ -809,7 +809,7 @@
       return { wert: v.am(tag), html: zeile(konto.name, `#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}`, `Stand ${esc(dateDE(tag))}${tag < v.belegtAb ? ', angenommen' : ''}`, v.am(tag)) };
     });
     const depots = (neuester ? depot.werte() : []).sort((a, b) => nachText.compare(a.name, b.name)).map((d) => {
-      const text = d.wert === null ? 'Kurse fehlen' : `Kurse vom ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
+      const text = d.wert === null ? (d.id === 'krypto' ? 'Bestand fehlt' : 'Kurse fehlen') : `${d.id === 'krypto' ? 'Stand' : 'Kurse vom'} ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
       return { wert: d.wert, html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
     });
     const summe = (liste) => money0(liste.reduce((s, x) => s + (x.wert || 0), 0));
@@ -2132,7 +2132,7 @@
     window.scrollTo(0, 0);
     // Mit Kachel geht es direkt zur Aufteilung nach Kategorien (darunter die Umsätze). Oben bleibt Platz für die feste Leiste.
     const kopf = artFilter && document.getElementById('kat-kopf');
-    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand'));
+    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand')) || (seite === '#/depot' && wert('konto') === 'krypto' && document.getElementById('krypto'));
     if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
     const nachher = rueck && reihe();
     if (nachher) window.scrollTo(0, nachher.getBoundingClientRect().top - rueck.oben);

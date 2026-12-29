@@ -500,6 +500,24 @@ button.bilanz-zeile { cursor: pointer; }
 .kachel-depots { --kachel: var(--dp-2); }
 .kachel-kopf { display: flex; justify-content: space-between; gap: 12px; margin: 0 -4px 4px; padding: 8px 16px; background: color-mix(in srgb, var(--kachel) 20%, var(--surface)); font-size: 15px; }
 .kachel-kopf > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Einstellungen: jeder Bereich als zuklappbare Kachel mit eigener Farbe und eigenem Symbol */
+.einst { padding: 0; }
+.einst-backup { --kachel: var(--dp-4); }
+.einst-kontostand { --kachel: var(--dp-1); }
+.einst-kategorien { --kachel: var(--dp-7); }
+.einst-regeln { --kachel: var(--dp-5); }
+.einst > summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px 10px 12px; background: color-mix(in srgb, var(--kachel) 20%, var(--surface)); cursor: pointer; list-style: none; }
+.einst > summary::-webkit-details-marker { display: none; }
+.einst > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 11px; }
+.einst > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 0; border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.einst[open] > summary::after { margin-top: 5px; transform: rotate(-135deg); }
+.einst-symbol { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--kachel) 30%, var(--surface)); color: color-mix(in srgb, var(--kachel) 50%, var(--text)); }
+.einst-symbol svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.einst-titel { flex: 1; min-width: 0; }
+.einst-titel h2 { margin: 0; }
+.einst-titel > .muted { display: block; color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
+.einst-rechts { display: flex; align-items: center; gap: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.einst-inhalt { padding: 4px 16px 16px; }
 .bestaende { display: grid; gap: 10px; margin-top: 10px; }
 .bestaende .bilanz-stand > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .bestand-summe { margin: 10px 0; border-color: color-mix(in srgb, var(--accent) 45%, var(--surface)); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }

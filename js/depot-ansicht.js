@@ -129,9 +129,11 @@ window.DepotAnsicht = function (h) {
       await S.aktualisieren(); // vielleicht hat ein anderes Gerät inzwischen Kurse geholt
       const neu = K.neue(treffer, wechsel, S.kurse());
       const ganz = !fehler;
+      const ohne = isins.filter((i) => !K.besterKurs(treffer[i] || [], wechsel)).map((i) => bestand.find((p) => p.isin === i).name);
       if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute() } : {});
       meldung = { schluessel: 'EODHD hat den Zugangsschlüssel abgelehnt. Prüfe ihn unter „Zugang zu EODHD“.', limit: 'Die 20 Gratis-Abrufe für heute sind aufgebraucht. Morgen geht es weiter.', dienst: 'EODHD antwortet gerade nicht. Versuche es später noch einmal.' }[fehler]
-        || (wechsel ? '' : 'Die EZB-Wechselkurse waren nicht erreichbar. Kurse in Dollar fehlen deshalb. Versuche es später noch einmal.');
+        || (wechsel ? '' : 'Die EZB-Wechselkurse waren nicht erreichbar. Kurse in Dollar fehlen deshalb. Versuche es später noch einmal.')
+        || (ohne.length ? `EODHD hat keinen brauchbaren Kurs für: ${ohne.join(', ')}. Trage ihn von Hand ein.` : '');
     } catch (e) {
       meldung = `Die Kurse ließen sich nicht holen. ${e.message}`;
     } finally {

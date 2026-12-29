@@ -37,8 +37,9 @@ async function suchen(isin: string, schluessel: string): Promise<Treffer[] | 'sc
     }
     const liste = await res.json();
     if (!Array.isArray(liste)) return 'dienst';
+    // Bei US-Aktien ist das Feld ISIN leer, obwohl die Suche über die ISIN sie findet. Nur eine andere ISIN schließt aus.
     return liste
-      .filter((x) => x.ISIN === isin && Number(x.previousClose) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.previousCloseDate))
+      .filter((x) => (x.ISIN === isin || !/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(x.ISIN ?? '')) && Number(x.previousClose) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.previousCloseDate))
       .map((x) => ({ boerse: String(x.Exchange), waehrung: String(x.Currency), kurs: Number(x.previousClose), datum: x.previousCloseDate }));
   } catch {
     return 'dienst';

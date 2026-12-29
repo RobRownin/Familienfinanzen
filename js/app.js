@@ -504,7 +504,7 @@
           <ol class="small">
             <li>Bei Amazon <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">die eigenen Daten anfordern</a>, „Ihre Bestellungen“ genügt.</li>
             <li>Den Link in der E-Mail von Amazon bestätigen und auf die zweite E-Mail mit dem Download warten.</li>
-            <li>Die ZIP-Datei entpacken. Gebraucht wird „Retail.OrderHistory….csv“. Bitte nicht in Excel öffnen und speichern, das kann Beträge verändern.</li>
+            <li>Die ZIP-Datei entpacken. Gebraucht wird „Order History.csv“. Bitte nicht in Excel öffnen und speichern, das kann Beträge verändern.</li>
             <li>Zuerst die Umsätze der Bank importieren, dann oben mit „CSV importieren“ die Amazon-Datei wählen.</li>
           </ol>
           <p class="muted small">Gespeichert werden nur Artikel und Bestellnummer, verschlüsselt. Adressen und alles andere bleiben in der Datei.</p>

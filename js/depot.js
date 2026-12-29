@@ -63,6 +63,9 @@ window.Depot = (function () {
     return liste.sort((a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || (a.nach ? -1 : 0) - (b.nach ? -1 : 0)));
   }
 
+  // Posten: { stueck, kosten, gebuehr }. gebuehr ist der Teil der Kosten, der auf Kaufgebühren entfällt, und fehlt, wenn es keine gab.
+  const teilen = (x, teil) => ({ stueck: x.stueck * teil, kosten: x.kosten === null ? null : x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil });
+
   // Nimmt Stücke heraus, die ältesten zuerst. Liefert ihre Kosten, null, wenn sie nicht vollständig bekannt sind.
   // raus: sammelt auf Wunsch die entnommenen Posten.
   function entnehmen(p, stueck, raus = []) {
@@ -71,10 +74,10 @@ window.Depot = (function () {
       const [x] = p.posten;
       const teil = Math.min(1, offen / x.stueck);
       if (x.kosten === null) bekannt = false; else kosten += x.kosten * teil;
-      raus.push({ stueck: x.stueck * teil, kosten: x.kosten === null ? null : x.kosten * teil });
+      raus.push(teilen(x, teil));
       offen -= x.stueck * teil;
       if (x.stueck * (1 - teil) < NICHTS) p.posten.shift();
-      else p.posten[0] = { stueck: x.stueck * (1 - teil), kosten: x.kosten === null ? null : x.kosten * (1 - teil) };
+      else p.posten[0] = teilen(x, 1 - teil);
     }
     if (offen > NICHTS * 10) { p.hinweise.add('Für einen Teil der verkauften Stücke fehlt der Kauf. Vermutlich reicht die Datei nicht bis zur Eröffnung des Depots zurück.'); return null; }
     return bekannt ? kosten : null;
@@ -87,8 +90,8 @@ window.Depot = (function () {
     if (!quelle || quelle.posten.some((x) => x.kosten === null) || betrag > vorhanden) { p.posten.push({ stueck, kosten: betrag }); return !quelle; }
     const alle = quelle.posten.reduce((s, x) => s + x.stueck, 0);
     const teil = betrag / vorhanden;
-    p.posten.push(...quelle.posten.map((x) => ({ stueck: stueck * x.stueck / alle, kosten: x.kosten * teil })));
-    quelle.posten = quelle.posten.map((x) => ({ ...x, kosten: x.kosten * (1 - teil) }));
+    p.posten.push(...quelle.posten.map((x) => ({ stueck: stueck * x.stueck / alle, kosten: x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil })));
+    quelle.posten = quelle.posten.map((x) => ({ ...x, kosten: x.kosten * (1 - teil), gebuehr: (x.gebuehr || 0) * (1 - teil) }));
     return true;
   }
 
@@ -118,7 +121,7 @@ window.Depot = (function () {
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
       if (b.typ === 'kauf') {
         const kosten = -(b.betrag + b.gebuehr);
-        p.posten.push({ stueck: b.stueck, kosten });
+        p.posten.push({ stueck: b.stueck, kosten, gebuehr: -b.gebuehr });
         jahr(b).gekauft += kosten;
       } else if (b.typ === 'verkauf') {
         const erloes = b.betrag + b.gebuehr;
@@ -175,7 +178,7 @@ window.Depot = (function () {
       const mitKosten = p.posten.filter((x) => x.kosten !== null);
       const einstand = mitKosten.reduce((s, x) => s + x.kosten, 0);
       const bezahlt = mitKosten.reduce((s, x) => s + x.stueck, 0);
-      return { ...p, stueck, einstand, schnitt: bezahlt > NICHTS ? einstand / bezahlt : null, hinweise: [...p.hinweise], buchungen: p.buchungen.reverse() };
+      return { ...p, stueck, einstand, gebuehren: mitKosten.reduce((s, x) => s + (x.gebuehr || 0), 0), schnitt: bezahlt > NICHTS ? einstand / bezahlt : null, hinweise: [...p.hinweise], buchungen: p.buchungen.reverse() };
     });
     return {
       verlauf,

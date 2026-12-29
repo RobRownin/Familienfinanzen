@@ -77,8 +77,10 @@ window.FreibetragAnsicht = function (h) {
     const eintrag = S.freibetraege().find((x) => x.fondsart);
     const alt = eintrag ? eintrag.fondsart : {};
     const liste = fonds();
+    const neuDabei = new Map(liste.filter(([id]) => !alt[id]).map(([id, name]) => [id, F.vorschlag(name)]).filter(([, w]) => w));
     const fd = await dialog('Art der Fonds', `<p class="muted small">Davon hängt ab, welcher Teil der Erträge steuerfrei ist (§ 20 Investmentsteuergesetz). Die Art steht im Factsheet oder beim Wertpapier in der App deiner Bank.</p>
-      ${liste.map(([id, name], i) => `<label>${esc(name)}<select name="f${i}"><option value="">Weiß ich nicht</option>${F.FONDSARTEN.map(([w, text]) => `<option value="${w}" ${alt[id] === w ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`).join('')}`, 'Speichern');
+      ${neuDabei.size ? '<p class="hint-warn">Wo „Vorschlag“ steht, hat die App die Art nur nach dem Namen geschätzt. Bitte prüfe sie, mit „Speichern“ gilt sie.</p>' : ''}
+      ${liste.map(([id, name], i) => `<label>${esc(name)}${neuDabei.has(id) ? ' · Vorschlag' : ''}<select name="f${i}"><option value="">Weiß ich nicht</option>${F.FONDSARTEN.map(([w, text]) => `<option value="${w}" ${(alt[id] || neuDabei.get(id)) === w ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`).join('')}`, 'Speichern');
     if (!fd) return false;
     const neu = { ...alt };
     liste.forEach(([id], i) => { const w = fd.get(`f${i}`); if (w) neu[id] = w; else delete neu[id]; });

@@ -104,7 +104,7 @@ window.Depot = (function () {
     };
     for (const b of zusammengefasst(buchungen)) {
       const key = `${b.accountId}|${b.isin}`;
-      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [] });
+      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [], ausgebucht: [] });
       const p = papiere.get(key);
       if (b.name) p.name = b.name;
       if (b.klasse) p.klasse = b.klasse;
@@ -160,7 +160,7 @@ window.Depot = (function () {
         const kosten = entnehmen(p, -b.stueck);
         // Der Erlös steht in einer eigenen Buchung.
         if (/MATURITY|LIQUIDATION|REDEMPTION/.test(b.vorgang)) { if (kosten === null) ohneGewinn(); else gewinn(-kosten); }
-        else p.hinweise.add('Stücke wurden ohne Verkauf ausgebucht, z. B. durch eine Umwandlung. Gewinn oder Verlust daraus fehlt hier.');
+        else p.ausgebucht.push({ zu: `${kapitalId(b)}|${b.stueck}`, date: b.date, stueck: -b.stueck });
       }
       p.buchungen.push({ ...b, ergebnis });
       if (!verlauf.has(b.accountId)) verlauf.set(b.accountId, []);

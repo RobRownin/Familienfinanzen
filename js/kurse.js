@@ -8,10 +8,18 @@ window.Kurse = (function () {
   // Kryptowerte heißen bei EODHD anders als bei der Bank und haben nur Kurse in Dollar.
   const KRYPTO = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL', XRP: 'XRP', Cardano: 'ADA', Litecoin: 'LTC', 'Bitcoin Cash': 'BCH', Dogecoin: 'DOGE', Chainlink: 'LINK', Avalanche: 'AVAX', Stellar: 'XLM', Aave: 'AAVE' };
 
+  // Kürzel eines Kryptowerts, sonst null. Bei Trade Republic steckt es in der Kennung, z. B. XF000BTC0017.
+  function muenze(p) {
+    if (['STOCK', 'FUND', 'BOND', 'DERIVATIVE', 'PRIVATE_FUND'].includes(p.klasse)) return null;
+    const paar = Object.entries(KRYPTO).find(([name, k]) => p.isin === k || p.isin.startsWith(`XF000${k}`) || p.name.trim().toLowerCase() === name.toLowerCase());
+    return paar ? paar[1] : null;
+  }
+
   // Womit EODHD gefragt wird, null ohne automatischen Kurs. Bei Anleihen ist unklar, ob er in Prozent kommt.
   function frage(p) {
-    if (p.klasse === 'CRYPTO') return Object.hasOwn(KRYPTO, p.name) ? `${KRYPTO[p.name]}-USD` : null;
-    return p.klasse !== 'BOND' && ISIN.test(p.isin) ? p.isin : null;
+    const k = muenze(p);
+    if (k) return `${k}-USD`;
+    return !['BOND', 'CRYPTO'].includes(p.klasse) && ISIN.test(p.isin) ? p.isin : null;
   }
   const abrufbar = (p) => frage(p) !== null;
 
@@ -29,7 +37,7 @@ window.Kurse = (function () {
     for (const p of bestand.filter(abrufbar)) {
       const id = window.Depot.kursId(p);
       const tag = kurse[id] ? kurse[id].datum : '';
-      if (tag < letzterSchluss(heute, p.klasse === 'CRYPTO')) liste.set(id, { id, name: p.name, frage: frage(p), tag });
+      if (tag < letzterSchluss(heute, muenze(p) !== null)) liste.set(id, { id, name: p.name, frage: frage(p), tag });
     }
     return [...liste.values()].sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)).slice(0, JE_ABRUF);
   }

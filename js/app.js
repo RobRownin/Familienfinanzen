@@ -1329,6 +1329,7 @@
   $view.addEventListener('input', (e) => {
     if (e.target.matches('#kr-regler, #kr-tag, [data-probe]')) kredit.eingabe(e.target);
     if (e.target.id === 'dp-regler') depot.eingabe(e.target);
+    if (e.target.id === 'dp-sortierung') depot.sortieren(e.target.value);
     if (e.target.dataset.dpFrei) depot.freiEingabe(e.target);
   });
 

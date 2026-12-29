@@ -266,12 +266,14 @@ window.Store = (function () {
       for (const e of data.kurse) for (const [isin, k] of Object.entries(e.werte)) if (!alle[isin] || k.datum > alle[isin].datum) alle[isin] = k;
       return alle;
     },
-    // Zugang zu EODHD und Tag des letzten Abrufs, steht im selben Eintrag
+    // Zugang zu EODHD, Tag des letzten Abrufs und wofür es dabei keinen Kurs gab, steht im selben Eintrag
     kursDienst() {
       const e = data.kurse.find((x) => x.schluessel);
-      return e ? { schluessel: e.schluessel, abruf: e.abruf || '' } : null;
+      return e ? { schluessel: e.schluessel, abruf: e.abruf || '', ohne: e.ohne || [] } : null;
     },
-    // null als Wert entfernt den Kurs. mehr: { schluessel, abruf }
+    // Ausbuchungen, deren Hinweis bestätigt wurde, siehe p.ausgebucht in depot.js. Steht auch in diesem Eintrag.
+    erledigt: () => [...new Set(data.kurse.flatMap((e) => e.erledigt || []))],
+    // null als Wert entfernt den Kurs. mehr: { schluessel, abruf, ohne, erledigt }
     async kurseSpeichern(neu, mehr = {}) {
       if (!data.kurse.length) { await anlegen('kurse', { werte: Object.fromEntries(Object.entries(neu).filter(([, k]) => k)), ...mehr }); return; }
       for (const e of [...data.kurse]) {

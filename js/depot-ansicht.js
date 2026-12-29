@@ -57,9 +57,9 @@ window.DepotAnsicht = function (h) {
     const buchungen = konto ? alle.filter((b) => b.accountId === gewaehlt) : alle;
     const d = D.rechnen(buchungen);
     const summe = (liste, k) => liste.reduce((s, x) => s + x[k], 0);
-    const einstand = summe(d.bestand, 'einstand');
     const [gewinn, ertraege] = [summe(d.jahre, 'gewinn'), summe(d.jahre, 'ertraege')];
     const kurse = S.kurse();
+    const gesamt = d.bestand.reduce((s, p) => s + betragVon(p, D.bewerten(p, kurse)), 0);
     const stand = buchungen.reduce((a, b) => (b.date > a ? b.date : a), '');
     return `<h1>Depot</h1>
       ${doppeltHinweis()}
@@ -73,7 +73,8 @@ window.DepotAnsicht = function (h) {
         <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Letzte Buchung: ${esc(dateDE(stand))}.</p>
       </section>
       <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
-      ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      ${d.bestand.length > 1 ? sortierWahl() : ''}
+      ${d.bestand.length ? `<ul class="tx-list">${geordnet(d.bestand, kurse).map((p) => papier(p, gesamt, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
       <h2>Freibetrag</h2>
       ${freibetrag.html(konten)}
       ${rechner(d.bestand, konten)}
@@ -83,6 +84,41 @@ window.DepotAnsicht = function (h) {
       <details class="hilfe" ${klapp('import')}><summary>Neue Buchungen importieren</summary>${anleitung}${importKnopf()}</details>
       <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gelten die Bescheinigungen der Banken.</p>
       ${depotKonto() && (!konto || konto.id === depotKonto().id) ? '<button class="btn btn-danger" type="button" data-dp="entfernen">Trade Republic aus der App entfernen</button>' : ''}`;
+  }
+
+  // ---------- Reihenfolge im Bestand ----------
+  // Gemerkt wird sie je Gerät. Eigener Wert je Wertpapier: null steht immer am Ende.
+  const SORT_KEY = 'ff.depot.sortierung';
+  const REIHEN = {
+    wert: ['Aktueller Wert', (p, w) => betragVon(p, w)],
+    gewinn: ['Gewinn in €', (p, w) => w && w.gewinn],
+    prozent: ['Gewinn in %', (p, w) => (w && w.gewinn !== null && p.einstand > 0 ? w.gewinn / p.einstand : null)],
+    einstand: ['Einstand', (p) => p.einstand],
+    ertraege: ['Dividenden', (p) => p.ertraege],
+    buchung: ['Letzte Buchung', (p) => p.buchungen[0].date],
+    name: ['Name', (p) => p.name]
+  };
+  function reihenfolge() {
+    const [k, um] = (localStorage.getItem(SORT_KEY) || '').split('|');
+    return Object.hasOwn(REIHEN, k) ? { k, um: um === 'um' } : { k: 'wert', um: false };
+  }
+  function geordnet(bestand, kurse) {
+    const { k, um } = reihenfolge();
+    const vergleich = (a, b) => (typeof a === 'number' ? b - a : k === 'name' ? a.localeCompare(b, 'de') : b.localeCompare(a));
+    const liste = bestand.map((p) => [p, REIHEN[k][1](p, D.bewerten(p, kurse))]);
+    return liste.sort(([p, a], [q, b]) => (a === null || b === null ? (a === null) - (b === null) : (um ? -1 : 1) * vergleich(a, b)) || p.name.localeCompare(q.name, 'de')).map(([p]) => p);
+  }
+  function sortierWahl() {
+    const { k, um } = reihenfolge();
+    const richtung = k === 'name' ? (um ? 'Z bis A' : 'A bis Z') : k === 'buchung' ? (um ? 'Älteste zuerst' : 'Neueste zuerst') : um ? 'Kleinste zuerst' : 'Größte zuerst';
+    return `<div class="sortieren dp-sortieren"><select id="dp-sortierung" aria-label="Bestand sortieren nach">${Object.entries(REIHEN).map(([x, [name]]) => `<option value="${x}" ${x === k ? 'selected' : ''}>${name}</option>`).join('')}</select><button class="btn" type="button" data-dp="umdrehen" aria-label="Reihenfolge umdrehen, jetzt: ${richtung}">${richtung}</button></div>`;
+  }
+  function sortieren(k, um) {
+    localStorage.setItem(SORT_KEY, `${k}|${um ? 'um' : ''}`);
+    const y = window.scrollY;
+    render();
+    stehenBleiben(y);
+    document.querySelector(um === null ? '#dp-sortierung' : '[data-dp=umdrehen]').focus({ preventScroll: true });
   }
 
   // ---------- Kurse ----------
@@ -129,7 +165,7 @@ window.DepotAnsicht = function (h) {
       await S.aktualisieren(); // vielleicht hat ein anderes Gerät inzwischen Kurse geholt
       const neu = K.neue(gefragt, treffer, wechsel, S.kurse());
       const ganz = !fehler;
-      if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute() } : {});
+      if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute(), ohne: gefragt.filter((g) => !neu[g.id] && !S.kurse()[g.id]).map((g) => g.id) } : {});
       // Wer den Kurs schon von Hand pflegt, braucht den Hinweis nicht.
       const ohne = gefragt.filter((g) => !S.kurse()[g.id]).map((g) => g.name);
       meldung = { schluessel: 'EODHD hat den Zugangsschlüssel abgelehnt. Prüfe ihn unter „Zugang zu EODHD“.', limit: 'Die 20 Gratis-Abrufe für heute sind aufgebraucht. Morgen geht es weiter.', dienst: 'EODHD antwortet gerade nicht. Versuche es später noch einmal.' }[fehler]
@@ -146,8 +182,11 @@ window.DepotAnsicht = function (h) {
   // Einmal am Tag von selbst, wenn die Seite geöffnet wird. Nach einem Fehler erst wieder auf Knopfdruck.
   function vonSelbst() {
     const dienst = S.kursDienst();
-    if (!dienst || laeuft || versucht === Z.heute() || dienst.abruf === Z.heute() || !S.depot().length) return;
+    if (!dienst || laeuft || versucht === Z.heute() || !S.depot().length) return;
     versucht = Z.heute();
+    // Heute schon geholt: nur noch einmal, wenn ein Wertpapier dazukam, nach dem noch nicht gefragt wurde.
+    const kurse = S.kurse();
+    if (dienst.abruf === versucht && !K.auswahl(D.rechnen(S.depot()).bestand, kurse, versucht).some((g) => !kurse[g.id] && !dienst.ohne.includes(g.id))) return;
     abrufen();
   }
 
@@ -326,21 +365,46 @@ window.DepotAnsicht = function (h) {
     }
   }
 
-  function papier(p, einstand, konten, kurse) {
+  // Oft nur ein Bruchstück aus einer Abspaltung. Wer es geprüft hat, blendet den Hinweis aus.
+  const offeneAusbuchung = (p) => p.ausgebucht.some((a) => !S.erledigt().includes(a.zu));
+  function ausbuchung(p) {
+    if (!p.ausgebucht.length) return '';
+    if (!offeneAusbuchung(p)) return `<p class="muted small">Ausbuchung ohne Verkauf geprüft. <button class="link link-edit" type="button" data-dp="erledigt" data-id="${esc(p.key)}">Hinweis wieder zeigen</button></p>`;
+    return `<div class="hint-warn">${p.ausgebucht.map((a) => `${esc(stueckText(p, a.stueck))} wurden am ${esc(dateDE(a.date))} ohne Verkauf ausgebucht.`).join('<br>')} Das kann ein Bruchstück oder eine Umwandlung sein. Gewinn oder Verlust daraus fehlt hier.<br><button class="link link-edit" type="button" data-dp="erledigt" data-id="${esc(p.key)}">Geprüft, Hinweis ausblenden</button></div>`;
+  }
+  async function erledigen(key) {
+    const { bestand, frueher } = D.rechnen(S.depot());
+    const p = [...bestand, ...frueher].find((x) => x.key === key);
+    const ids = p.ausgebucht.map((a) => a.zu);
+    const weg = offeneAusbuchung(p);
+    const y = window.scrollY;
+    await tun(null, async () => {
+      await S.kurseSpeichern({}, { erledigt: [...S.erledigt().filter((i) => !ids.includes(i)), ...(weg ? ids : [])] });
+      toast(weg ? 'Hinweis ausgeblendet.' : 'Hinweis wieder da.');
+    });
+    stehenBleiben(y);
+  }
+
+  // Was rechts in der Liste steht: der heutige Wert, ohne Kurs der Einstand
+  const betragVon = (p, w) => (w ? w.wert : p.einstand);
+
+  function papier(p, gesamt, konten, kurse) {
     const depot = konten.length > 1 && !gewaehlt && konten.find((k) => k.id === p.accountId);
     const da = p.stueck > 1e-9;
     const w = da ? D.bewerten(p, kurse) : null;
     const ohne = da && !w && Object.keys(kurse).length > 0; // dann steht rechts der Einstand statt des Werts
-    const anteil = einstand > 0 ? `${Math.round((p.einstand / einstand) * 100)} %` : '';
+    const teil = gesamt > 0 ? betragVon(p, w) / gesamt * 100 : 0;
+    const anteil = gesamt > 0 ? `${Math.round(teil)} %` : '';
     const art = KLASSEN[p.klasse] || '';
     return `<li><details class="dp-papier" ${klapp(p.key)}><summary>
         <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(w ? w.wert : da ? p.einstand : p.gewinn)}</span></span>
-        ${da && einstand > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${((p.einstand / einstand) * 100).toFixed(2)}%"></span></span>` : ''}
+        ${da && gesamt > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${teil.toFixed(2)}%"></span></span>` : ''}
         ${depot || w || ohne ? `<span class="tx-sub"><span>${depot ? esc(depot.name) : w ? `Einstand ${money(p.einstand)}` : ''}</span>${w && w.gewinn !== null ? `<span class="${farbe(w.gewinn)}">${plusGeld(w.gewinn)}${p.einstand > 0 ? ` (${prozent(w.gewinn / p.einstand)})` : ''}</span>` : ''}${ohne ? '<span>Einstand, Kurs fehlt</span>' : ''}</span>` : ''}
-        <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Einstandskurs ${kursText(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
+        <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Einstandskurs ${kursText(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length || offeneAusbuchung(p) ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
       </summary>
       <div class="dp-inhalt">
         ${p.hinweise.map((t) => `<p class="hint-warn">${esc(t)}</p>`).join('')}
+        ${ausbuchung(p)}
         ${p.ohneEinstand.map((o) => `<button class="btn btn-breit" type="button" data-dp="einstand" data-id="${esc(p.key)}" data-zu="${esc(o.zu)}">${o.eintrag ? 'Einstand ändern' : 'Einstand eintragen'}</button>`).join('')}
         <p class="muted small">${esc([art, p.isin].filter(Boolean).join(' · '))}</p>
         <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : kursText(w.kurs)) : ''}${da && p.schnitt && p.klasse !== 'BOND' ? zeile('Einstandskurs je Stück', kursText(p.schnitt)) : ''}${da ? zeile('Einstand gesamt', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
@@ -543,6 +607,8 @@ window.DepotAnsicht = function (h) {
     if (el.dataset.dp === 'kurse') kurseEintragen();
     if (el.dataset.dp === 'abrufen') abrufen();
     if (el.dataset.dp === 'dienst') dienstEinrichten();
+    if (el.dataset.dp === 'umdrehen') sortieren(reihenfolge().k, !reihenfolge().um);
+    if (el.dataset.dp === 'erledigt') erledigen(el.dataset.id);
     if (el.dataset.dp === 'einstand') einstandEintragen(el.dataset.id, el.dataset.zu);
     if (el.dataset.dp === 'entfernen') entfernen();
     if (el.dataset.dp === 'aendern') {
@@ -552,5 +618,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, importieren, klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
+  return { html, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

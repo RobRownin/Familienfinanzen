@@ -60,7 +60,7 @@ window.BankCsv = (function () {
   function lesen(text) {
     const z = zeilen(text.replace(/^\ufeff/, ''));
     const kopfNr = z.findIndex((f) => f[0] === 'Buchung' && f.includes('Verwendungszweck') && f.includes('Betrag'));
-    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher gehen der CSV-Export „Umsatzanzeige“ vom ING-Girokonto, der „Transaktionsexport“ von Trade Republic und die Amazon-Bestellungen („Order History.csv“).');
+    if (kopfNr < 0) throw new Error('Dieses Format kenne ich noch nicht. Bisher gehen der CSV-Export „Umsatzanzeige“ vom ING-Girokonto, die Transaktionsexporte von Trade Republic und Scalable Capital und die Amazon-Bestellungen („Order History.csv“).');
     const kopf = z[kopfNr];
     const angabe = (name) => (z.slice(0, kopfNr).find((f) => f[0] === name) || [])[1] || '';
     const spalte = (name) => kopf.indexOf(name);

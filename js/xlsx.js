@@ -53,6 +53,7 @@ window.Xlsx = (function () {
     let z;
     try { z = await zeilen(bytes); } catch (e) { throw new Error(FEHLER); }
     const kopf = z.find((f) => f.some(Boolean)) || [];
+    if (/;/.test(kopf[0] || '')) return z.map((f) => f.join(',')).join('\n'); // CSV mit Semikolon, getrennt am Dezimalkomma
     if (/,/.test(kopf[0] || '')) return z.map((f) => f.join(';')).join('\n');
     return z.map((f) => f.map((x) => `"${x.replace(/"/g, '""')}"`).join(',')).join('\n');
   }

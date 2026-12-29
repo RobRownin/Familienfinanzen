@@ -122,5 +122,6 @@ window.TradeRepublic = (function () {
     return zeilen.filter((x) => !da.has(x.ref));
   }
 
-  return { KENNUNG, istTradeRepublic, lesen, neue };
+  // Der zweite Teil ist für andere Banken, siehe scalable.js.
+  return { KENNUNG, istTradeRepublic, lesen, neue, datum, zahlenPruefen, cent, zahlDE };
 })();

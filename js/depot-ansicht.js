@@ -87,6 +87,8 @@ window.DepotAnsicht = function (h) {
   const prozent = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v * 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
   const plusGeld = (v) => `${v < 0 ? '−' : '+'}${money(Math.abs(v))}`;
 
+  const namen = (liste) => esc([...new Set(liste.map((p) => p.name))].join(', '));
+
   function heutigerWert(bestand, kurse, konto) {
     if (!bestand.length) return '';
     const mit = bestand.map((p) => [p, D.bewerten(p, kurse)]).filter(([, w]) => w);
@@ -104,8 +106,8 @@ window.DepotAnsicht = function (h) {
     const fehlt = bestand.length - mit.length;
     return karte(`<p class="kr-gross">${money(wert)}</p>
         ${bekannt.length ? `<p class="dp-plus ${farbe(plus)}">${plusGeld(plus)}${bezahlt > 0 ? ` (${prozent(plus / bezahlt)})` : ''} <span class="muted small">gegenüber Einstand</span></p>` : ''}
-        ${fehlt ? `<p class="hint-warn">Bei ${anzahl(fehlt, 'Wertpapier', 'Wertpapieren')} fehlt der Kurs. ${fehlt === 1 ? 'Es ist' : 'Sie sind'} hier nicht enthalten.</p>` : ''}
-        ${bekannt.length < mit.length ? `<p class="hint-warn">Bei ${anzahl(mit.length - bekannt.length, 'Wertpapier', 'Wertpapieren')} ist der Einstand nicht vollständig bekannt. Der Gewinn daraus fehlt hier.</p>` : ''}
+        ${fehlt ? `<p class="hint-warn">Ohne Kurs und deshalb nicht enthalten: ${namen(bestand.filter((p) => !D.bewerten(p, kurse)))}.</p>` : ''}
+        ${bekannt.length < mit.length ? `<p class="hint-warn">Einstand nicht vollständig bekannt, der Gewinn fehlt hier: ${namen(mit.filter(([, w]) => w.gewinn === null).map(([p]) => p))}.</p>` : ''}
         <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>`);
   }
 
@@ -113,21 +115,21 @@ window.DepotAnsicht = function (h) {
     const dienst = S.kursDienst();
     if (!dienst || laeuft) return;
     const { bestand } = D.rechnen(S.depot());
-    const isins = K.auswahl(bestand, S.kurse());
-    meldung = isins.length ? '' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs. Trage sie von Hand ein.';
+    const isins = K.auswahl(bestand, S.kurse(), Z.heute());
+    meldung = '';
+    if (!isins.length) toast(bestand.some(K.abrufbar) ? 'Die Kurse sind schon aktuell.' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs.');
     laeuft = isins.length > 0;
     neuZeichnen();
     if (!laeuft) return;
     try {
-      const { treffer, fehler } = await window.Supa.kurse(dienst.schluessel, isins);
+      const { treffer, wechsel, fehler } = await window.Supa.kurse(dienst.schluessel, isins);
       if (S.zustand !== 'offen') return;
       await S.aktualisieren(); // vielleicht hat ein anderes Gerät inzwischen Kurse geholt
-      const neu = K.neue(treffer, S.kurse());
+      const neu = K.neue(treffer, wechsel, S.kurse());
       const ganz = !fehler;
       if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute() } : {});
-      const namen = isins.filter((i) => treffer[i] && !K.besterKurs(treffer[i])).map((i) => bestand.find((p) => p.isin === i).name);
       meldung = { schluessel: 'EODHD hat den Zugangsschlüssel abgelehnt. Prüfe ihn unter „Zugang zu EODHD“.', limit: 'Die 20 Gratis-Abrufe für heute sind aufgebraucht. Morgen geht es weiter.', dienst: 'EODHD antwortet gerade nicht. Versuche es später noch einmal.' }[fehler]
-        || (namen.length ? `Kein Kurs in Euro gefunden: ${namen.join(', ')}. Trage ihn von Hand ein.` : '');
+        || (wechsel ? '' : 'Die EZB-Wechselkurse waren nicht erreichbar. Kurse in Dollar fehlen deshalb. Versuche es später noch einmal.');
     } catch (e) {
       meldung = `Die Kurse ließen sich nicht holen. ${e.message}`;
     } finally {
@@ -337,6 +339,7 @@ window.DepotAnsicht = function (h) {
         ${p.ohneEinstand.map((o) => `<button class="btn btn-breit" type="button" data-dp="einstand" data-id="${esc(p.key)}" data-zu="${esc(o.zu)}">${o.eintrag ? 'Einstand ändern' : 'Einstand eintragen'}</button>`).join('')}
         <p class="muted small">${esc([art, p.isin].filter(Boolean).join(' · '))}</p>
         <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : money(w.kurs)) : ''}${da ? zeile('Einstand', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
+        ${w && w.original ? `<p class="muted small">Umgerechnet aus ${w.original.kurs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${esc(w.original.waehrung)} mit dem EZB-Kurs vom ${esc(dateDE(w.original.ezb))}.</p>` : ''}
         <ul class="import-list">${p.buchungen.map((b) => buchung(p, b)).join('')}</ul>
       </div></details></li>`;
   }

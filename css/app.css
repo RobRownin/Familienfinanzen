@@ -498,7 +498,7 @@ button.bilanz-zeile { cursor: pointer; }
 .kachel-kopf > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bestaende { display: grid; gap: 10px; margin-top: 10px; }
 .bestaende .bilanz-stand > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.bestand-summe { margin: 10px 0; border-color: var(--muted); }
+.bestand-summe { margin: 10px 0; border-color: color-mix(in srgb, var(--accent) 45%, var(--surface)); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
 @media (min-width: 720px) { .bestaende { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } }
 @media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
 #kontostand, #kontostand > * + * { margin-top: 10px; }

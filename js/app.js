@@ -1268,7 +1268,7 @@
     if (vb) verbrauch.klick(vb);
     const kr = e.target.closest('[data-kr]');
     if (kr) kredit.klick(kr);
-    const dp = e.target.closest('[data-dp]');
+    const dp = e.target.closest('[data-dp], [data-fb]');
     if (dp) depot.klick(dp);
     const stand = e.target.closest('[data-kontostand]');
     if (stand) kontostandEintragen(stand.dataset.kontostand);
@@ -2082,6 +2082,7 @@
     $view.querySelectorAll('[data-stil]').forEach((el) => { el.style.cssText = el.dataset.stil; });
     if (zu) { langeListe = null; bindZugang(); } else bind(route);
     nachladen();
+    if (!zu && route === 'depot') depot.vonSelbst();
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     const open = S.transactions().filter((t) => !t.category).length;
     const rc = document.getElementById('review-count');

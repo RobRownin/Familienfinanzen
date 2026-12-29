@@ -6,6 +6,8 @@ window.DepotAnsicht = function (h) {
   const D = window.Depot;
   const KLASSEN = { STOCK: 'Aktie', FUND: 'ETF / Fonds', CRYPTO: 'Krypto', BOND: 'Anleihe', DERIVATIVE: 'Derivat', PRIVATE_FUND: 'Private Market' };
   const Z = window.Zeitraum;
+  const K = window.Kurse;
+  const freibetrag = window.FreibetragAnsicht(h);
   // Jedes Depot behält seine Farbe (--dp-1 …), auch wenn andere dazukommen oder ausgeblendet sind.
   const FARBEN = ['Trade Republic', 'Scalable Capital', 'Union Investment'];
   let gewaehlt = ''; // id des Depots, leer = alle
@@ -13,6 +15,7 @@ window.DepotAnsicht = function (h) {
   let bild = null; // was die Grafik gerade zeigt, damit der Regler nur Zeiger und Zahlen ändert
   let frei = leer(); // Eingaben im Freibetrag-Rechner, werden nie gespeichert
   function leer() { return { papier: '', betrag: '', kurs: '', gebuehr: '1', art: '' }; }
+  let laeuft = false, versucht = '', meldung = ''; // Abruf der Kurse: gerade unterwegs, Tag des letzten Versuchs, was schiefging
   const offen = new Set(); // aufgeklappte Wertpapiere und Abschnitte
 
   const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
@@ -69,6 +72,8 @@ window.DepotAnsicht = function (h) {
       </section>
       <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      <h2>Freibetrag</h2>
+      ${freibetrag.html(konten)}
       ${rechner(d.bestand, konten)}
       <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${jahre(d.jahre)}
@@ -85,7 +90,10 @@ window.DepotAnsicht = function (h) {
   function heutigerWert(bestand, kurse, konto) {
     if (!bestand.length) return '';
     const mit = bestand.map((p) => [p, D.bewerten(p, kurse)]).filter(([, w]) => w);
-    const knopf = `<button class="btn btn-breit" type="button" data-dp="kurse">${mit.length ? 'Kurse ändern' : 'Kurse eintragen'}</button>`;
+    const dienst = S.kursDienst();
+    const knopf = `${meldung ? `<p class="hint-warn" role="status">${esc(meldung)}</p>` : ''}
+        ${dienst ? `<button class="btn btn-breit" type="button" data-dp="abrufen" ${laeuft ? 'disabled' : ''}>${laeuft ? 'Kurse werden geholt…' : 'Kurse aktualisieren'}</button>` : ''}
+        <div class="dp-kursknoepfe"><button class="link link-edit" type="button" data-dp="kurse">${mit.length ? 'Kurse von Hand ändern' : 'Kurse von Hand eintragen'}</button><button class="link link-edit" type="button" data-dp="dienst">${dienst ? 'Zugang zu EODHD' : 'Automatisch abrufen'}</button></div>`;
     const karte = (inhalt) => `<section class="verlauf kr-karte dp-heute" aria-label="Heutiger Wert"><p class="muted small">Heutiger Wert${konto ? ` · ${esc(konto.name)}` : ''}</p>${inhalt}${knopf}</section>`;
     if (!mit.length) return karte('<p>Trage Kurse ein, dann siehst du hier Wert und Gewinn.</p>');
     const wert = mit.reduce((s, [, w]) => s + w.wert, 0);
@@ -99,6 +107,64 @@ window.DepotAnsicht = function (h) {
         ${fehlt ? `<p class="hint-warn">Bei ${anzahl(fehlt, 'Wertpapier', 'Wertpapieren')} fehlt der Kurs. ${fehlt === 1 ? 'Es ist' : 'Sie sind'} hier nicht enthalten.</p>` : ''}
         ${bekannt.length < mit.length ? `<p class="hint-warn">Bei ${anzahl(mit.length - bekannt.length, 'Wertpapier', 'Wertpapieren')} ist der Einstand nicht vollständig bekannt. Der Gewinn daraus fehlt hier.</p>` : ''}
         <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>`);
+  }
+
+  async function abrufen() {
+    const dienst = S.kursDienst();
+    if (!dienst || laeuft) return;
+    const { bestand } = D.rechnen(S.depot());
+    const isins = K.auswahl(bestand, S.kurse());
+    meldung = isins.length ? '' : 'Für deine Wertpapiere gibt es keinen automatischen Kurs. Trage sie von Hand ein.';
+    laeuft = isins.length > 0;
+    neuZeichnen();
+    if (!laeuft) return;
+    try {
+      const { treffer, fehler } = await window.Supa.kurse(dienst.schluessel, isins);
+      if (S.zustand !== 'offen') return;
+      await S.aktualisieren(); // vielleicht hat ein anderes Gerät inzwischen Kurse geholt
+      const neu = K.neue(treffer, S.kurse());
+      const ganz = !fehler;
+      if (Object.keys(neu).length || ganz) await S.kurseSpeichern(neu, ganz ? { abruf: Z.heute() } : {});
+      const namen = isins.filter((i) => treffer[i] && !K.besterKurs(treffer[i])).map((i) => bestand.find((p) => p.isin === i).name);
+      meldung = { schluessel: 'EODHD hat den Zugangsschlüssel abgelehnt. Prüfe ihn unter „Zugang zu EODHD“.', limit: 'Die 20 Gratis-Abrufe für heute sind aufgebraucht. Morgen geht es weiter.', dienst: 'EODHD antwortet gerade nicht. Versuche es später noch einmal.' }[fehler]
+        || (namen.length ? `Kein Kurs in Euro gefunden: ${namen.join(', ')}. Trage ihn von Hand ein.` : '');
+    } catch (e) {
+      meldung = `Die Kurse ließen sich nicht holen. ${e.message}`;
+    } finally {
+      laeuft = false;
+      if (S.zustand === 'offen') neuZeichnen();
+    }
+  }
+
+  // Einmal am Tag von selbst, wenn die Seite geöffnet wird. Nach einem Fehler erst wieder auf Knopfdruck.
+  function vonSelbst() {
+    const dienst = S.kursDienst();
+    if (!dienst || laeuft || versucht === Z.heute() || dienst.abruf === Z.heute() || !S.depot().length) return;
+    versucht = Z.heute();
+    abrufen();
+  }
+
+  // Nur wenn die Seite noch zu sehen ist und kein Fenster offen ist, in dem gerade getippt wird
+  function neuZeichnen() {
+    if (!document.querySelector('.dp-heute') || document.querySelector('dialog') || (document.activeElement && document.activeElement.matches('[data-dp-frei]'))) return;
+    const y = window.scrollY;
+    render();
+    stehenBleiben(y);
+  }
+
+  async function dienstEinrichten() {
+    const alt = S.kursDienst();
+    const fd = await dialog('Kurse automatisch abrufen', `<ol class="small">
+        <li>Auf eodhd.com ein kostenloses Konto anlegen.</li>
+        <li>Dort im Konto den „API Token“ kopieren.</li>
+        <li>Hier einfügen und speichern.</li></ol>
+      <label>Zugangsschlüssel (API Token)<input name="schluessel" type="password" autocomplete="off" value="${alt ? esc(alt.schluessel) : ''}" pattern="[A-Za-z0-9_.\\-]{5,100}" title="Nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich" required></label>
+      <p class="muted small">Die App holt einmal am Tag die letzten Schlusskurse, höchstens 20. EODHD erfährt dabei die ISINs, aber weder Stückzahlen noch Beträge. Der Abruf läuft über eure Supabase. Dort wird davon nichts gespeichert. Der Schlüssel liegt verschlüsselt bei euren Daten.</p>`, 'Speichern', [alt && ['weg', 'Abruf beenden', 'btn-danger']]);
+    if (!fd) return;
+    const y = window.scrollY;
+    await tun(null, async () => { await S.kurseSpeichern({}, { schluessel: fd === 'weg' ? '' : fd.get('schluessel').trim(), abruf: '' }); meldung = ''; });
+    stehenBleiben(y);
+    if (fd !== 'weg') abrufen(); else toast('Kurse werden nicht mehr abgerufen.');
   }
 
   // Ein Feld je Wertpapier, auch wenn es in mehreren Depots liegt.
@@ -314,7 +380,7 @@ window.DepotAnsicht = function (h) {
     const bank = p ? konten.find((k) => k.id === p.accountId).name : 'dieser Bank';
     const name = (x) => `${x.name}${konten.length > 1 ? ` (${konten.find((k) => k.id === x.accountId).name})` : ''}`;
     const feld = (k, text, mehr) => `<label>${text}<input id="dp-frei-${k}" data-dp-frei="${k}" inputmode="decimal" autocomplete="off" value="${esc(frei[k])}" ${mehr}></label>`;
-    return `<details class="filter dp-rechner" ${klapp('frei')}><summary>Freibetrag nutzen</summary><div class="vb-innen">
+    return `<details class="filter dp-rechner" ${klapp('frei')}><summary>Was kann ich dafür verkaufen?</summary><div class="vb-innen">
         <p class="muted small">Wie viel kannst du verkaufen, ohne dass Steuern anfallen? Hier wird nichts gespeichert und nichts verkauft.</p>
         <label>Wertpapier<select id="dp-frei-papier" data-dp-frei="papier"><option value="">Bitte wählen…</option>${liste.map((x) => `<option value="${esc(x.key)}" ${x === p ? 'selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>
         ${p && p.klasse === 'FUND' ? `<label>Art des Fonds<select id="dp-frei-art" data-dp-frei="art"><option value="">Bitte wählen…</option>${ARTEN.slice(1).map(([w, text]) => `<option value="${w}" ${w === frei.art ? 'selected' : ''}>${text}</option>`).join('')}</select></label>` : ''}
@@ -358,7 +424,7 @@ window.DepotAnsicht = function (h) {
     if (k === 'papier') {
       const neu = D.rechnen(S.depot()).bestand.find((x) => x.key === el.value);
       const w = neu && D.bewerten(neu, S.kurse());
-      Object.assign(frei, { kurs: w ? String(w.kurs).replace('.', ',') : '', art: '', betrag: '' }); // gehören zum vorigen Wertpapier und seiner Bank
+      Object.assign(frei, { kurs: w ? String(w.kurs).replace('.', ',') : '', art: '', betrag: (neu && freibetrag.fuerKonto(neu.accountId)) || '' }); // gehören zum vorigen Wertpapier und seiner Bank
       offen.add('frei'); // 'toggle' kommt erst nach dem Aufklappen
       const y = window.scrollY;
       render();
@@ -443,7 +509,20 @@ window.DepotAnsicht = function (h) {
     if (await dialog('Trade Republic entfernen?', text, 'Entfernen')) tun(null, async () => { await S.kontoEntfernen(konto.id); toast('Trade Republic entfernt.'); });
   }
 
+  async function freibetragKlick(el) {
+    if (el.dataset.fb === 'pausch') { await freibetrag.pauschbetrag(); return; }
+    if (!await freibetrag.bearbeiten(el.dataset.id || null, depots())) return;
+    // Der Rechner arbeitet mit dem neuen Rest weiter.
+    const p = D.rechnen(S.depot()).bestand.find((x) => x.key === frei.papier);
+    if (!p) return;
+    const y = window.scrollY;
+    frei.betrag = freibetrag.fuerKonto(p.accountId) || '';
+    render();
+    stehenBleiben(y);
+  }
+
   function klick(el) {
+    if (el.dataset.fb) freibetragKlick(el);
     if (el.dataset.dp === 'waehlen') {
       const y = window.scrollY;
       const { id } = el.dataset;
@@ -454,6 +533,8 @@ window.DepotAnsicht = function (h) {
       if (id) document.querySelector(`[data-dp=waehlen][data-id="${CSS.escape(id)}"]`).focus({ preventScroll: true });
     }
     if (el.dataset.dp === 'kurse') kurseEintragen();
+    if (el.dataset.dp === 'abrufen') abrufen();
+    if (el.dataset.dp === 'dienst') dienstEinrichten();
     if (el.dataset.dp === 'einstand') einstandEintragen(el.dataset.id, el.dataset.zu);
     if (el.dataset.dp === 'entfernen') entfernen();
     if (el.dataset.dp === 'aendern') {
@@ -463,5 +544,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, importieren, klick, eingabe, freiEingabe, umschalten, vergessen: () => { offen.clear(); frei = leer(); gewaehlt = ''; monat = bild = null; } };
+  return { html, importieren, klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

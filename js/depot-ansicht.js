@@ -132,6 +132,38 @@ window.DepotAnsicht = function (h) {
     stehenBleiben(y);
   }
 
+  // Für Stücke, die ohne Kauf ins Depot kamen, z. B. Magnum aus Unilever
+  async function einstandEintragen(key, zu) {
+    const { bestand, frueher } = D.rechnen(S.depot());
+    const p = [...bestand, ...frueher].find((x) => x.key === key);
+    const o = p.ohneEinstand.find((x) => x.zu === zu);
+    const alt = o.eintrag;
+    // Der Einstand der Quellen vor dem Abzug, damit der ganze Betrag zur Prüfung zur Verfügung steht
+    const vorher = D.rechnen(S.depot().filter((b) => !(b.typ === 'einstand' && b.zu === zu)));
+    const { quellen } = [...vorher.bestand, ...vorher.frueher].find((x) => x.key === key).ohneEinstand.find((x) => x.zu === zu);
+    const jeStueck = alt ? (alt.betrag / o.stueck).toLocaleString('de-DE', { maximumFractionDigits: 4, useGrouping: false }) : '';
+    const antwort = dialog(alt ? 'Einstand ändern' : 'Einstand eintragen', `<p><b>${esc(p.name)}</b><br><span class="muted small">${esc(stueckText(p, o.stueck))}, eingebucht am ${esc(dateDE(o.date))}</span></p>
+      <label>Einstand je Stück (€)<input name="wert" inputmode="decimal" autocomplete="off" value="${jeStueck}" placeholder="z. B. 12,50" required></label>
+      <p class="muted small">Nimm den Wert, mit dem deine Bank rechnet, z. B. aus der Steuer- oder Verkaufsansicht. Nach einer Abspaltung zeigen Banken ihn manchmal zuerst falsch an.</p>
+      <label>Stammt aus<select name="von" required><option value="">Bitte wählen…</option>${quellen.map((q) => `<option value="${esc(q.isin)}" ${alt && alt.vonIsin === q.isin ? 'selected' : ''}>${esc(q.name)} (Einstand ${money(q.einstand)})</option>`).join('')}<option value="-" ${alt && !alt.vonIsin ? 'selected' : ''}>Aus keinem davon</option></select></label>
+      <p class="muted small">Dort wird der Betrag abgezogen, damit der Kaufpreis nicht doppelt zählt.</p>
+      <p class="neg small" id="dp-einstand-fehler" role="alert"></p>`, 'Speichern', [alt && ['weg', 'Eintrag entfernen', 'btn-danger']]);
+    const form = document.querySelector('dialog form');
+    const gesamt = () => Math.round(zahl(form.elements.wert.value) * o.stueck * 100) / 100;
+    form.addEventListener('submit', (e) => {
+      const q = quellen.find((x) => x.isin === form.elements.von.value);
+      const fehler = Number.isNaN(gesamt()) ? 'Bitte eine Zahl eingeben, z. B. 12,50.' : q && gesamt() > q.einstand ? `Das wären ${money(gesamt())}, mehr als der ganze Einstand von ${q.name}.` : '';
+      form.querySelector('#dp-einstand-fehler').textContent = fehler;
+      if (fehler) e.preventDefault();
+    });
+    const fd = await antwort;
+    if (!fd) return;
+    const y = window.scrollY;
+    const werte = fd === 'weg' ? null : { accountId: p.accountId, isin: p.isin, name: p.name, klasse: p.klasse, date: o.date, zeit: o.date, betrag: Math.round(zahl(fd.get('wert')) * o.stueck * 100) / 100, vonIsin: fd.get('von') === '-' ? '' : fd.get('von') };
+    await tun(null, async () => { await S.einstandSpeichern(zu, werte); toast(werte ? 'Einstand gespeichert.' : 'Eintrag entfernt.'); });
+    stehenBleiben(y);
+  }
+
   // ---------- Grafik ----------
   // Einstand am Monatsende, bei allen Depots übereinander. Darunter Regler und je Depot eine Zeile, die Legende und Auswahl zugleich ist.
   // Unter jedem Depot steht, was im gewählten Monat gekauft und verkauft wurde.
@@ -236,6 +268,7 @@ window.DepotAnsicht = function (h) {
       </summary>
       <div class="dp-inhalt">
         ${p.hinweise.map((t) => `<p class="hint-warn">${esc(t)}</p>`).join('')}
+        ${p.ohneEinstand.map((o) => `<button class="btn btn-breit" type="button" data-dp="einstand" data-id="${esc(p.key)}" data-zu="${esc(o.zu)}">${o.eintrag ? 'Einstand ändern' : 'Einstand eintragen'}</button>`).join('')}
         <p class="muted small">${esc([art, p.isin].filter(Boolean).join(' · '))}</p>
         <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : money(w.kurs)) : ''}${da ? zeile('Einstand', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
         <ul class="import-list">${p.buchungen.map((b) => buchung(p, b)).join('')}</ul>
@@ -305,8 +338,10 @@ window.DepotAnsicht = function (h) {
     const g = ganze && e.stueck - ganze > 1e-6 && D.verkauf(p.posten, ganze, angaben);
     const n = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
     const spalten = g && g.gewinn > 0 ? [e, g] : [e];
+    // Fehlt nach einer Abspaltung der Einstand der neuen Stücke, kann der des alten Wertpapiers zu hoch sein.
+    const offeneAbspaltung = D.rechnen(S.depot()).bestand.find((x) => x.accountId === p.accountId && x.ohneEinstand.some((o) => !o.eintrag && o.quellen.length));
     const reihe = (name, wert, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => `<td>${wert(x)}</td>`).join('')}</tr>`;
-    return `<p class="kr-fazit"><b class="pos">Bis zu ${n(e.stueck)} Stück</b> verkaufen${e.alles ? `. Danach sind noch ${money(betrag - e.zaehlt)} frei, mehr Gewinn steckt in diesem Wertpapier nicht.` : `, dann ist der Freibetrag bei dieser Bank aufgebraucht.`}</p>
+    return `${offeneAbspaltung ? `<p class="hint-warn">Bei „${esc(offeneAbspaltung.name)}“ fehlt der Einstand. Stammen die Stücke aus „${esc(p.name)}“, ist die Stückzahl hier zu hoch. Trage ihn zuerst ein.</p>` : ''}<p class="kr-fazit"><b class="pos">Bis zu ${n(e.stueck)} Stück</b> verkaufen${e.alles ? `. Danach sind noch ${money(betrag - e.zaehlt)} frei, mehr Gewinn steckt in diesem Wertpapier nicht.` : `, dann ist der Freibetrag bei dieser Bank aufgebraucht.`}</p>
         <table class="zeitraum-werte dp-werte">${spalten.length > 1 ? '<thead><tr><td></td><th scope="col">Genau</th><th scope="col">Ganze Stück</th></tr></thead>' : ''}<tbody>
           ${reihe('Stück', (x) => n(x.stueck))}
           ${reihe('Erlös nach Gebühr', (x) => money(x.erloes))}
@@ -419,6 +454,7 @@ window.DepotAnsicht = function (h) {
       if (id) document.querySelector(`[data-dp=waehlen][data-id="${CSS.escape(id)}"]`).focus({ preventScroll: true });
     }
     if (el.dataset.dp === 'kurse') kurseEintragen();
+    if (el.dataset.dp === 'einstand') einstandEintragen(el.dataset.id, el.dataset.zu);
     if (el.dataset.dp === 'entfernen') entfernen();
     if (el.dataset.dp === 'aendern') {
       const [art, ...rest] = el.dataset.ziel.split(':');

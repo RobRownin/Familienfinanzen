@@ -249,6 +249,16 @@ window.Store = (function () {
     // Käufe, Verkäufe und Dividenden der Wertpapiere, siehe depot.js
     depot: () => data.depot,
 
+    // Einstand von Hand für Stücke ohne Kauf (typ 'einstand', siehe depot.js). werte null: Eintrag entfernen
+    async einstandSpeichern(zu, werte) {
+      const alt = data.depot.find((b) => b.typ === 'einstand' && b.zu === zu);
+      if (alt && werte) return aendern('depot', alt.id, werte);
+      if (werte) return anlegen('depot', { typ: 'einstand', zu, ref: `einstand|${zu}`, stueck: 0, ...werte });
+      if (!alt) return;
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(alt.id, versionen.get(alt.id)));
+      data.depot = data.depot.filter((b) => b.id !== alt.id);
+    },
+
     // Letzter bekannter Kurs je Wertpapier, ein Eintrag für alle: { [ISIN]: { kurs, datum, quelle } }.
     // Haben zwei Geräte gleichzeitig den ersten angelegt, gilt je Wertpapier der neuere Kurs.
     kurse() {

@@ -250,7 +250,7 @@ window.DepotAnsicht = function (h) {
     return `<li><span><span class="dp-was">${esc(p.name)}</span><br><span class="muted small">${artName(p, b)}${mengeText(p, b)}${verkauf}</span></span><span class="dp-geld">${geld ? money(geld) : ''}</span></li>`;
   }
 
-  const artName = (p, b) => ({ kauf: 'Kauf', verkauf: 'Verkauf', ertrag: p.klasse === 'BOND' ? 'Zinsen' : 'Dividende', erloes: 'Rückzahlung', kapital: /SPLIT/.test(b.vorgang) ? 'Split' : b.stueck > 0 ? 'Einbuchung' : 'Ausbuchung' })[b.typ];
+  const artName = (p, b) => ({ kauf: 'Kauf', verkauf: 'Verkauf', ertrag: p.klasse === 'BOND' ? 'Zinsen' : 'Dividende', erloes: 'Rückzahlung', kapital: b.nach || b.von ? 'Umtausch' : /SPLIT/.test(b.vorgang) ? 'Split' : b.stueck > 0 ? 'Einbuchung' : 'Ausbuchung' })[b.typ];
   const mengeText = (p, b) => (b.stueck && b.typ !== 'ertrag' ? ` · ${b.typ === 'kapital' && b.stueck > 0 ? '+' : ''}${stueckText(p, b.typ === 'kapital' ? b.stueck : Math.abs(b.stueck))}` : '');
 
   function buchung(p, b) {

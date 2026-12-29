@@ -54,26 +54,82 @@ window.DepotAnsicht = function (h) {
     const summe = (liste, k) => liste.reduce((s, x) => s + x[k], 0);
     const einstand = summe(d.bestand, 'einstand');
     const [gewinn, ertraege] = [summe(d.jahre, 'gewinn'), summe(d.jahre, 'ertraege')];
+    const kurse = S.kurse();
     const stand = buchungen.reduce((a, b) => (b.date > a ? b.date : a), '');
     return `<h1>Depot</h1>
       ${doppeltHinweis()}
+      ${heutigerWert(d.bestand, kurse, konto)}
       <section class="verlauf kr-karte" aria-label="Einstand im Verlauf">
         ${grafik(konten, konto, konto ? D.rechnen(alle) : d)}
         <table class="zeitraum-werte"><tbody>
           ${zeile('Gewinne aus Verkäufen', money(gewinn), farbe(gewinn))}
           ${zeile('Dividenden nach Steuern', money(ertraege), farbe(ertraege))}
         </tbody></table>
-        <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Der heutige Wert fehlt, weil die App noch keine Kurse hat. Letzte Buchung: ${esc(dateDE(stand))}.</p>
+        <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Letzte Buchung: ${esc(dateDE(stand))}.</p>
       </section>
       <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
-      ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+      ${d.bestand.length ? `<ul class="tx-list">${d.bestand.map((p) => papier(p, einstand, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
       ${rechner(d.bestand, konten)}
       <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
       ${jahre(d.jahre)}
-      ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten)).join('')}</ul></details>` : ''}
+      ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten, kurse)).join('')}</ul></details>` : ''}
       <details class="hilfe" ${klapp('import')}><summary>Neue Buchungen importieren</summary>${anleitung}${importKnopf()}</details>
       <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gelten die Bescheinigungen der Banken.</p>
       ${depotKonto() && (!konto || konto.id === depotKonto().id) ? '<button class="btn btn-danger" type="button" data-dp="entfernen">Trade Republic aus der App entfernen</button>' : ''}`;
+  }
+
+  // ---------- Kurse ----------
+  const prozent = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v * 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+  const plusGeld = (v) => `${v < 0 ? '−' : '+'}${money(Math.abs(v))}`;
+
+  function heutigerWert(bestand, kurse, konto) {
+    if (!bestand.length) return '';
+    const mit = bestand.map((p) => [p, D.bewerten(p, kurse)]).filter(([, w]) => w);
+    const knopf = `<button class="btn btn-breit" type="button" data-dp="kurse">${mit.length ? 'Kurse ändern' : 'Kurse eintragen'}</button>`;
+    const karte = (inhalt) => `<section class="verlauf kr-karte dp-heute" aria-label="Heutiger Wert"><p class="muted small">Heutiger Wert${konto ? ` · ${esc(konto.name)}` : ''}</p>${inhalt}${knopf}</section>`;
+    if (!mit.length) return karte('<p>Trage Kurse ein, dann siehst du hier Wert und Gewinn.</p>');
+    const wert = mit.reduce((s, [, w]) => s + w.wert, 0);
+    const bekannt = mit.filter(([, w]) => w.gewinn !== null);
+    const plus = bekannt.reduce((s, [, w]) => s + w.gewinn, 0);
+    const bezahlt = bekannt.reduce((s, [p]) => s + p.einstand, 0);
+    const tage = mit.map(([, w]) => w.datum).sort();
+    const fehlt = bestand.length - mit.length;
+    return karte(`<p class="kr-gross">${money(wert)}</p>
+        ${bekannt.length ? `<p class="dp-plus ${farbe(plus)}">${plusGeld(plus)}${bezahlt > 0 ? ` (${prozent(plus / bezahlt)})` : ''} <span class="muted small">gegenüber Einstand</span></p>` : ''}
+        ${fehlt ? `<p class="hint-warn">Bei ${anzahl(fehlt, 'Wertpapier', 'Wertpapieren')} fehlt der Kurs. ${fehlt === 1 ? 'Es ist' : 'Sie sind'} hier nicht enthalten.</p>` : ''}
+        ${bekannt.length < mit.length ? `<p class="hint-warn">Bei ${anzahl(mit.length - bekannt.length, 'Wertpapier', 'Wertpapieren')} ist der Einstand nicht vollständig bekannt. Der Gewinn daraus fehlt hier.</p>` : ''}
+        <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>`);
+  }
+
+  // Ein Feld je Wertpapier, auch wenn es in mehreren Depots liegt.
+  async function kurseEintragen() {
+    const kurse = S.kurse();
+    const liste = [...new Map(D.rechnen(S.depot()).bestand.map((p) => [D.kursId(p), p]))];
+    const zeigen = (k) => k.kurs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false });
+    const alt = liste.map(([id]) => (kurse[id] ? zeigen(kurse[id]) : ''));
+    const antwort = dialog('Kurse eintragen', `<p class="muted small">Kurs je Stück in Euro, zum Beispiel aus der App deiner Bank. Was du nicht änderst, behält sein Datum.</p>
+      ${liste.map(([id, p], i) => `<label>${esc(p.name)}${p.klasse === 'BOND' ? ' (Kurs in %)' : ''}${kurse[id] ? ` · ${esc(dateDE(kurse[id].datum))}` : ''}<input name="k${i}" inputmode="decimal" autocomplete="off" value="${alt[i]}" placeholder="z. B. 98,50"></label>`).join('')}
+      <p class="neg small" id="dp-kurs-fehler" role="alert"></p>`, 'Speichern');
+    const form = document.querySelector('dialog form');
+    const lesen = (i) => form.elements[`k${i}`].value.trim();
+    form.addEventListener('submit', (e) => {
+      const falsch = liste.findIndex((_, i) => lesen(i) && lesen(i) !== alt[i] && !(zahl(lesen(i)) > 0));
+      if (falsch < 0) return;
+      e.preventDefault();
+      form.querySelector('#dp-kurs-fehler').textContent = `Bei „${liste[falsch][1].name}“ steht keine gültige Zahl. Beispiel: 98,50.`;
+      form.elements[`k${falsch}`].focus();
+    });
+    const fd = await antwort;
+    if (!fd) return;
+    const neu = {};
+    liste.forEach(([id], i) => {
+      const t = fd.get(`k${i}`).trim();
+      if (t !== alt[i]) neu[id] = t ? { kurs: zahl(t), datum: Z.heute(), quelle: 'hand' } : null;
+    });
+    if (!Object.keys(neu).length) return;
+    const y = window.scrollY;
+    await tun(null, async () => { await S.kurseSpeichern(neu); toast('Kurse gespeichert.'); });
+    stehenBleiben(y);
   }
 
   // ---------- Grafik ----------
@@ -165,21 +221,23 @@ window.DepotAnsicht = function (h) {
     }
   }
 
-  function papier(p, einstand, konten) {
+  function papier(p, einstand, konten, kurse) {
     const depot = konten.length > 1 && !gewaehlt && konten.find((k) => k.id === p.accountId);
     const da = p.stueck > 1e-9;
+    const w = da ? D.bewerten(p, kurse) : null;
+    const ohne = da && !w && Object.keys(kurse).length > 0; // dann steht rechts der Einstand statt des Werts
     const anteil = einstand > 0 ? `${Math.round((p.einstand / einstand) * 100)} %` : '';
     const art = KLASSEN[p.klasse] || '';
     return `<li><details class="dp-papier" ${klapp(p.key)}><summary>
-        <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(da ? p.einstand : p.gewinn)}</span></span>
+        <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(w ? w.wert : da ? p.einstand : p.gewinn)}</span></span>
         ${da && einstand > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${((p.einstand / einstand) * 100).toFixed(2)}%"></span></span>` : ''}
-        ${depot ? `<span class="tx-sub"><span>${esc(depot.name)}</span></span>` : ''}
+        ${depot || w || ohne ? `<span class="tx-sub"><span>${depot ? esc(depot.name) : w ? `Einstand ${money(p.einstand)}` : ''}</span>${w && w.gewinn !== null ? `<span class="${farbe(w.gewinn)}">${plusGeld(w.gewinn)}${p.einstand > 0 ? ` (${prozent(w.gewinn / p.einstand)})` : ''}</span>` : ''}${ohne ? '<span>Einstand, Kurs fehlt</span>' : ''}</span>` : ''}
         <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Ø ${money(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
       </summary>
       <div class="dp-inhalt">
         ${p.hinweise.map((t) => `<p class="hint-warn">${esc(t)}</p>`).join('')}
         <p class="muted small">${esc([art, p.isin].filter(Boolean).join(' · '))}</p>
-        <table class="zeitraum-werte"><tbody>${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
+        <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : money(w.kurs)) : ''}${da ? zeile('Einstand', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
         <ul class="import-list">${p.buchungen.map((b) => buchung(p, b)).join('')}</ul>
       </div></details></li>`;
   }
@@ -263,7 +321,9 @@ window.DepotAnsicht = function (h) {
     const k = el.dataset.dpFrei;
     frei[k] = el.value;
     if (k === 'papier') {
-      Object.assign(frei, { kurs: '', art: '', betrag: '' }); // gehören zum vorigen Wertpapier und seiner Bank
+      const neu = D.rechnen(S.depot()).bestand.find((x) => x.key === el.value);
+      const w = neu && D.bewerten(neu, S.kurse());
+      Object.assign(frei, { kurs: w ? String(w.kurs).replace('.', ',') : '', art: '', betrag: '' }); // gehören zum vorigen Wertpapier und seiner Bank
       offen.add('frei'); // 'toggle' kommt erst nach dem Aufklappen
       const y = window.scrollY;
       render();
@@ -358,6 +418,7 @@ window.DepotAnsicht = function (h) {
       stehenBleiben(y);
       if (id) document.querySelector(`[data-dp=waehlen][data-id="${CSS.escape(id)}"]`).focus({ preventScroll: true });
     }
+    if (el.dataset.dp === 'kurse') kurseEintragen();
     if (el.dataset.dp === 'entfernen') entfernen();
     if (el.dataset.dp === 'aendern') {
       const [art, ...rest] = el.dataset.ziel.split(':');

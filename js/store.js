@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot', kurse: 'kurse' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [], kurse: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -248,6 +248,23 @@ window.Store = (function () {
 
     // Käufe, Verkäufe und Dividenden der Wertpapiere, siehe depot.js
     depot: () => data.depot,
+
+    // Letzter bekannter Kurs je Wertpapier, ein Eintrag für alle: { [ISIN]: { kurs, datum, quelle } }.
+    // Haben zwei Geräte gleichzeitig den ersten angelegt, gilt je Wertpapier der neuere Kurs.
+    kurse() {
+      const alle = {};
+      for (const e of data.kurse) for (const [isin, k] of Object.entries(e.werte)) if (!alle[isin] || k.datum > alle[isin].datum) alle[isin] = k;
+      return alle;
+    },
+    // null als Wert entfernt den Kurs
+    async kurseSpeichern(neu) {
+      if (!data.kurse.length) { await anlegen('kurse', { werte: Object.fromEntries(Object.entries(neu).filter(([, k]) => k)) }); return; }
+      for (const e of [...data.kurse]) {
+        const werte = { ...e.werte };
+        for (const [isin, k] of Object.entries(neu)) if (k) werte[isin] = k; else delete werte[isin];
+        await aendern('kurse', e.id, { werte });
+      }
+    },
     // Löscht ein Konto mit allen Umsätzen und Depot-Buchungen. Das Konto zuletzt: Bricht es ab, geht es beim zweiten Versuch weiter.
     async kontoEntfernen(id) {
       const k = key;

@@ -147,6 +147,18 @@ window.Depot = (function () {
     return { ...verkauf(posten, beste.stueck, angaben), alles: true };
   }
 
+  // Unter diesem Namen steht der Kurs eines Wertpapiers. In zwei Depots ist es derselbe.
+  const kursId = (p) => p.isin || p.name;
+
+  // Heutiger Wert zum letzten bekannten Kurs. gewinn: gegenüber dem Einstand, null, wenn der nicht vollständig bekannt ist.
+  // null ohne Kurs und wenn sich die Stückzahl danach ohne Handel geändert hat, z. B. durch einen Split.
+  function bewerten(p, kurse) {
+    const k = kurse[kursId(p)];
+    if (!k || p.buchungen.some((b) => b.typ === 'kapital' && b.date > k.datum)) return null;
+    const wert = p.stueck * k.kurs / (p.klasse === 'BOND' ? 100 : 1);
+    return { ...k, wert, gewinn: p.posten.some((x) => x.kosten === null) ? null : wert - p.einstand };
+  }
+
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die
   // Käufe einzeln dastehen, zählt dieses Geld sonst doppelt. Zusammen gehören gleicher Betrag und fast gleicher Tag.
   function doppelt(umsaetze, kontoId) {
@@ -173,5 +185,5 @@ window.Depot = (function () {
     return treffer;
   }
 
-  return { rechnen, einstandAm, verkauf, fuerFreibetrag, doppelt };
+  return { rechnen, einstandAm, verkauf, fuerFreibetrag, kursId, bewerten, doppelt };
 })();

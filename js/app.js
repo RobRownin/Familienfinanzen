@@ -102,11 +102,13 @@
   let regelArt = ''; // Filter der Regeln, siehe REGEL_ARTEN, bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
+  const einstOffen = new Set(); // aufgeklappte Kacheln der Einstellungen, beim Seitenwechsel wieder zu
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
     fixOhneOffen = fixArchivOffen = fixFrueherOffen = false;
     regelAuf.clear();
+    einstOffen.clear();
     filter = { ...KEIN_FILTER };
     filterOffen = false;
     alleZeilen = tabelleOffen = false;
@@ -472,7 +474,7 @@
         ${kontenUndDepots(txs, cur, !stelle)}</div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
-        ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
+        ${S.backupFaellig ? '<a class="notice" href="#/settings?ziel=backup">Zeit für ein Backup &rsaquo;</a>' : ''}
         ${open ? `<a class="notice" href="#/review">${open} ${open === 1 ? 'Umsatz' : 'Umsätze'} prüfen &rsaquo;</a>` : ''}
         <h2 id="kat-kopf">${art} nach Kategorie</h2>
         <p class="muted small">${byCat.length ? 'Oben oder hier antippen, um nur die passenden Umsätze zu sehen.' : `Keine ${keine} in diesem Monat.`}</p>
@@ -557,37 +559,34 @@
 
     settings() {
       const { doppelt } = regelnSortiert();
+      const warnung = (text) => `<span class="chip chip-warn">${text}</span>`;
       return `
         <h1>Einstellungen</h1>
-        <section class="card">
-          <h2>Sicherheit</h2>
+        ${einstKachel('sicherheit', 'Sicherheit', 'Sperren, Passwort, Abmelden', '', `
           <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe und beim Schließen des Tabs. Neuladen geht ohne Passwort.</p>
           <button class="btn" id="lock">Jetzt sperren</button>
           <button class="btn" id="reload">Daten aktualisieren</button>
           <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
           <button class="btn" id="new-code">Neuer Notfall-Code</button>
           <button class="btn btn-ghost" id="logout">Abmelden</button>
-        </section>
-        <section class="card">
-          <h2>Backup</h2>
+        `)}
+        ${einstKachel('backup', 'Backup', 'Daten sichern und einspielen', S.backupFaellig ? warnung('fällig') : '', `
           <p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>
           <button class="btn" id="backup-export">JSON exportieren</button>
           <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
-        </section>
+        `)}
         ${kontenKarte()}
-        <section class="card">
-          <h2>Kategorien (${S.categories().length})</h2>
+        ${einstKachel('kategorien', 'Kategorien', 'Anlegen, umbenennen, löschen', S.kategorienPlan() ? warnung('prüfen') : S.categories().length, `
           ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
           <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
           <button class="btn" id="add-cat">+ Kategorie</button>`}
-        </section>
-        <section class="card">
-          <h2>Regeln (${aktiveRegeln().length})</h2>
+        `)}
+        ${einstKachel('regeln', 'Regeln', 'Umsätze zuordnen', `${doppelt.length ? warnung(`${doppelt.length} doppelt`) : ''}${aktiveRegeln().length}`, `
           ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche oder archiviere sie.</p>` : ''}
           <button class="btn" id="add-rule" type="button">+ Neue Regel</button>
           ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
-        </section>
+        `)}
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }
   };
@@ -849,7 +848,7 @@
     if (!konten.length) {
       return (a.konto ? a.konto.type !== 'cash' : bankkonten().length) ? `<section class="verlauf" id="kontostand"><h2>Kontostand</h2>
         <p>Noch kein Kontostand bekannt.</p>
-        <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings">Einstellungen</a> ein.</p></section>` : '';
+        <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings?ziel=kontostand">Einstellungen</a> ein.</p></section>` : '';
     }
     return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v)).join('')}${a.konto ? '' : ohneStand(a)}</div>`;
   }
@@ -859,7 +858,7 @@
     const bekannt = new Set(mitStand(a.alle).map(({ konto }) => konto.id));
     const fehlt = a.konten.filter((k) => !bekannt.has(k.id));
     if (!fehlt.length) return '';
-    return `<p class="muted small">Nicht im Kontostand enthalten: ${esc(fehlt.map((k) => k.name).join(', '))}.${fehlt.some((k) => k.type !== 'cash') ? ' Den Stand eines Bankkontos kannst du in den <a href="#/settings">Einstellungen</a> eintragen.' : ''}</p>`;
+    return `<p class="muted small">Nicht im Kontostand enthalten: ${esc(fehlt.map((k) => k.name).join(', '))}.${fehlt.some((k) => k.type !== 'cash') ? ' Den Stand eines Bankkontos kannst du in den <a href="#/settings?ziel=kontostand">Einstellungen</a> eintragen.' : ''}</p>`;
   }
 
   // Stufenlinie, denn zwischen zwei Buchungen ändert sich der Stand nicht.
@@ -914,15 +913,30 @@
     if (fd) tun(null, async () => { await S.kontostandSetzen(id, fd.get('datum'), parseFloat(fd.get('betrag'))); toast('Kontostand gespeichert.'); });
   }
 
+  const EINST_SYMBOLE = {
+    sicherheit: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    backup: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>',
+    kontostand: '<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="M3.5 10.5h17M7 15h3"/>',
+    kategorien: '<path d="M4 4.5h7l9 9-6.5 6.5-9-9z"/><path d="M8.2 8.6h.01"/>',
+    regeln: '<path d="M10 6.5h10M10 12h10M10 17.5h10M4 6.5l1.2 1.2L7.5 5.4M4 12l1.2 1.2 2.3-2.3M4 17.5l1.2 1.2 2.3-2.3"/>'
+  };
+  // Kachel der Einstellungen, anfangs zu. rechts: Anzahl oder Warnung, auch im zugeklappten Zustand sichtbar.
+  function einstKachel(key, titel, text, rechts, inhalt) {
+    return `<details class="card kachel einst einst-${key}" id="einst-${key}" data-einst="${key}" ${einstOffen.has(key) ? 'open' : ''}>
+          <summary><span class="einst-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${EINST_SYMBOLE[key]}</svg></span><span class="einst-titel"><h2>${titel}</h2><span class="muted small">${text}</span></span><span class="einst-rechts">${rechts}</span></summary>
+          <div class="einst-inhalt">${inhalt}</div>
+        </details>`;
+  }
+
   function kontenKarte() {
     if (!bankkonten().length) return '';
     const txs = S.transactions();
-    return `<section class="card"><h2>Kontostand</h2>
+    return einstKachel('kontostand', 'Kontostand', 'Stand je Bankkonto', bankkonten().length, `
           <p class="muted small">Kommt beim CSV-Import aus der Spalte „Saldo“. Fehlt sie, kannst du einen Stand von Hand eintragen.</p>
           <ul class="rule-list">${bankkonten().map((k) => {
             const v = window.Kontostand.verlauf(k, txs);
             return `<li><span><b>${esc(k.name)}</b><br><span class="muted">${v ? `${money(v.am(v.bis))} am ${esc(dateDE(v.bis))}` : 'noch kein Stand'}</span></span><span class="rule-actions"><button class="link link-edit" type="button" data-kontostand="${esc(k.id)}">${v ? 'Ändern' : 'Eintragen'}</button></span></li>`;
-          }).join('')}</ul></section>`;
+          }).join('')}</ul>`);
   }
 
   // Veränderung des Monatsdurchschnitts gegenüber dem Vergleichszeitraum
@@ -1615,6 +1629,7 @@
     }
     if (route === 'settings') {
       bindSicherheit();
+      document.querySelectorAll('[data-einst]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) einstOffen.add(d.dataset.einst); else einstOffen.delete(d.dataset.einst); }));
       document.getElementById('backup-export').addEventListener('click', (e) => tun(e.target, async () => {
         download(`familienfinanzen-backup-${new Date().toISOString().slice(0, 10)}.json`, await S.exportBackup(), 'application/json');
         S.backupErledigt();
@@ -2120,6 +2135,8 @@
     const istMonat = (x) => /^\d{4}-\d{2}$/.test(x);
     const zeit = istMonat(wert('bis')) ? { zeit: 'eigen', von: `${wert('m')}-01`, bis: monatsende(wert('bis')) } : { zeit: wert('m') };
     if (seite === '#/transactions' && istMonat(wert('m'))) filter = { ...KEIN_FILTER, ...zeit, konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
+    // Kachel der Einstellungen gleich offen: #/settings?ziel=backup
+    if (seite === '#/settings' && Object.hasOwn(EINST_SYMBOLE, wert('ziel'))) einstOffen.add(wert('ziel'));
     if (seite === '#/reports' && konto) auswKonto = konto;
     if (seite === '#/depot' && konto) depot.waehlen(konto);
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
@@ -2132,7 +2149,7 @@
     window.scrollTo(0, 0);
     // Mit Kachel geht es direkt zur Aufteilung nach Kategorien (darunter die Umsätze). Oben bleibt Platz für die feste Leiste.
     const kopf = artFilter && document.getElementById('kat-kopf');
-    const ziel = kopf || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand')) || (seite === '#/depot' && wert('konto') === 'krypto' && document.getElementById('krypto'));
+    const ziel = kopf || (seite === '#/settings' && document.getElementById(`einst-${wert('ziel')}`)) || (/ziel=kontostand/.test(location.hash) && document.getElementById('kontostand')) || (seite === '#/depot' && wert('konto') === 'krypto' && document.getElementById('krypto'));
     if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
     const nachher = rueck && reihe();
     if (nachher) window.scrollTo(0, nachher.getBoundingClientRect().top - rueck.oben);

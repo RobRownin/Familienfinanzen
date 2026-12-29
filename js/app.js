@@ -801,14 +801,14 @@
   }
 
   // Übersicht: Konten mit dem Stand am Ende des gezeigten Monats, im neuesten Monat dem letzten bekannten.
-  // Depots nur im neuesten Monat, denn frühere Kurse kennt die App nicht.
+  // Depots nur im neuesten Monat, denn frühere Kurse kennt die App nicht. Beide alphabetisch.
   function kontenUndDepots(txs, m, neuester) {
     const zeile = (name, ziel, text, wert) => `<a class="bilanz-zeile bilanz-stand" href="${ziel}"><span>${esc(name)} &rsaquo;<span class="bilanz-vergleich">${text}</span></span><span class="bilanz-wert">${wert === null ? '–' : money0(wert)}</span></a>`;
-    const konten = mitStand(txs).filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
+    const konten = mitStand(txs).filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).sort((a, b) => nachText.compare(a.konto.name, b.konto.name)).map(({ konto, v }) => {
       const tag = frueher(monatsende(m), v.bis);
       return { wert: v.am(tag), html: zeile(konto.name, `#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}`, `Stand ${esc(dateDE(tag))}${tag < v.belegtAb ? ', angenommen' : ''}`, v.am(tag)) };
     });
-    const depots = (neuester ? depot.werte() : []).map((d) => {
+    const depots = (neuester ? depot.werte() : []).sort((a, b) => nachText.compare(a.name, b.name)).map((d) => {
       const text = d.wert === null ? 'Kurse fehlen' : `Kurse vom ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
       return { wert: d.wert, html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
     });

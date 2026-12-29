@@ -19,6 +19,8 @@ window.DepotAnsicht = function (h) {
   const offen = new Set(); // aufgeklappte Wertpapiere und Abschnitte
 
   const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+  // Kurs je Stück, unter einem Euro mit mehr Stellen, z. B. bei Krypto-Token
+  const kursText = (v) => (v && Math.abs(v) < 1 ? `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} €` : money(v));
   const stueckText = (p, v = p.stueck) => (p.klasse === 'BOND' ? `${money0(v)} Nennwert` : `${v.toLocaleString('de-DE', { maximumFractionDigits: 6 })} Stück`);
   const farbe = (v) => (!Math.round(v) ? '' : v > 0 ? 'pos' : 'neg');
   function depots() {
@@ -332,13 +334,13 @@ window.DepotAnsicht = function (h) {
         <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(w ? w.wert : da ? p.einstand : p.gewinn)}</span></span>
         ${da && einstand > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${((p.einstand / einstand) * 100).toFixed(2)}%"></span></span>` : ''}
         ${depot || w || ohne ? `<span class="tx-sub"><span>${depot ? esc(depot.name) : w ? `Einstand ${money(p.einstand)}` : ''}</span>${w && w.gewinn !== null ? `<span class="${farbe(w.gewinn)}">${plusGeld(w.gewinn)}${p.einstand > 0 ? ` (${prozent(w.gewinn / p.einstand)})` : ''}</span>` : ''}${ohne ? '<span>Einstand, Kurs fehlt</span>' : ''}</span>` : ''}
-        <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Ø ${money(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
+        <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Einstandskurs ${kursText(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
       </summary>
       <div class="dp-inhalt">
         ${p.hinweise.map((t) => `<p class="hint-warn">${esc(t)}</p>`).join('')}
         ${p.ohneEinstand.map((o) => `<button class="btn btn-breit" type="button" data-dp="einstand" data-id="${esc(p.key)}" data-zu="${esc(o.zu)}">${o.eintrag ? 'Einstand ändern' : 'Einstand eintragen'}</button>`).join('')}
         <p class="muted small">${esc([art, p.isin].filter(Boolean).join(' · '))}</p>
-        <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : money(w.kurs)) : ''}${da ? zeile('Einstand', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
+        <table class="zeitraum-werte"><tbody>${w ? zeile(`Kurs vom ${esc(dateDE(w.datum))}`, p.klasse === 'BOND' ? `${w.kurs.toLocaleString('de-DE')} %` : kursText(w.kurs)) : ''}${da && p.schnitt && p.klasse !== 'BOND' ? zeile('Einstandskurs je Stück', kursText(p.schnitt)) : ''}${da ? zeile('Einstand gesamt', money(p.einstand)) : ''}${zeile('Gewinne aus Verkäufen', money(p.gewinn), farbe(p.gewinn))}${zeile('Dividenden nach Steuern', money(p.ertraege), farbe(p.ertraege))}</tbody></table>
         ${w && w.original ? `<p class="muted small">Umgerechnet aus ${w.original.kurs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${esc(w.original.waehrung)} mit dem EZB-Kurs vom ${esc(dateDE(w.original.ezb))}.</p>` : ''}
         <ul class="import-list">${p.buchungen.map((b) => buchung(p, b)).join('')}</ul>
       </div></details></li>`;

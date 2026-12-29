@@ -1,6 +1,7 @@
 // Holt Schlusskurse von EODHD für die Seite „Depot“. EODHD erlaubt keinen Abruf direkt aus dem Browser, deshalb dieser Umweg.
 // Nutzen können sie nur eingeloggte Mitglieder. ISINs und Schlüssel werden nur durchgereicht, nicht gespeichert und nicht protokolliert.
-// Anfrage: { schluessel, isins: [...] }. Antwort: { treffer: { ISIN: [{ boerse, waehrung, kurs, datum }] }, fehler }
+// Anfrage: { schluessel, isins: [...] }. Antwort: { treffer: { ISIN: [{ boerse, waehrung, kurs, datum }] }, wechsel, fehler }
+// wechsel: { datum, kurse: { USD: 1.07, … } }, Referenzkurse der EZB für einen Euro, null, wenn sie nicht zu haben sind.
 // fehler: null | 'schluessel' | 'limit' | 'dienst'. treffer enthält auch dann, was bis dahin geholt wurde.
 const APP = 'https://robrownin.github.io';
 const HOECHSTENS = 20; // Abrufe pro Tag im Gratis-Tarif, einer je ISIN
@@ -44,6 +45,19 @@ async function suchen(isin: string, schluessel: string): Promise<Treffer[] | 'sc
   }
 }
 
+async function ezbKurse(): Promise<{ datum: string; kurse: Record<string, number> } | null> {
+  try {
+    const res = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const xml = await res.text();
+    const datum = xml.match(/time=['"](\d{4}-\d{2}-\d{2})['"]/)?.[1];
+    const kurse = Object.fromEntries([...xml.matchAll(/currency=['"]([A-Z]{3})['"]\s+rate=['"]([\d.]+)['"]/g)].map((m) => [m[1], Number(m[2])]));
+    return datum && kurse.USD > 0 ? { datum, kurse } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function bearbeiten(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: kopf });
   if (req.method !== 'POST') return antwort(405, { error: 'Nur POST.' });
@@ -57,11 +71,12 @@ export async function bearbeiten(req: Request): Promise<Response> {
   const treffer: Record<string, Treffer[]> = {};
   let fehler: string | null = null;
   const offen = [...new Set(isins as string[])];
+  const ezb = ezbKurse();
   await Promise.all([1, 2, 3, 4].map(async () => {
     for (let isin = offen.shift(); isin && !fehler; isin = offen.shift()) {
       const r = await suchen(isin, schluessel);
       if (typeof r === 'string') fehler = r; else treffer[isin] = r;
     }
   }));
-  return antwort(200, { treffer, fehler });
+  return antwort(200, { treffer, wechsel: await ezb, fehler });
 }

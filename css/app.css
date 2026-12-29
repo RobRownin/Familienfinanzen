@@ -690,3 +690,7 @@ textarea { resize: vertical; }
 .dp-werte th, .dp-werte td { font-size: 14px; }
 .dp-werte th[scope="row"] { white-space: normal; }
 .dp-werte td, .dp-werte thead th { padding-left: 8px; white-space: nowrap; }
+.dp-heute { margin-bottom: 12px; }
+.dp-heute > p { margin: 4px 0; }
+.dp-plus { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dp-plus > span { font-weight: 400; }

@@ -1,33 +1,77 @@
 // Bestand, Einstand und Gewinne aus den Buchungen im Depot. Nichts davon ist gespeichert, es wird immer neu gerechnet.
 // Buchung: { accountId, date, zeit, ref, typ, vorgang, isin, name, klasse, stueck, kurs, betrag, gebuehr, steuer }
 // typ: kauf | verkauf | ertrag (Dividende, Kupon) | erloes (Rückzahlung in Geld) | kapital (Stücke ohne Kauf, z. B. Split)
+// typ einstand: von Hand eingetragener Einstand für Stücke ohne Kauf, { zu, betrag, vonIsin }, siehe abspalten()
 // Zuerst gekaufte Stücke gelten als zuerst verkauft (FIFO). Gebühren zählen zum Einstand oder mindern den Erlös.
 window.Depot = (function () {
   const NICHTS = 1e-9; // Rest durch Rundung
   const cent = (v) => Math.round(v * 100);
   const REIHE = ['kauf', 'kapital', 'verkauf', 'ertrag', 'erloes']; // bei gleicher Uhrzeit
 
+  // Neue ISIN ohne eigene Ausbuchung der alten: hier nur, was belegt ist.
+  // Unilever, Zusammenlegung 9 zu 8 im Dezember 2025: eurex.com, „Unilever Plc: Consolidation / ISIN change“
+  const NACHFOLGER = { GB00BVZK7T90: 'GB00B10RZP78' };
+  const ENDE = /MATURITY|LIQUIDATION|REDEMPTION/; // Rückzahlung in Geld
+  const wort = (b) => (b.name || '').toLowerCase().split(/[^a-z0-9äöüß]+/).filter(Boolean)[0] || '';
+  const tageZwischen = (a, b) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 86400000;
+
+  // Bekommt ein Wertpapier eine neue ISIN, geht das alte raus und das neue rein. Beide werden verbunden (nach, von),
+  // damit der Einstand mitwandert. Nur wenn eindeutig ist, was zusammengehört, sonst bleibt es beim Hinweis.
+  function umtausch(liste) {
+    const offen = (vorzeichen) => liste.filter((b) => b.typ === 'kapital' && b.stueck * vorzeichen > NICHTS && !b.nach && !b.von && !ENDE.test(b.vorgang));
+    const verbinden = (passt) => {
+      const [raus, rein] = [offen(-1), offen(1)];
+      for (const a of raus) {
+        const neu = rein.filter((b) => passt(a, b));
+        if (neu.length !== 1 || raus.filter((x) => passt(x, neu[0])).length !== 1) continue;
+        const [b] = neu;
+        a.nach = b.isin;
+        b.von = a;
+        a.zeit = b.zeit = a.zeit > b.zeit ? a.zeit : b.zeit;
+      }
+    };
+    const anders = (a, b) => a.accountId === b.accountId && a.isin !== b.isin;
+    verbinden((a, b) => anders(a, b) && NACHFOLGER[b.isin] === a.isin);
+    verbinden((a, b) => anders(a, b) && a.date === b.date && a.vorgang === b.vorgang);
+    verbinden((a, b) => anders(a, b) && tageZwischen(a, b) <= 7 && wort(a) && wort(a) === wort(b));
+    for (const b of offen(1)) {
+      const alt = NACHFOLGER[b.isin];
+      if (!alt) continue;
+      const stueck = liste.reduce((s, x) => s + (x.accountId === b.accountId && x.isin === alt && x.zeit <= b.zeit && ['kauf', 'verkauf', 'kapital'].includes(x.typ) ? x.stueck : 0), 0);
+      if (stueck <= NICHTS) continue;
+      const a = { ...b, ref: `${b.ref}|alt`, isin: alt, name: '', stueck: -stueck, nach: b.isin };
+      b.von = a;
+      liste.push(a);
+    }
+  }
+
+  const kapitalId = (b) => [b.accountId, b.isin, b.date, b.vorgang].join('|');
+
   // Gehen bei einem Split alte Stücke raus und neue rein, zählt nur der Unterschied.
   function zusammengefasst(buchungen) {
     const kapital = new Map();
     const liste = [];
     for (const b of buchungen) {
+      if (b.typ === 'einstand') continue;
       if (b.typ !== 'kapital') { liste.push(b); continue; }
-      const key = [b.accountId, b.isin, b.date, b.vorgang].join('|');
+      const key = kapitalId(b);
       if (kapital.has(key)) { kapital.get(key).stueck += b.stueck; continue; }
       kapital.set(key, { ...b });
       liste.push(kapital.get(key));
     }
-    return liste.sort((a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ)));
+    umtausch(liste);
+    return liste.sort((a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || (a.nach ? -1 : 0) - (b.nach ? -1 : 0)));
   }
 
   // Nimmt Stücke heraus, die ältesten zuerst. Liefert ihre Kosten, null, wenn sie nicht vollständig bekannt sind.
-  function entnehmen(p, stueck) {
+  // raus: sammelt auf Wunsch die entnommenen Posten.
+  function entnehmen(p, stueck, raus = []) {
     let offen = stueck, kosten = 0, bekannt = true;
     while (offen > NICHTS && p.posten.length) {
       const [x] = p.posten;
       const teil = Math.min(1, offen / x.stueck);
       if (x.kosten === null) bekannt = false; else kosten += x.kosten * teil;
+      raus.push({ stueck: x.stueck * teil, kosten: x.kosten === null ? null : x.kosten * teil });
       offen -= x.stueck * teil;
       if (x.stueck * (1 - teil) < NICHTS) p.posten.shift();
       else p.posten[0] = { stueck: x.stueck * (1 - teil), kosten: x.kosten === null ? null : x.kosten * (1 - teil) };
@@ -36,7 +80,20 @@ window.Depot = (function () {
     return bekannt ? kosten : null;
   }
 
+  // Neue Stücke aus einer Abspaltung: Der eingetragene Einstand geht beim alten Wertpapier (quelle) ab. Jeder Kauf dort
+  // gibt denselben Anteil ab, so bleibt die Reihenfolge für FIFO erhalten. Ohne Quelle ist es einfach der Einstand.
+  function abspalten(p, quelle, stueck, betrag) {
+    const vorhanden = quelle ? quelle.posten.reduce((s, x) => s + (x.kosten || 0), 0) : 0;
+    if (!quelle || quelle.posten.some((x) => x.kosten === null) || betrag > vorhanden) { p.posten.push({ stueck, kosten: betrag }); return !quelle; }
+    const alle = quelle.posten.reduce((s, x) => s + x.stueck, 0);
+    const teil = betrag / vorhanden;
+    p.posten.push(...quelle.posten.map((x) => ({ stueck: stueck * x.stueck / alle, kosten: x.kosten * teil })));
+    quelle.posten = quelle.posten.map((x) => ({ ...x, kosten: x.kosten * (1 - teil) }));
+    return true;
+  }
+
   function rechnen(buchungen) {
+    const vonHand = new Map(buchungen.filter((b) => b.typ === 'einstand').map((b) => [b.zu, b]));
     const papiere = new Map();
     const verlauf = new Map(); // Depot -> [{ tag, einstand }], Einstand nach jeder Buchung
     const jahre = new Map();
@@ -47,14 +104,14 @@ window.Depot = (function () {
     };
     for (const b of zusammengefasst(buchungen)) {
       const key = `${b.accountId}|${b.isin}`;
-      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [] });
+      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [] });
       const p = papiere.get(key);
       if (b.name) p.name = b.name;
       if (b.klasse) p.klasse = b.klasse;
       const gewinn = (v) => { p.gewinn += v; jahr(b).gewinn += v; };
       const ohneGewinn = () => p.hinweise.add('Ein Verkauf zählt nicht im Gewinn, weil sein Einstand nicht bekannt ist.');
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
-      const kostenJetzt = () => p.posten.reduce((s, x) => s + (x.kosten || 0), 0);
+      const kostenJetzt = () => [...papiere.values()].reduce((s, q) => s + (q.accountId === b.accountId ? q.posten.reduce((t, x) => t + (x.kosten || 0), 0) : 0), 0);
       const vorher = kostenJetzt();
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
       if (b.typ === 'kauf') {
@@ -73,12 +130,32 @@ window.Depot = (function () {
       } else if (b.typ === 'erloes') {
         jahr(b).verkauft += b.betrag + b.gebuehr;
         gewinn(b.betrag + b.gebuehr);
+      } else if (b.nach) {
+        b.posten = [];
+        entnehmen(p, -b.stueck, b.posten);
+        const da = b.posten.reduce((s, x) => s + x.stueck, 0);
+        if (-b.stueck - da > NICHTS * 10) b.posten.push({ stueck: -b.stueck - da, kosten: null });
+      } else if (b.von) {
+        const faktor = b.stueck / -b.von.stueck;
+        p.posten.push(...b.von.posten.map((x) => ({ ...x, stueck: x.stueck * faktor })));
+        if (b.von.posten.some((x) => x.kosten === null)) p.hinweise.add('Für einen Teil der umgetauschten Stücke fehlt der Kauf. Ihr Einstand fehlt hier.');
       } else if (/SPLIT/.test(b.vorgang) && bestand > NICHTS && bestand + b.stueck > NICHTS) {
         const faktor = (bestand + b.stueck) / bestand;
         p.posten = p.posten.map((x) => ({ ...x, stueck: x.stueck * faktor }));
       } else if (b.stueck > 0) {
-        p.posten.push({ stueck: b.stueck, kosten: b.kurs ? b.stueck * b.kurs : null });
-        if (!b.kurs) p.hinweise.add('Stücke wurden ohne Kauf eingebucht. Ihr Einstand steht nicht in der Datei und fehlt hier.');
+        const e = vonHand.get(kapitalId(b));
+        if (!b.kurs) {
+          // Woher die Stücke stammen können: was in diesem Moment im selben Depot liegt
+          const quellen = [...papiere.values()].filter((q) => q !== p && q.accountId === b.accountId && q.posten.length && q.posten.every((x) => x.kosten !== null));
+          p.ohneEinstand.push({ zu: kapitalId(b), date: b.date, stueck: b.stueck, quellen: quellen.map((q) => ({ isin: q.isin, name: q.name, einstand: q.posten.reduce((s, x) => s + x.kosten, 0) })), eintrag: e || null });
+        }
+        if (b.kurs) p.posten.push({ stueck: b.stueck, kosten: b.stueck * b.kurs });
+        else if (e) {
+          if (!abspalten(p, e.vonIsin && papiere.get(`${b.accountId}|${e.vonIsin}`), b.stueck, e.betrag)) p.hinweise.add('Der eingetragene Einstand ließ sich beim alten Wertpapier nicht abziehen. Bitte prüfe ihn unter „Einstand ändern“.');
+        } else {
+          p.posten.push({ stueck: b.stueck, kosten: null });
+          p.hinweise.add('Stücke wurden ohne Kauf eingebucht, z. B. durch eine Abspaltung. Ihr Einstand steht nicht in der Datei. Solange er fehlt, ist der Einstand des Wertpapiers, aus dem sie stammen, zu hoch.');
+        }
       } else if (b.stueck < 0) {
         const kosten = entnehmen(p, -b.stueck);
         // Der Erlös steht in einer eigenen Buchung.

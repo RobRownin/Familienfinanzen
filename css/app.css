@@ -694,3 +694,12 @@ textarea { resize: vertical; }
 .dp-heute > p { margin: 4px 0; }
 .dp-plus { font-weight: 700; font-variant-numeric: tabular-nums; }
 .dp-plus > span { font-weight: 400; }
+.dp-kursknoepfe { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; }
+.dp-kursknoepfe .link { min-height: 44px; }
+.fb-frei { font-size: 16px; font-weight: 400; color: var(--muted); }
+.fb-balken { height: 8px; margin: 8px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.fb-balken > span { display: block; height: 100%; background: var(--accent); }
+.fb-banken { list-style: none; margin: 8px 0; padding: 0; }
+.fb-banken button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fb-banken button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.fb-wert { flex: none; text-align: right; font-variant-numeric: tabular-nums; }

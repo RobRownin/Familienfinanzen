@@ -5,9 +5,9 @@
 window.Store = (function () {
   const BACKUP_KEY = 'ff.backup.v1';
   const BACKUP_TAGE = 30;
-  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot', kurse: 'kurse' };
+  const ARTEN = { konto: 'accounts', kategorie: 'categories', regel: 'rules', umsatz: 'transactions', zaehler: 'zaehler', kredit: 'kredite', person: 'personen', depot: 'depot', kurse: 'kurse', freibetrag: 'freibetraege' };
 
-  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [], kurse: [] });
+  const leer = () => ({ accounts: [], categories: [], rules: [], transactions: [], zaehler: [], kredite: [], personen: [], depot: [], kurse: [], freibetraege: [] });
   let data = leer();
 
   let key = null;        // Datenschlüssel, nicht auslesbar
@@ -249,6 +249,16 @@ window.Store = (function () {
     // Käufe, Verkäufe und Dividenden der Wertpapiere, siehe depot.js
     depot: () => data.depot,
 
+    // Einstand von Hand für Stücke ohne Kauf (typ 'einstand', siehe depot.js). werte null: Eintrag entfernen
+    async einstandSpeichern(zu, werte) {
+      const alt = data.depot.find((b) => b.typ === 'einstand' && b.zu === zu);
+      if (alt && werte) return aendern('depot', alt.id, werte);
+      if (werte) return anlegen('depot', { typ: 'einstand', zu, ref: `einstand|${zu}`, stueck: 0, ...werte });
+      if (!alt) return;
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(alt.id, versionen.get(alt.id)));
+      data.depot = data.depot.filter((b) => b.id !== alt.id);
+    },
+
     // Letzter bekannter Kurs je Wertpapier, ein Eintrag für alle: { [ISIN]: { kurs, datum, quelle } }.
     // Haben zwei Geräte gleichzeitig den ersten angelegt, gilt je Wertpapier der neuere Kurs.
     kurse() {
@@ -256,13 +266,18 @@ window.Store = (function () {
       for (const e of data.kurse) for (const [isin, k] of Object.entries(e.werte)) if (!alle[isin] || k.datum > alle[isin].datum) alle[isin] = k;
       return alle;
     },
-    // null als Wert entfernt den Kurs
-    async kurseSpeichern(neu) {
-      if (!data.kurse.length) { await anlegen('kurse', { werte: Object.fromEntries(Object.entries(neu).filter(([, k]) => k)) }); return; }
+    // Zugang zu EODHD und Tag des letzten Abrufs, steht im selben Eintrag
+    kursDienst() {
+      const e = data.kurse.find((x) => x.schluessel);
+      return e ? { schluessel: e.schluessel, abruf: e.abruf || '' } : null;
+    },
+    // null als Wert entfernt den Kurs. mehr: { schluessel, abruf }
+    async kurseSpeichern(neu, mehr = {}) {
+      if (!data.kurse.length) { await anlegen('kurse', { werte: Object.fromEntries(Object.entries(neu).filter(([, k]) => k)), ...mehr }); return; }
       for (const e of [...data.kurse]) {
         const werte = { ...e.werte };
         for (const [isin, k] of Object.entries(neu)) if (k) werte[isin] = k; else delete werte[isin];
-        await aendern('kurse', e.id, { werte });
+        await aendern('kurse', e.id, { werte, ...mehr });
       }
     },
     // Löscht ein Konto mit allen Umsätzen und Depot-Buchungen. Das Konto zuletzt: Bricht es ab, geht es beim zweiten Versuch weiter.
@@ -308,6 +323,14 @@ window.Store = (function () {
     async personLoeschen(id) {
       await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
       data.personen = data.personen.filter((p) => p.id !== id);
+    },
+
+    // Freistellungsaufträge je Bank und der Pauschbetrag, siehe freibetrag.js. Ohne id wird ein Eintrag angelegt.
+    freibetraege: () => data.freibetraege,
+    freibetragSpeichern: (id, werte) => (id ? aendern('freibetrag', id, werte) : anlegen('freibetrag', werte)),
+    async freibetragLoeschen(id) {
+      await mitKonflikt(() => window.Supa.loeschenGeprueft(id, versionen.get(id)));
+      data.freibetraege = data.freibetraege.filter((f) => f.id !== id);
     },
 
     updateRule: (id, werte) => aendern('regel', id, werte),

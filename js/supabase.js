@@ -1,5 +1,5 @@
 // Schmale Anbindung an Supabase (Login und Tabellen) per fetch, ohne fremde Bibliothek.
-// Sieht und verschickt nur verschlüsselte Einträge.
+// Sieht und verschickt nur verschlüsselte Einträge, einzige Ausnahme ist kurse().
 window.Supa = (function () {
   const SESSION_KEY = 'ff.session.v1'; // nur Login-Token, nie das Finanz-Passwort
   let url = '', key = '';
@@ -61,10 +61,11 @@ window.Supa = (function () {
     }
   }
 
-  async function rest(pfad, opt = {}) {
+  async function mitLogin(pfad, opt = {}) {
     if (!token || Date.now() > ablauf) await (laufend = laufend || erneuern().finally(() => { laufend = null; }));
-    return senden('/rest/v1/' + pfad, { ...opt, headers: { Authorization: 'Bearer ' + token, ...opt.headers } });
+    return senden(pfad, { ...opt, headers: { Authorization: 'Bearer ' + token, ...opt.headers } });
   }
+  const rest = (pfad, opt) => mitLogin('/rest/v1/' + pfad, opt);
   const zurueck = { Prefer: 'return=representation' };
 
   return {
@@ -81,6 +82,9 @@ window.Supa = (function () {
       if (t) await senden('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: 'Bearer ' + t } }).catch(() => {});
     },
     vergessen,
+
+    // Schlusskurse über supabase/functions/kurse, das einzige, was unverschlüsselt durch Supabase geht: ISINs und EODHD-Schlüssel
+    kurse: (schluessel, isins) => mitLogin('/functions/v1/kurse', { method: 'POST', body: JSON.stringify({ schluessel, isins }) }),
 
     mitglieder: () => rest('mitglieder?select=user_id,name'),
     tresor: async () => (await rest('tresor?select=huellen,version'))[0] || null,

@@ -467,8 +467,8 @@
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
-          ${kontostandZeilen(txs, cur)}
-        </div></div>
+        </div>
+        ${kontenUndDepots(txs, cur, !stelle)}</div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
         ${S.backupFaellig ? '<a class="notice" href="#/settings">Zeit für ein Backup &rsaquo;</a>' : ''}
@@ -799,13 +799,23 @@
     return liste.length > 1 ? [{ konto: { id: '', name: 'alle Konten' }, v: window.Kontostand.gesamt(liste.map(({ konto, v }) => ({ ...v, name: konto.name }))) }] : liste;
   }
 
-  // Übersicht: Stand am Ende des gezeigten Monats, im neuesten Monat der letzte bekannte
-  function kontostandZeilen(txs, m) {
-    const konten = mitStand(txs);
-    return konten.filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
+  // Übersicht: Konten mit dem Stand am Ende des gezeigten Monats, im neuesten Monat dem letzten bekannten.
+  // Depots nur im neuesten Monat, denn frühere Kurse kennt die App nicht.
+  function kontenUndDepots(txs, m, neuester) {
+    const zeile = (name, ziel, text, wert) => `<a class="bilanz-zeile bilanz-stand" href="${ziel}"><span>${esc(name)} &rsaquo;<span class="bilanz-vergleich">${text}</span></span><span class="bilanz-wert">${wert === null ? '–' : money0(wert)}</span></a>`;
+    const konten = mitStand(txs).filter(({ v }) => monthKey(v.von) <= m && m <= monthKey(v.bis)).map(({ konto, v }) => {
       const tag = frueher(monatsende(m), v.bis);
-      return `<a class="bilanz-zeile bilanz-stand" href="#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}"><span>Kontostand &rsaquo;<span class="bilanz-vergleich">${konten.length > 1 ? `${esc(konto.name)}, ` : ''}am ${esc(dateDE(tag))}${tag < v.belegtAb ? ', angenommen' : ''}</span></span><span class="bilanz-wert">${money0(v.am(tag))}</span></a>`;
-    }).join('');
+      return { wert: v.am(tag), html: zeile(konto.name, `#/reports?ziel=kontostand&amp;konto=${encodeURIComponent(konto.id)}`, `Stand ${esc(dateDE(tag))}${tag < v.belegtAb ? ', angenommen' : ''}`, v.am(tag)) };
+    });
+    const depots = (neuester ? depot.werte() : []).map((d) => {
+      const text = d.wert === null ? 'Kurse fehlen' : `Kurse vom ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
+      return { wert: d.wert, html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
+    });
+    const gruppe = (titel, liste) => (liste.length ? `<h2>${titel}</h2>${liste.map((x) => x.html).join('')}` : '');
+    if (!konten.length && !depots.length) return '';
+    const summe = [...konten, ...depots].reduce((s, x) => s + (x.wert || 0), 0);
+    return `<section class="bilanz bestaende" aria-label="Konten und Depots">${gruppe('Konten', konten)}${gruppe('Depots', depots)}
+        ${konten.length && depots.length ? `<div class="bilanz-zeile bilanz-saldo"><span>Zusammen</span><span class="bilanz-wert">${money0(summe)}</span></div>` : ''}</section>`;
   }
 
   // Stände von Tag zu Tag in diesen Monaten. Der erste Wert ist der Stand davor.
@@ -2083,7 +2093,7 @@
     $view.querySelectorAll('[data-stil]').forEach((el) => { el.style.cssText = el.dataset.stil; });
     if (zu) { langeListe = null; bindZugang(); } else bind(route);
     nachladen();
-    if (!zu && route === 'depot') depot.vonSelbst();
+    if (!zu && (route === 'depot' || route === 'dashboard')) depot.vonSelbst();
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     const open = S.transactions().filter((t) => !t.category).length;
     const rc = document.getElementById('review-count');
@@ -2110,6 +2120,7 @@
     const zeit = istMonat(wert('bis')) ? { zeit: 'eigen', von: `${wert('m')}-01`, bis: monatsende(wert('bis')) } : { zeit: wert('m') };
     if (seite === '#/transactions' && istMonat(wert('m'))) filter = { ...KEIN_FILTER, ...zeit, konto, art: Object.hasOwn(ARTEN, wert('art')) ? wert('art') : '', kategorie: wert('kategorie'), haendler: wert('haendler') };
     if (seite === '#/reports' && konto) auswKonto = konto;
+    if (seite === '#/depot' && konto) depot.waehlen(konto);
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;
     if (rueck) { zeileOffen = rueck.k; alleZeilen = rueck.alle; }

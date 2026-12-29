@@ -125,6 +125,17 @@ window.DepotAnsicht = function (h) {
   const prozent = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v * 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
   const plusGeld = (v) => `${v < 0 ? '−' : '+'}${money(Math.abs(v))}`;
 
+  // Für die Übersicht: heutiger Wert je Depot, null ohne jeden Kurs. datum: der älteste Kurs darin, ohne: Wertpapiere ohne Kurs
+  function werte() {
+    const { bestand } = D.rechnen(S.depot());
+    const kurse = S.kurse();
+    return depots().map((d) => {
+      const eigene = bestand.filter((p) => p.accountId === d.id);
+      const mit = eigene.map((p) => D.bewerten(p, kurse)).filter(Boolean);
+      return { ...d, leer: !eigene.length, wert: mit.length ? mit.reduce((s, w) => s + w.wert, 0) : null, datum: mit.map((w) => w.datum).sort()[0] || '', ohne: eigene.length - mit.length };
+    }).filter((d) => !d.leer);
+  }
+
   const namen = (liste) => esc([...new Set(liste.map((p) => p.name))].join(', '));
 
   function heutigerWert(bestand, kurse, konto) {
@@ -192,7 +203,7 @@ window.DepotAnsicht = function (h) {
 
   // Nur wenn die Seite noch zu sehen ist und kein Fenster offen ist, in dem gerade getippt wird
   function neuZeichnen() {
-    if (!document.querySelector('.dp-heute') || document.querySelector('dialog') || (document.activeElement && document.activeElement.matches('[data-dp-frei]'))) return;
+    if (!document.querySelector('.dp-heute, .bestaende') || document.querySelector('dialog') || (document.activeElement && document.activeElement.matches('[data-dp-frei]'))) return;
     const y = window.scrollY;
     render();
     stehenBleiben(y);
@@ -617,5 +628,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
+  return { html, werte, waehlen: (id) => { gewaehlt = id; monat = null; }, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

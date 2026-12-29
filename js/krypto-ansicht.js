@@ -44,9 +44,9 @@ window.KryptoAnsicht = function (h) {
     const klein = a.coins.filter((c) => !gross.includes(c));
     const zeit = !boerse && e.stand ? new Date(e.stand.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     const stand = boerse ? (a.datum ? `Kurse vom ${dateDE(a.datum)}` : 'Kurse fehlen') : e.stand ? `Stand ${dateDE(a.datum)}, ${zeit}` : 'noch nicht abgerufen';
-    return `<li><details class="dp-papier" ${klapp(`krypto|${e.id}`)}><summary>
+    return `<li><details class="dp-papier${boerse ? ' ky-boerse' : ''}" ${klapp(`krypto|${e.id}`)}><summary>
         <span class="tx-main"><span class="tx-merchant">${esc(e.name)}</span><span class="tx-amount">${a.wert === null ? '–' : money(a.wert)}</span></span>
-        <span class="tx-sub"><span>${boerse ? 'Von Hand' : esc(Y.kurz(e.adresse))} · ${esc(stand)}</span>${a.ohne ? `<span class="chip chip-warn">${a.ohne} ohne Kurs</span>` : ''}</span>
+        <span class="tx-sub"><span>${boerse ? '<b class="ky-art">Börse</b>' : esc(Y.kurz(e.adresse))} · ${esc(stand)}</span>${a.ohne ? `<span class="chip chip-warn">${a.ohne} ohne Kurs</span>` : ''}</span>
       </summary>
       <div class="dp-inhalt">
         ${gross.length ? `<ul class="import-list">${gross.map(coin).join('')}</ul>` : `<p class="muted small">${!boerse && !e.stand ? 'Der Bestand ist noch nicht abgerufen.' : klein.length ? `Kein Coin ist mindestens ${KLEIN} € wert.` : 'Dieses Wallet ist leer.'}</p>`}

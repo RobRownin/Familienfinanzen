@@ -745,3 +745,8 @@ textarea { resize: vertical; }
 .ky-neu > .btn { flex: 1 1 150px; margin: 0; }
 .ky-kopf { margin: 4px 0 0; }
 .ky-reihe { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 8px; }
+.ky-boerse { background: color-mix(in srgb, var(--dp-7) 9%, var(--surface)); }
+.ky-boerse[open] > summary { background: color-mix(in srgb, var(--dp-7) 20%, var(--surface)); }
+.tx-list > li:last-child > .ky-boerse { border-radius: 0 0 var(--radius) var(--radius); }
+.tx-list > li:first-child > .ky-boerse { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.ky-art { color: color-mix(in srgb, var(--dp-7) 70%, var(--text)); }

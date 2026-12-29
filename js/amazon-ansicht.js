@@ -10,6 +10,15 @@ window.AmazonAnsicht = function (h) {
   const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
   const umsaetzeText = (n) => anzahl(n, 'Umsatz', 'Umsätze');
 
+  // Woran die App ein Paar erkannt hat: [im Filter, an der Zeile]
+  const WEGE = {
+    betrag: ['Bitte prüfen: Betrag und Datum', 'Über Betrag und Datum, bitte prüfen'],
+    abweichend: ['Bestellnummer, Betrag weicht ab', 'Über Bestellnummer, Betrag weicht ab'],
+    nummer: ['Bestellnummer und Betrag', 'Über Bestellnummer'],
+    hand: ['Von Hand', 'Von dir zugeordnet']
+  };
+  const wegVon = (p) => (p.hand ? 'hand' : !p.nummer ? 'betrag' : A.summe(p.teile) === cent(p.t) ? 'nummer' : 'abweichend');
+
   async function importieren(text) {
     const { teile, unlesbar } = A.lesen(text);
     await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
@@ -20,13 +29,14 @@ window.AmazonAnsicht = function (h) {
     const gespeichert = amazon.flatMap((t) => t.amazonTeile || []);
     const ergebnis = A.zuordnen(fehlend, teile, gespeichert);
 
-    let paare = ergebnis.sicher; // [{ t, teile }]
+    let paare = ergebnis.sicher; // [{ t, teile, nummer, hand }]
     let offen = ergebnis.offen; // [{ t, moeglich, nummer }]
     const kategorie = new Map(fehlend.map((t) => [t.id, S.transaction(t.id).category || ''])); // von Hand gewählt, sonst leer
     let reiter = paare.length ? 'paare' : 'offen';
     let umsatz = ''; // angetippter offener Umsatz
     let artikel = new Set(); // angetippte offene Artikel
     let suche = '';
+    let nurWeg = ''; // Filter der zugeordneten, siehe WEGE
     let geaendert = false;
 
     // Bestellungen lange vor dem ersten Umsatz in der App können zu keinem gehören.
@@ -42,12 +52,16 @@ window.AmazonAnsicht = function (h) {
     const betrag = (t) => `<span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span>`;
     const kopf = (t) => `<span class="amz-kopf"><span>${esc(dateDE(t.date))}${t.amount > 0 ? ' · Erstattung' : ''}</span>${betrag(t)}</span>`;
 
-    function paarZeile({ t, teile: g }) {
+    function paarZeile(p) {
+      const { t, teile: g } = p;
+      const weg = wegVon(p);
       const wert = kategorie.get(t.id);
       const liste = wert && !S.categories().includes(wert) ? [wert, ...S.categories()] : S.categories();
       const abweichend = A.summe(g) !== cent(t);
       return `<li class="amz-paar">
-        <div>${kopf(t)}<span class="amz-artikel">${esc(A.text(g))}</span>${abweichend ? `<span class="amz-hinweis">Artikel in der Datei: ${euro(A.summe(g))}, z. B. wegen Gutschein oder Teilerstattung</span>` : ''}</div>
+        <div>${kopf(t)}<span class="amz-artikel">${esc(A.text(g))}</span>
+          <span class="amz-hinweis"><span class="amz-weg amz-weg-${weg}">${WEGE[weg][1]}</span> · bestellt ${esc(dateDE(g[0].bestellt))}</span>
+          ${weg === 'betrag' ? `<span class="tx-raw">${esc(t.zweck || t.raw)}</span>` : ''}${abweichend ? `<span class="amz-hinweis">Artikel in der Datei: ${euro(A.summe(g))}, z. B. wegen Gutschein oder Teilerstattung</span>` : ''}</div>
         <div class="amz-tun"><select data-kat-fuer="${esc(t.id)}" aria-label="Kategorie für ${esc(A.text(g))}"><option value="">${esc(katErste(window.Rules.match(t, S.rules())))}</option>${liste.map((c) => `<option ${c === wert ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <button class="link" type="button" data-trennen="${esc(t.id)}">Trennen</button></div>
       </li>`;
@@ -106,15 +120,23 @@ window.AmazonAnsicht = function (h) {
     const ort = form.querySelector('#amz');
     const fertigKnopf = form.querySelector('[value=ok]');
 
+    // Filter nach dem Weg, die unsicheren zuerst
+    function wegWahl() {
+      const n = (k) => paare.filter((p) => wegVon(p) === k).length;
+      const da = Object.keys(WEGE).filter((k) => k === nurWeg || n(k));
+      return da.length > 1 || nurWeg ? `<label class="amz-filter">Anzeigen<select id="amz-weg"><option value="">Alle (${paare.length})</option>${da.map((k) => `<option value="${k}" ${k === nurWeg ? 'selected' : ''}>${WEGE[k][0]} (${n(k)})</option>`).join('')}</select></label>` : '';
+    }
+
     function zeigen() {
       const alle = bestellungen();
+      const gezeigt = paare.filter((p) => !nurWeg || wegVon(p) === nurWeg);
       const knopf = (k, name) => `<button type="button" class="${k === reiter ? 'active' : ''}" data-reiter="${k}" aria-pressed="${k === reiter}">${name}</button>`;
       const weg = belegt();
       const rollen = [...ort.querySelectorAll('[data-rolle]')].map((e) => [e.dataset.rolle, e.scrollTop]);
       ort.innerHTML = `
         ${unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(unlesbar.slice(0, 10).join(', '))}${unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
         <div class="seg" role="group" aria-label="Ansicht">${knopf('paare', `Zugeordnet (${paare.length})`)}${knopf('offen', `Offen (${offen.length})`)}</div>
-        ${reiter === 'paare' ? `<div class="amz-rolle" data-rolle="paare">${paare.length ? `<ul class="amz-liste">${paare.map(paarZeile).join('')}</ul>` : '<p class="muted small">Noch nichts zugeordnet.</p>'}</div>`
+        ${reiter === 'paare' ? `${wegWahl()}<div class="amz-rolle" data-rolle="paare">${gezeigt.length ? `<ul class="amz-liste">${gezeigt.map(paarZeile).join('')}</ul>` : `<p class="muted small">${paare.length ? 'Keine Treffer dieser Art mehr.' : 'Noch nichts zugeordnet.'}</p>`}</div>`
         : `<div class="amz-seiten">
             <section aria-label="Offene Umsätze"><h3>${umsaetzeText(offen.length)} ohne Bestellung</h3>
               <div class="amz-rolle" data-rolle="umsaetze">${offen.length ? `<ul class="amz-liste">${offen.map((o) => umsatzZeile(o, weg)).join('')}</ul><p class="muted small">Prime, digitale Käufe und Bestellungen über ein anderes Amazon-Konto stehen nicht in der Datei. Solche Umsätze einfach offen lassen.</p>` : '<p class="ok">Alle Umsätze sind zugeordnet.</p>'}</div></section>
@@ -124,7 +146,7 @@ window.AmazonAnsicht = function (h) {
           </div>
           <div class="amz-leiste" role="status">${leiste()}</div>`}`;
       rollen.forEach(([k, y]) => { const e = ort.querySelector(`[data-rolle="${k}"]`); if (e) e.scrollTop = y; });
-      fertigKnopf.textContent = `${paare.length} übernehmen`;
+      fertigKnopf.textContent = `${nurWeg ? 'Alle ' : ''}${paare.length} übernehmen`;
       fertigKnopf.disabled = !paare.length;
     }
 
@@ -150,7 +172,7 @@ window.AmazonAnsicht = function (h) {
       }
       if ('verbinden' in d) {
         const o = gewaehlt();
-        paare = [...paare, { t: o.t, teile: teile.filter((x) => artikel.has(x.id)), nummer: o.nummer }].sort(neueste);
+        paare = [...paare, { t: o.t, teile: teile.filter((x) => artikel.has(x.id)), nummer: o.nummer, hand: true }].sort(neueste);
         offen = offen.filter((x) => x !== o);
         umsatz = suche = '';
         artikel = new Set();
@@ -164,6 +186,12 @@ window.AmazonAnsicht = function (h) {
       if (ziel) ziel.focus({ preventScroll: true });
     });
     ort.addEventListener('change', (e) => {
+      if (e.target.id === 'amz-weg') {
+        nurWeg = e.target.value;
+        zeigen();
+        ort.querySelector('[data-rolle=paare]').scrollTop = 0;
+        (ort.querySelector('#amz-weg') || dlg).focus({ preventScroll: true });
+      }
       const { teil, katFuer } = e.target.dataset;
       if (katFuer) { kategorie.set(katFuer, e.target.value); geaendert = true; }
       if (teil) {

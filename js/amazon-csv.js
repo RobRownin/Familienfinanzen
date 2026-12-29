@@ -44,7 +44,7 @@ window.AmazonCsv = (function () {
     const [kopf, ...z] = window.BankCsv.zeilen(text.replace(/^\ufeff/, ''), trenner);
     const sp = Object.fromEntries(Object.entries(SPALTEN).map(([k, namen]) => [k, kopf.findIndex((x) => namen.includes(x))]));
     const ohne = PFLICHT.filter((k) => sp[k] < 0);
-    if (ohne.length) throw new Error(`Das ist nicht die richtige Amazon-Datei, es fehlt „${ohne.map((k) => SPALTEN[k][0]).join('“, „')}“. Gebraucht wird „Retail.OrderHistory….csv“.`);
+    if (ohne.length) throw new Error(`Das ist nicht die richtige Amazon-Datei, es fehlt „${ohne.map((k) => SPALTEN[k][0]).join('“, „')}“. Gebraucht wird „Order History.csv“.`);
 
     const teile = [];
     const unlesbar = []; // Zeilennummern

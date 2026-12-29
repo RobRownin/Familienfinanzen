@@ -190,6 +190,10 @@ label > input, label > select, label > textarea { margin-top: 4px; color: var(--
 .amz-bestellung .amz-kopf .tx-amount { color: var(--text); }
 .amz-artikel, .amz-hinweis { display: block; margin-top: 2px; }
 .amz-hinweis { font-size: 13px; color: var(--muted); }
+.amz-weg-betrag, .amz-weg-abweichend { color: var(--warn); font-weight: 600; }
+.dialog .amz-filter { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.amz-filter select { flex: 1; min-width: 0; max-width: 420px; margin: 0; }
+.amz-rolle[data-rolle=paare] { height: 52vh; }
 .amz-tun { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .amz-tun select { flex: 1; min-width: 0; }
 .amz-tun .link { min-height: 44px; }

@@ -6,12 +6,18 @@ window.Kurse = (function () {
   const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 
   // Kryptowerte heißen bei EODHD anders als bei der Bank und haben nur Kurse in Dollar.
-  const KRYPTO = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL', XRP: 'XRP', Cardano: 'ADA', Litecoin: 'LTC', 'Bitcoin Cash': 'BCH', Dogecoin: 'DOGE', Chainlink: 'LINK', Avalanche: 'AVAX', Stellar: 'XLM', Aave: 'AAVE' };
+  const KRYPTO = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL', XRP: 'XRP', Cardano: 'ADA', Litecoin: 'LTC', 'Bitcoin Cash': 'BCH', Dogecoin: 'DOGE', Chainlink: 'LINK', Avalanche: 'AVAX', Stellar: 'XLM', Aave: 'AAVE',
+    Tron: 'TRX', BNB: 'BNB', Polkadot: 'DOT', Cosmos: 'ATOM', Near: 'NEAR', Algorand: 'ALGO', VeChain: 'VET', Hedera: 'HBAR', 'Internet Computer': 'ICP', Filecoin: 'FIL', Tezos: 'XTZ', 'Ethereum Classic': 'ETC', Monero: 'XMR', Zcash: 'ZEC', 'Shiba Inu': 'SHIB', Pepe: 'PEPE',
+    Polygon: 'POL', Jupiter: 'JUP', Uniswap: 'UNI', Arbitrum: 'ARB', Optimism: 'OP', Toncoin: 'TON', Sui: 'SUI', Aptos: 'APT', Hyperliquid: 'HYPE', Bittensor: 'TAO', Render: 'RENDER', Ondo: 'ONDO', Injective: 'INJ', Ethena: 'ENA', Cronos: 'CRO', Kaspa: 'KAS', Quant: 'QNT',
+    'USD Coin': 'USDC', Tether: 'USDT', Dai: 'DAI' };
+  // Bei EODHD tragen manche eine Nummer, ohne sie gibt es keinen Kurs oder den eines anderen Coins (JUP, ARB).
+  // Alle ab Tron am 2026-12-29 auf eodhd.com/financial-summary/…-USD.CC geprüft.
+  const NUMMER = { PEPE: 24478, POL: 28321, JUP: 29210, UNI: 7083, ARB: 11841, TON: 11419, SUI: 20947, APT: 21794, HYPE: 32196, TAO: 22974 };
 
   // Kürzel eines Kryptowerts, sonst null. Bei Trade Republic steckt es in der Kennung, z. B. XF000BTC0017.
   function muenze(p) {
     if (['STOCK', 'FUND', 'BOND', 'DERIVATIVE', 'PRIVATE_FUND'].includes(p.klasse)) return null;
-    const paar = Object.entries(KRYPTO).find(([name, k]) => p.isin === k || p.isin.startsWith(`XF000${k}`) || p.name.trim().toLowerCase() === name.toLowerCase());
+    const paar = Object.entries(KRYPTO).find(([name, k]) => p.isin === k || new RegExp(`^XF000${k}\\d`).test(p.isin) || [name, p.klasse === 'CRYPTO' && k].some((n) => n && n.toLowerCase() === p.name.trim().toLowerCase()));
     return paar ? paar[1] : null;
   }
 
@@ -25,7 +31,7 @@ window.Kurse = (function () {
   // Womit EODHD gefragt wird, null ohne automatischen Kurs. Bei Anleihen ist unklar, ob er in Prozent kommt.
   function frage(p) {
     const k = muenze(p);
-    if (k) return `${k}-USD`;
+    if (k) return `${k}${NUMMER[k] || ''}-USD`;
     return !['BOND', 'CRYPTO'].includes(p.klasse) && ISIN.test(p.isin) ? p.isin : null;
   }
   const abrufbar = (p) => frage(p) !== null;
@@ -88,5 +94,5 @@ window.Kurse = (function () {
     return ergebnis;
   }
 
-  return { MUENZEN: Object.keys(KRYPTO), muenzName, abrufbar, auswahl, besterKurs, neue };
+  return { MUENZEN: Object.keys(KRYPTO).sort((a, b) => a.localeCompare(b, 'de')), muenzName, abrufbar, auswahl, besterKurs, neue };
 })();

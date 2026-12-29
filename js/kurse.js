@@ -1,30 +1,41 @@
 // Automatische Kurse: welche Wertpapiere abgefragt werden und welcher Kurs aus der Antwort gilt.
 // Der Abruf selbst läuft über supabase/functions/kurse, gerechnet wird in depot.js.
 window.Kurse = (function () {
-  const JE_ABRUF = 20; // Gratis-Tarif von EODHD: 20 Abrufe pro Tag, einer je ISIN
+  const JE_ABRUF = 20; // Gratis-Tarif von EODHD: 20 Abrufe pro Tag, einer je Wertpapier
   const BOERSEN = ['XETRA', 'F', 'STU', 'MU', 'DU', 'BE', 'HM', 'HA', 'EUFUND'];
   const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 
-  // Krypto kennt EODHD nicht unter diesen Kennungen, bei Anleihen ist unklar, ob der Kurs in Prozent kommt.
-  const abrufbar = (p) => ISIN.test(p.isin) && !['CRYPTO', 'BOND'].includes(p.klasse);
+  // Kryptowerte heißen bei EODHD anders als bei der Bank und haben nur Kurse in Dollar.
+  const KRYPTO = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL', XRP: 'XRP', Cardano: 'ADA', Litecoin: 'LTC', 'Bitcoin Cash': 'BCH', Dogecoin: 'DOGE', Chainlink: 'LINK', Avalanche: 'AVAX', Stellar: 'XLM', Aave: 'AAVE' };
 
-  // Neuer als der letzte Werktag vor heute kann ein Schlusskurs nicht sein.
-  function letzterSchluss(heute) {
+  // Womit EODHD gefragt wird, null ohne automatischen Kurs. Bei Anleihen ist unklar, ob er in Prozent kommt.
+  function frage(p) {
+    if (p.klasse === 'CRYPTO') return Object.hasOwn(KRYPTO, p.name) ? `${KRYPTO[p.name]}-USD` : null;
+    return p.klasse !== 'BOND' && ISIN.test(p.isin) ? p.isin : null;
+  }
+  const abrufbar = (p) => frage(p) !== null;
+
+  // Neuer als vom Vortag kann ein Schlusskurs nicht sein, an der Börse nicht neuer als vom letzten Werktag.
+  function letzterSchluss(heute, krypto) {
     const d = new Date(`${heute}T12:00:00Z`);
-    do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() % 6 === 0);
+    do d.setUTCDate(d.getUTCDate() - 1); while (!krypto && d.getUTCDay() % 6 === 0);
     return d.toISOString().slice(0, 10);
   }
 
   // Nur was nicht schon aktuell ist, das spart Abrufe. Ohne oder mit dem ältesten Kurs zuerst, damit bei mehr als 20
-  // Wertpapieren jedes einmal drankommt.
+  // Wertpapieren jedes einmal drankommt. Ergebnis: [{ id, name, frage }], id wie Depot.kursId
   function auswahl(bestand, kurse, heute) {
-    const tag = (isin) => (kurse[isin] ? kurse[isin].datum : '');
-    const bis = letzterSchluss(heute);
-    return [...new Set(bestand.filter(abrufbar).map((p) => p.isin))].filter((i) => tag(i) < bis).sort((a, b) => (tag(a) < tag(b) ? -1 : tag(a) > tag(b) ? 1 : 0)).slice(0, JE_ABRUF);
+    const liste = new Map();
+    for (const p of bestand.filter(abrufbar)) {
+      const id = window.Depot.kursId(p);
+      const tag = kurse[id] ? kurse[id].datum : '';
+      if (tag < letzterSchluss(heute, p.klasse === 'CRYPTO')) liste.set(id, { id, name: p.name, frage: frage(p), tag });
+    }
+    return [...liste.values()].sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)).slice(0, JE_ABRUF);
   }
 
   // Börsen, deren Kurse sich umrechnen lassen, weil dort dieselbe Aktie im Verhältnis 1:1 gehandelt wird
-  const AUSLAND = ['US', 'LSE', 'SW', 'ST', 'OL', 'CO', 'TO', 'V', 'HK', 'AU'];
+  const AUSLAND = ['US', 'LSE', 'SW', 'ST', 'OL', 'CO', 'TO', 'V', 'HK', 'AU', 'CC']; // CC: Krypto
   const PENCE = ['GBX', 'GBp']; // London: 100 Pence sind ein Pfund
 
   // Vom neuesten Tag, bei mehreren Börsen die weiter vorn in der Liste
@@ -37,7 +48,7 @@ window.Kurse = (function () {
     const pence = PENCE.includes(t.waehrung);
     const kurs = wechsel && wechsel.kurse[pence ? 'GBP' : t.waehrung];
     if (!kurs || !AUSLAND.includes(t.boerse)) return null;
-    const wert = Math.round(t.kurs / (pence ? 100 : 1) / kurs * 10000) / 10000;
+    const wert = Number((t.kurs / (pence ? 100 : 1) / kurs).toPrecision(8));
     return { kurs: wert, datum: t.datum, quelle: 'eodhd', original: { kurs: t.kurs, waehrung: t.waehrung, ezb: wechsel.datum } };
   }
 
@@ -51,12 +62,13 @@ window.Kurse = (function () {
   }
 
   // Was sich gegenüber den gespeicherten Kursen ändert. Ein neuerer Kurs von Hand bleibt stehen.
-  function neue(treffer, wechsel, kurse) {
+  // gefragt: aus auswahl(), treffer: Antwort je frage
+  function neue(gefragt, treffer, wechsel, kurse) {
     const ergebnis = {};
-    for (const [isin, liste] of Object.entries(treffer)) {
-      const k = besterKurs(liste, wechsel);
-      const alt = kurse[isin];
-      if (k && (!alt || k.datum > alt.datum || (k.datum === alt.datum && alt.quelle === 'eodhd' && k.kurs !== alt.kurs))) ergebnis[isin] = k;
+    for (const { id, frage: f } of gefragt) {
+      const k = besterKurs(treffer[f] || [], wechsel);
+      const alt = kurse[id];
+      if (k && (!alt || k.datum > alt.datum || (k.datum === alt.datum && alt.quelle === 'eodhd' && k.kurs !== alt.kurs))) ergebnis[id] = k;
     }
     return ergebnis;
   }

@@ -83,7 +83,7 @@ window.Supa = (function () {
     },
     vergessen,
 
-    // Schlusskurse über supabase/functions/kurse, das einzige, was unverschlüsselt durch Supabase geht: ISINs und EODHD-Schlüssel
+    // Schlusskurse über supabase/functions/kurse, das einzige, was unverschlüsselt durch Supabase geht: ISINs, Kryptowerte und EODHD-Schlüssel
     kurse: (schluessel, isins) => mitLogin('/functions/v1/kurse', { method: 'POST', body: JSON.stringify({ schluessel, isins }) }),
 
     mitglieder: () => rest('mitglieder?select=user_id,name'),

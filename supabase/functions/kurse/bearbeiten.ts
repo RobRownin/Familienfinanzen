@@ -47,7 +47,7 @@ async function suchen(isin: string, schluessel: string): Promise<Treffer[] | 'sc
   }
 }
 
-const KRYPTO = /^[A-Z]{2,5}-USD$/;
+const KRYPTO = /^[A-Z]{2,6}\d{0,5}-USD$/; // manche mit Nummer, z. B. POL28321-USD
 
 // Krypto wird rund um die Uhr gehandelt, der heutige Tag (UTC) ist deshalb noch nicht fertig.
 async function krypto(name: string, schluessel: string): Promise<Treffer[] | 'limit' | 'dienst'> {

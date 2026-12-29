@@ -489,9 +489,15 @@ button.bilanz-zeile { cursor: pointer; }
 }
 .bilanz-vergleich { display: block; font-size: 12px; color: var(--muted); }
 .bilanz-stand { text-decoration: none; }
-.bestaende { margin-top: 10px; }
-.bestaende h2 { margin: 8px 12px 0; font-size: 13px; color: var(--muted); }
+.kachel { --kachel: var(--accent); overflow: hidden; padding: 0 4px 4px; border-color: color-mix(in srgb, var(--kachel) 45%, var(--surface)); background: color-mix(in srgb, var(--kachel) 5%, var(--surface)); }
+.kachel-konten { --kachel: var(--dp-1); }
+.kachel-depots { --kachel: var(--dp-2); }
+.kachel-kopf { display: flex; justify-content: space-between; gap: 12px; margin: 0 -4px 4px; padding: 8px 16px; background: color-mix(in srgb, var(--kachel) 20%, var(--surface)); font-size: 15px; }
+.kachel-kopf > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bestaende { display: grid; gap: 10px; margin-top: 10px; }
 .bestaende .bilanz-stand > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.bestand-summe { display: flex; justify-content: space-between; gap: 12px; margin: 10px 16px; }
+@media (min-width: 720px) { .bestaende { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } }
 @media (hover: hover) { .bilanz-stand:hover { background: var(--bg); } }
 #kontostand, #kontostand > * + * { margin-top: 10px; }
 .v-kurve { position: absolute; left: 52px; right: 0; top: 0; z-index: 1; pointer-events: none; }

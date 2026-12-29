@@ -459,7 +459,8 @@
           ${pfeil('vor', months[stelle - 1], 'Nächster Monat')}
           ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Neuester</button>' : ''}
         </div>
-        <div class="wisch-feld"><div class="bilanz" data-aktiv="${artFilter}">
+        <div class="wisch-feld"><div class="bilanz kachel" data-aktiv="${artFilter}">
+          <h2 class="kachel-kopf">Monatsbilanz</h2>
           ${zeile('Einnahmen', income, 'pos')}
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
             ${zeile('Ausgaben', spend, 'neg')}
@@ -811,11 +812,11 @@
       const text = d.wert === null ? 'Kurse fehlen' : `Kurse vom ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
       return { wert: d.wert, html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
     });
-    const gruppe = (titel, liste) => (liste.length ? `<h2>${titel}</h2>${liste.map((x) => x.html).join('')}` : '');
+    const summe = (liste) => money0(liste.reduce((s, x) => s + (x.wert || 0), 0));
+    const kachel = (titel, liste) => (liste.length ? `<section class="bilanz kachel kachel-${titel.toLowerCase()}" aria-label="${titel}"><h2 class="kachel-kopf">${titel}${liste.length > 1 && liste.some((x) => x.wert !== null) ? `<span>${summe(liste)}</span>` : ''}</h2>${liste.map((x) => x.html).join('')}</section>` : '');
     if (!konten.length && !depots.length) return '';
-    const summe = [...konten, ...depots].reduce((s, x) => s + (x.wert || 0), 0);
-    return `<section class="bilanz bestaende" aria-label="Konten und Depots">${gruppe('Konten', konten)}${gruppe('Depots', depots)}
-        ${konten.length && depots.length ? `<div class="bilanz-zeile bilanz-saldo"><span>Zusammen</span><span class="bilanz-wert">${money0(summe)}</span></div>` : ''}</section>`;
+    return `<div class="bestaende">${kachel('Konten', konten)}${kachel('Depots', depots)}</div>
+        ${konten.length && depots.some((x) => x.wert !== null) ? `<p class="bestand-summe"><span>Konten und Depots zusammen</span><b>${summe([...konten, ...depots])}</b></p>` : ''}`;
   }
 
   // Stände von Tag zu Tag in diesen Monaten. Der erste Wert ist der Stand davor.

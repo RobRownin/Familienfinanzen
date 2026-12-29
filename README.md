@@ -32,6 +32,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - CSV-Import für das ING-Girokonto („Umsatzanzeige“): Vorschau, erkennt schon importierte Umsätze, liest bei PayPal den Händler aus dem Verwendungszweck
 - CSV-Import für Amazon-Bestellungen (Datenauskunft, „Retail.OrderHistory….csv“): sucht zu jedem Amazon-Umsatz die Artikel, über die Bestellnummer im Buchungstext, sonst über Betrag und Datum. Zugeordnete Umsätze stehen mit Kategorie-Auswahl zum Bestätigen da, mit dem Weg (Bestellnummer oder nur Betrag und Datum) und einem Filter danach. Unter „Offen“ stehen sich Umsätze ohne Bestellung und Bestellungen ohne Umsatz gegenüber und lassen sich von Hand verbinden. Gespeichert werden nur Artikel und eine Kennung aus Bestellnummer und Produktnummer. Spalten findet die App über den Namen, alte und neue Bezeichnungen (seit Februar 2026) gehen
 - „Depot“: Import des „Transaktionsexports“ von Trade Republic (CSV, oder xlsx, wie es manche Handys speichern). Käufe, Verkäufe, Dividenden, Zinsen, Überweisungen und Kartenzahlungen stehen als Konto „Trade Republic“ unter „Umsätze“, die Wertpapiere mit Stückzahl, Einstand, Gewinnen (FIFO, mit Gebühren, vor Steuern) und Dividenden unter „Depot“. Käufe zählen als „Investing / Crypto“, Ein- und Auszahlungen als „Umbuchung“. Zählt die Überweisung auf dem Girokonto noch als Ausgabe, kommt ein Hinweis. Oben steht der Einstand im Verlauf als Grafik mit Regler, für alle Depots übereinander oder für ein angetipptes, darunter je Depot die Käufe und Verkäufe des gewählten Monats. Kurse fehlen noch, deshalb zeigt sie nicht den heutigen Wert
+- Scalable Capital: Import des CSV-Exports der Transaktionen, sonst wie Trade Republic. Nicht ausgeführte Aufträge werden ausgelassen. Ob Aktie oder ETF, steht nicht in der Datei, das Import-Fenster schlägt es vor
 - „Depot“: Bekommt eine Aktie eine neue ISIN, wandert ihr Einstand mit. Nach einer Abspaltung trägt man den Einstand der neuen Stücke von Hand ein („Einstand eintragen“), er wird beim alten Wertpapier abgezogen
 - „Depot“, „Kurse eintragen“: letzter Kurs je Wertpapier von Hand, daraus heutiger Wert und Gewinn. Gespeichert als verschlüsselte Eintragsart „kurse“
 - „Depot“, automatische Kurse (freiwillig, eigener EODHD-Schlüssel): einmal am Tag Schlusskurse über die Supabase-Funktion `supabase/functions/kurse`, weil EODHD keinen Abruf aus dem Browser erlaubt. Kurse in fremder Währung rechnet die App mit dem Referenzkurs der EZB um. Sie ist nur für Mitglieder nutzbar und speichert nichts. ISINs und Schlüssel gehen dabei unverschlüsselt durch Supabase, Stückzahlen und Beträge nie
@@ -72,6 +73,7 @@ js/amazon-csv.js      Amazon-Bestellungen lesen und Umsätzen zuordnen
 js/amazon-ansicht.js  Fenster dazu
 js/xlsx.js            Excel-Dateien als CSV-Text lesen
 js/trade-republic.js  Transaktionsexport von Trade Republic lesen
+js/scalable.js        Transaktionen von Scalable Capital lesen
 js/depot.js           Bestand, Einstand und Gewinne aus den Depot-Buchungen, doppelt gezählte Überweisungen
 js/depot-ansicht.js   Seite „Depot“ und Import-Fenster dazu
 js/tresor.js          Verschlüsselung im Browser

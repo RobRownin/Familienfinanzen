@@ -499,7 +499,7 @@
         <details class="filter" id="filter" ${filterOffen ? 'open' : ''}><summary>Filter</summary>${filterFelder()}</details>
         <p class="muted small">Zum Bearbeiten oder Löschen einen Umsatz antippen.</p>
         <div id="umsatz-liste">${umsatzListe()}</div>
-        <p class="muted small">Der CSV-Import liest das Girokonto der ING, den Transaktionsexport von Trade Republic (siehe <a href="#/depot">Depot</a>) und die Bestellungen von Amazon.</p>
+        <p class="muted small">Der CSV-Import liest das Girokonto der ING, die Transaktionen von Trade Republic und Scalable Capital (siehe <a href="#/depot">Depot</a>) und die Bestellungen von Amazon.</p>
         <details class="hilfe"><summary>Amazon-Artikel übernehmen</summary>
           <ol class="small">
             <li>Bei Amazon <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">die eigenen Daten anfordern</a>, „Ihre Bestellungen“ genügt.</li>
@@ -1222,7 +1222,7 @@
     tun(null, async () => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const text = window.Xlsx.istXlsx(bytes) ? await window.Xlsx.alsCsv(bytes) : window.BankCsv.dekodieren(bytes);
-      return window.TradeRepublic.istTradeRepublic(text) ? depot.importieren(text) : window.AmazonCsv.istAmazon(text) ? amazon.importieren(text) : importCsv(text);
+      return depot.erkennt(text) ? depot.importieren(text) : window.AmazonCsv.istAmazon(text) ? amazon.importieren(text) : importCsv(text);
     });
   }
 

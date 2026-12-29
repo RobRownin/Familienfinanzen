@@ -1,10 +1,15 @@
-// Seite „Depot“ und das Import-Fenster für Trade Republic zu depot.js und trade-republic.js.
+// Seite „Depot“ und das Import-Fenster für Trade Republic und Scalable Capital zu depot.js, trade-republic.js und scalable.js.
 // h: Helfer aus app.js (esc, money, dialog, tun, …)
 window.DepotAnsicht = function (h) {
   const { S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule, editTx } = h;
   const T = window.TradeRepublic;
+  const C = window.Scalable;
+  const BANKEN = [
+    { name: 'Trade Republic', modul: T, erkennt: T.istTradeRepublic },
+    { name: 'Scalable Capital', modul: C, erkennt: C.istScalable }
+  ];
   const D = window.Depot;
-  const KLASSEN = { STOCK: 'Aktie', FUND: 'ETF / Fonds', CRYPTO: 'Krypto', BOND: 'Anleihe', DERIVATIVE: 'Derivat', PRIVATE_FUND: 'Private Market' };
+  const KLASSEN = { STOCK: 'Aktie', FUND: 'ETF / Fonds', CRYPTO: 'Krypto', BOND: 'Anleihe', DERIVATIVE: 'Derivat / ETC', PRIVATE_FUND: 'Private Market' };
   const Z = window.Zeitraum;
   const K = window.Kurse;
   const freibetrag = window.FreibetragAnsicht(h);
@@ -33,13 +38,19 @@ window.DepotAnsicht = function (h) {
   const punkt = (d) => `<span class="dp-punkt dp-farbe-${d.farbe}"></span>`;
   const zeile = (name, wert, klasse = '') => `<tr><th scope="row">${name}</th><td class="${klasse}">${wert}</td></tr>`;
   const klapp = (key) => `data-dp-offen="${esc(key)}" ${offen.has(key) ? 'open' : ''}`;
-  const depotKonto = () => S.accounts().find((a) => a.kennung === T.KENNUNG);
+  const kontoVon = (bank) => S.accounts().find((a) => a.kennung === bank.modul.KENNUNG);
   const importKnopf = (klasse = '') => `<label class="btn ${klasse}">Datei importieren<input id="depot-import" type="file" accept="${window.DATEI_ARTEN}" hidden></label>`;
 
-  const anleitung = `<ol class="small">
+  const anleitung = `<h3>Trade Republic</h3>
+    <ol class="small">
       <li>In der Trade-Republic-App dein Profil öffnen, dann „Kontoauszüge“ und „Transaktionsexport“.</li>
       <li>Als Zeitraum alles seit der Eröffnung wählen, sonst fehlen alte Käufe im Einstand.</li>
       <li>Die Datei speichern und hier importieren. CSV ist am sichersten, eine Excel-Datei (.xlsx) geht auch.</li>
+    </ol>
+    <h3>Scalable Capital</h3>
+    <ol class="small">
+      <li>Im Browser bei Scalable anmelden, die Transaktionen im Broker öffnen und keinen Filter setzen.</li>
+      <li>Als CSV exportieren, mit allem seit der Eröffnung, und die Datei hier unverändert importieren.</li>
     </ol>
     <p class="muted small">Später einfach wieder alles exportieren und importieren, Vorhandenes wird erkannt. Die Menünamen können je nach App-Version abweichen.</p>`;
 
@@ -48,7 +59,7 @@ window.DepotAnsicht = function (h) {
     const alle = S.depot();
     if (!alle.length) {
       return `<h1>Depot</h1>
-        <p>Hier siehst du deine Wertpapiere mit Stückzahl, Einstand, Gewinnen und Dividenden. Den Anfang macht Trade Republic: Das Konto dazu steht mit Käufen, Zinsen und Kartenzahlungen unter „Umsätze“.</p>
+        <p>Hier siehst du deine Wertpapiere mit Stückzahl, Einstand, Gewinnen und Dividenden. Bisher gehen Trade Republic und Scalable Capital. Das Konto dazu steht mit Käufen, Zinsen und Überweisungen unter „Umsätze“.</p>
         ${anleitung}${importKnopf('btn-primary btn-breit')}`;
     }
     const konten = depots();
@@ -62,7 +73,7 @@ window.DepotAnsicht = function (h) {
     const gesamt = d.bestand.reduce((s, p) => s + betragVon(p, D.bewerten(p, kurse)), 0);
     const stand = buchungen.reduce((a, b) => (b.date > a ? b.date : a), '');
     return `<h1>Depot</h1>
-      ${doppeltHinweis()}
+      ${BANKEN.map(doppeltHinweis).join('')}
       ${heutigerWert(d.bestand, kurse, konto)}
       <section class="verlauf kr-karte" aria-label="Einstand im Verlauf">
         ${grafik(konten, konto, konto ? D.rechnen(alle) : d)}
@@ -83,7 +94,7 @@ window.DepotAnsicht = function (h) {
       ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten, kurse)).join('')}</ul></details>` : ''}
       <details class="hilfe" ${klapp('import')}><summary>Neue Buchungen importieren</summary>${anleitung}${importKnopf()}</details>
       <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gelten die Bescheinigungen der Banken.</p>
-      ${depotKonto() && (!konto || konto.id === depotKonto().id) ? '<button class="btn btn-danger" type="button" data-dp="entfernen">Trade Republic aus der App entfernen</button>' : ''}`;
+      ${BANKEN.filter((b) => kontoVon(b) && (!konto || konto.id === kontoVon(b).id)).map((b) => `<button class="btn btn-danger" type="button" data-dp="entfernen" data-id="${esc(kontoVon(b).id)}">${b.name} aus der App entfernen</button>`).join(' ')}`;
   }
 
   // ---------- Reihenfolge im Bestand ----------
@@ -519,8 +530,8 @@ window.DepotAnsicht = function (h) {
   }
 
   // ---------- Doppelt gezählte Überweisungen ----------
-  function doppeltHinweis() {
-    const konto = depotKonto();
+  function doppeltHinweis(bank) {
+    const konto = kontoVon(bank);
     const liste = konto ? D.doppelt(S.transactions(), konto.id) : [];
     if (!liste.length) return '';
     const gruppen = new Map();
@@ -529,20 +540,25 @@ window.DepotAnsicht = function (h) {
       if (!gruppen.has(key)) gruppen.set(key, []);
       gruppen.get(key).push(t);
     }
-    return `<section class="hint-warn dp-doppelt"><p><b>Vermutlich doppelt gezählt:</b> ${anzahl(liste.length, 'Überweisung', 'Überweisungen')} zwischen deinen Konten und Trade Republic. Weil jetzt jeder Kauf einzeln zählt, gehören sie in die Kategorie „${window.Kategorien.UMBUCHUNG}“.</p>
+    return `<section class="hint-warn dp-doppelt"><p><b>Vermutlich doppelt gezählt:</b> ${anzahl(liste.length, 'Überweisung', 'Überweisungen')} zwischen deinen Konten und ${bank.name}. Weil jetzt jeder Kauf einzeln zählt, gehören sie in die Kategorie „${window.Kategorien.UMBUCHUNG}“.</p>
       <ul>${[...gruppen].slice(0, 5).map(([key, g]) => `<li><span><b>${esc(g[0].merchant || g[0].raw)}</b><br>${g.length > 1 ? `${g.length}×, zuletzt ` : ''}${esc(dateDE(g[0].date))}, ${money(g[0].amount)}, zählt als „${esc(g[0].category)}“</span><button class="btn" type="button" data-dp="aendern" data-ziel="${esc(key)}">${key.startsWith('regel:') ? 'Regel ändern' : 'Ändern'}</button></li>`).join('')}</ul>
       ${gruppen.size > 5 ? `<p>${gruppen.size - 5} weitere folgen, wenn diese geändert sind.</p>` : ''}</section>`;
   }
 
   // ---------- Import ----------
   async function importieren(text) {
-    const datei = T.lesen(text);
+    const bank = BANKEN.find((b) => b.erkennt(text));
+    const datei = bank.modul.lesen(text);
     await S.aktualisieren(); // vielleicht wurde auf einem anderen Gerät schon importiert
-    const konto = depotKonto();
+    const konto = kontoVon(bank);
     const alteUmsaetze = konto ? S.transactions().filter((t) => t.accountId === konto.id) : [];
     const alteBuchungen = konto ? S.depot().filter((b) => b.accountId === konto.id) : [];
     const umsaetze = T.neue(datei.umsaetze, alteUmsaetze);
-    const buchungen = T.neue(datei.depot, alteBuchungen);
+    let buchungen = T.neue(datei.depot, alteBuchungen);
+    // Steht die Art eines Wertpapiers nicht in der Datei, gilt die schon bekannte. Neue lassen sich im Fenster ändern.
+    const bekannt = new Map(datei.klasseGeraten ? S.depot().filter((b) => b.klasse).map((b) => [b.isin, b.klasse]) : []);
+    buchungen = buchungen.map((b) => (bekannt.has(b.isin) ? { ...b, klasse: bekannt.get(b.isin) } : b));
+    const neuePapiere = datei.klasseGeraten ? [...new Map(buchungen.filter((b) => !bekannt.has(b.isin)).map((b) => [b.isin, b])).values()].sort((a, b) => a.name.localeCompare(b.name, 'de')) : [];
     const schonDa = datei.umsaetze.length - umsaetze.length;
     const ueberweisungen = umsaetze.filter((t) => t.vorschlag === window.Kategorien.UMBUCHUNG).length;
     // Kategorien können umbenannt oder gelöscht sein, dann bleibt der Umsatz offen.
@@ -562,13 +578,17 @@ window.DepotAnsicht = function (h) {
       return `${ohne ? `<p class="small">${anzahl(ohne, 'Umsatz steht', 'Umsätze stehen')} danach unter „Prüfen“.</p>` : ''}
         <ul class="import-list">${liste.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map((t) => `<li><span>${esc(dateDE(t.date))} · ${esc(t.merchant || t.raw)}<br><span class="muted small">${esc(t.category || window.Kategorien.OHNE)}</span></span><span class="tx-amount ${t.amount < 0 ? 'neg' : 'pos'}">${money(t.amount)}</span></li>`).join('')}</ul>`;
     };
-    const antwort = dialog('Trade Republic importieren', `
+    const antwort = dialog(`${bank.name} importieren`, `
       <p><b>${anzahl(umsaetze.length, 'Umsatz', 'Umsätze')} und ${anzahl(buchungen.length, 'Depot-Buchung', 'Depot-Buchungen')} neu</b>${schonDa ? `, ${anzahl(schonDa, 'Umsatz', 'Umsätze')} schon vorhanden` : ''}</p>
       <p class="small">Danach im Depot: ${anzahl(bestand.length, 'Wertpapier', 'Wertpapiere')}</p>
       ${datei.unlesbar.length ? `<p class="neg small">Nicht lesbar und ausgelassen: Zeile ${esc(datei.unlesbar.slice(0, 10).join(', '))}${datei.unlesbar.length > 10 ? ' …' : ''}</p>` : ''}
+      ${datei.ausgelassen && datei.ausgelassen.size ? `<p class="muted small">Nicht ausgeführt und deshalb ausgelassen: ${esc([...datei.ausgelassen].map(([t, n]) => `${t} (${n})`).join(', '))}</p>` : ''}
+      ${datei.umzug ? `<p class="muted small">${anzahl(datei.umzug, 'Wertpapier ist', 'Wertpapiere sind')} aus- und wieder eingebucht worden, z. B. beim Umzug des Depots. Das zählt nicht als Verkauf, der Einstand bleibt.</p>` : ''}
       ${datei.unbekannt.size ? `<p class="hint-warn">Diese Buchungsarten kennt die App noch nicht: ${esc([...datei.unbekannt].map(([t, n]) => `${t} (${n})`).join(', '))}. Geldbewegungen daraus stehen unter „Prüfen“, im Depot fehlen sie.</p>` : ''}
-      ${ohneStand ? `<label class="dp-haken"><input type="checkbox" name="stand"><span>Der Kontostand am ${esc(dateDE(stand.datum))} war <b>${money(stand.betrag)}</b>. Nur anhaken, wenn das zu Trade Republic passt.</span></label>` : ''}
+      ${ohneStand ? `<label class="dp-haken"><input type="checkbox" name="stand"><span>Der Kontostand am ${esc(dateDE(stand.datum))} war <b>${money(stand.betrag)}</b>. Nur anhaken, wenn das zu ${bank.name} passt.</span></label>` : ''}
       ${ueberweisungen ? `<label class="dp-haken"><input type="checkbox" name="umbuchung" checked><span>${anzahl(ueberweisungen, 'Ein- oder Auszahlung', 'Ein- und Auszahlungen')} als „${window.Kategorien.UMBUCHUNG}“ zählen, also als Überweisung zwischen eigenen Konten.</span></label>` : ''}
+      ${neuePapiere.length ? `<p class="small"><b>Aktie oder ETF?</b> Das steht nicht in der Datei, die App schätzt es nach dem Namen. Bitte prüfe es, für den Freibetrag macht es einen Unterschied.</p>
+        <ul class="import-list dp-arten">${neuePapiere.map((p, i) => `<li><span>${esc(p.name)}<br><span class="muted small">${esc(p.isin)}</span></span><select name="art${i}" aria-label="Art von ${esc(p.name)}">${['STOCK', 'FUND', 'BOND', 'CRYPTO', 'DERIVATIVE'].map((k) => `<option value="${k}" ${k === p.klasse ? 'selected' : ''}>${KLASSEN[k]}</option>`).join('')}</select></li>`).join('')}</ul>` : ''}
       <div id="depot-vorschau">${zeigen(true)}</div>`, 'Importieren');
     const form = document.querySelector('dialog form');
     const nichtsNeu = !umsaetze.length && !buchungen.length;
@@ -579,16 +599,19 @@ window.DepotAnsicht = function (h) {
     form.querySelector('[value=ok]').disabled = nichtsNeu;
     const fd = await antwort;
     if (!fd) return;
+    const arten = new Map(neuePapiere.map((p, i) => [p.isin, fd.get(`art${i}`)]));
+    buchungen = buchungen.map((b) => (arten.has(b.isin) ? { ...b, klasse: arten.get(b.isin) } : b));
     await S.importieren(konto ? { id: konto.id } : datei.konto, mitKategorie(fd.has('umbuchung')), fd.has('stand') ? [stand] : [], buchungen);
     toast(`${anzahl(umsaetze.length, 'Umsatz', 'Umsätze')} und ${anzahl(buchungen.length, 'Depot-Buchung', 'Depot-Buchungen')} importiert.`);
   }
 
-  async function entfernen() {
-    const konto = depotKonto();
-    if (!konto) return;
+  async function entfernen(id) {
+    const bank = BANKEN.find((b) => kontoVon(b) && kontoVon(b).id === id);
+    if (!bank) return;
+    const konto = kontoVon(bank);
     const n = S.transactions().filter((t) => t.accountId === konto.id).length;
-    const text = `<p>Das löscht das Konto „${esc(konto.name)}“ mit ${anzahl(n, 'Umsatz', 'Umsätzen')} und ${anzahl(S.depot().filter((b) => b.accountId === konto.id).length, 'Depot-Buchung', 'Depot-Buchungen')} aus dieser App, auch die von Hand geänderten Kategorien. Bei Trade Republic ändert sich nichts.</p><p class="muted small">Es gilt für euch beide. Danach lässt sich die Datei neu importieren.</p>`;
-    if (await dialog('Trade Republic entfernen?', text, 'Entfernen')) tun(null, async () => { await S.kontoEntfernen(konto.id); toast('Trade Republic entfernt.'); });
+    const text = `<p>Das löscht das Konto „${esc(konto.name)}“ mit ${anzahl(n, 'Umsatz', 'Umsätzen')} und ${anzahl(S.depot().filter((b) => b.accountId === konto.id).length, 'Depot-Buchung', 'Depot-Buchungen')} aus dieser App, auch die von Hand geänderten Kategorien. Bei ${bank.name} ändert sich nichts.</p><p class="muted small">Es gilt für euch beide. Danach lässt sich die Datei neu importieren.</p>`;
+    if (await dialog(`${bank.name} entfernen?`, text, 'Entfernen')) tun(null, async () => { await S.kontoEntfernen(konto.id); toast(`${bank.name} entfernt.`); });
   }
 
   async function freibetragKlick(el) {
@@ -620,7 +643,7 @@ window.DepotAnsicht = function (h) {
     if (el.dataset.dp === 'umdrehen') sortieren(reihenfolge().k, !reihenfolge().um);
     if (el.dataset.dp === 'erledigt') erledigen(el.dataset.id);
     if (el.dataset.dp === 'einstand') einstandEintragen(el.dataset.id, el.dataset.zu);
-    if (el.dataset.dp === 'entfernen') entfernen();
+    if (el.dataset.dp === 'entfernen') entfernen(el.dataset.id);
     if (el.dataset.dp === 'aendern') {
       const [art, ...rest] = el.dataset.ziel.split(':');
       (art === 'regel' ? editRule : editTx)(rest.join(':'));
@@ -628,5 +651,5 @@ window.DepotAnsicht = function (h) {
   }
   function umschalten(el) { if (el.open) offen.add(el.dataset.dpOffen); else offen.delete(el.dataset.dpOffen); }
 
-  return { html, werte, waehlen: (id) => { gewaehlt = id; monat = null; }, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
+  return { html, erkennt: (text) => BANKEN.some((b) => b.erkennt(text)), werte, waehlen: (id) => { gewaehlt = id; monat = null; }, importieren, sortieren: (k) => sortieren(k, null), klick, eingabe, freiEingabe, umschalten, vonSelbst, vergessen: () => { offen.clear(); versucht = meldung = ''; frei = leer(); gewaehlt = ''; monat = bild = null; } };
 };

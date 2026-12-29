@@ -10,7 +10,7 @@ window.Freibetrag = (function () {
   const istFonds = (x) => x.klasse === 'FUND' || x.klasse === 'PRIVATE_FUND';
   const cent = (v) => Math.round(v * 100) / 100 + 0;
 
-  // Zinsen aufs Konto. Bei Trade Republic steht die einbehaltene Steuer im Zweck, bei anderen Banken ist nur der Betrag bekannt.
+  // Zinsen aufs Konto. Bei Trade Republic und Scalable Capital steht die einbehaltene Steuer im Zweck, bei anderen Banken ist nur der Betrag bekannt.
   function zinsen(umsaetze) {
     return umsaetze.filter((t) => !t.depot && (t.buchungsart === 'Zinsen' || (t.amount > 0 && /(^|[^a-zäöüß])(haben|guthaben)?zins(en|ertrag|gutschrift)?([^a-zäöüß]|$)/i.test(`${t.buchungsart || ''} ${t.raw || ''}`))))
       .map((t) => {

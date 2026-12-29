@@ -700,6 +700,9 @@ textarea { resize: vertical; }
 .dp-doppelt li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .dp-doppelt li > span { min-width: 0; }
 .dp-doppelt .btn { flex: none; margin: 0; }
+.dp-arten { max-height: 30vh; }
+.dp-arten li { align-items: center; }
+.dp-arten select { flex: none; width: auto; max-width: 45%; }
 .dp-haken { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text); cursor: pointer; }
 .dp-haken > input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
 .dp-rechner { margin-top: 12px; }

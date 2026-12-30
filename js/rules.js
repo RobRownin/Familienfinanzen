@@ -169,6 +169,7 @@ window.Rules = {
       ...tx,
       merchant: tx.merchant || (r && r.merchant) || tx.beschreibung || null, // eigener Text zählt als Händler, wenn keine Regel passt
       category: tx.category || (r ? r.category : null),
+      katVonHand: !!tx.category, // am Umsatz selbst gewählt, sonst kommt die Kategorie aus der Regel
       turnus: (r && r.turnus) || null, // nur die Regel entscheidet
       turnusFrueher: tx.turnus ?? null, // bis v0.39 von Hand am Umsatz gewählt, siehe Fixkosten.frueher()
       ruleId: r ? r.id : null

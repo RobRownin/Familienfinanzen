@@ -95,7 +95,7 @@
   let rueckZeile = null;
   let alleZeilen = false; // lange Händlerliste ganz zeigen
   let tabelleOffen = false; // „Tabelle nach Monaten“ aufgeklappt
-  const KEIN_FILTER = { zeit: '', von: '', bis: '', konto: '', kategorie: '', haendler: '', art: '', min: '', max: '' };
+  const KEIN_FILTER = { zeit: '', von: '', bis: '', konto: '', kategorie: '', herkunft: '', artikel: '', haendler: '', art: '', min: '', max: '' };
   let filter = { ...KEIN_FILTER }; // unter „Umsätze“, zeit: Monat, Jahr oder 'eigen' (dann gelten von und bis), beim Seitenwechsel weg
   let filterOffen = false; // Filtersektion aufgeklappt, beim Seitenwechsel wieder zu, sonst verdeckt sie am Handy die Liste
   let regelSuche = ''; // dasselbe für die Regeln in den Einstellungen
@@ -179,6 +179,8 @@
     bis: [(t, v) => t.date <= v, (v) => `bis ${dateDE(v)}`],
     konto: [(t, v) => t.accountId === v, kontoName],
     kategorie: [(t, v) => (t.category || K.OHNE) === v, (v) => v],
+    herkunft: [(t, v) => !!t.category && t.katVonHand === (v === 'hand'), (v) => `Kategorie ${v === 'hand' ? 'von Hand' : 'per Regel'}`],
+    artikel: [(t, v) => !!t.artikel === (v === 'mit'), (v) => `${v === 'mit' ? 'Mit' : 'Ohne'} Artikel`],
     haendler: [(t, v) => haendlerVon(t) === v, (v) => haendlerName(v, S.transactions().filter((t) => haendlerVon(t) === v))],
     art: [(t, v) => ARTEN[v][1](t), (v) => ARTEN[v][0]],
     min: [(t, v) => Math.abs(t.amount) >= Number(v), (v) => `ab ${money(Number(v))}`],
@@ -202,6 +204,8 @@
             <div class="filter-paar" id="filter-tage" ${filter.zeit === 'eigen' ? '' : 'hidden'}>${eingabe('von', 'Von', 'type="date"')}${eingabe('bis', 'Bis', 'type="date"')}</div>
             ${S.accounts().length > 1 ? feld('konto', 'Konto', option('konto', '', 'Alle') + S.accounts().map((k) => option('konto', k.id, k.name)).join('')) : ''}
             ${feld('kategorie', 'Kategorie', option('kategorie', '', 'Alle') + kategorien.map((k) => option('kategorie', k, k)).join(''))}
+            ${feld('herkunft', 'Kategorie festgelegt', option('herkunft', '', 'Alle') + option('herkunft', 'regel', 'Per Regel') + option('herkunft', 'hand', 'Von Hand'))}
+            ${feld('artikel', 'Artikel', option('artikel', '', 'Alle') + option('artikel', 'mit', 'Mit Artikel') + option('artikel', 'ohne', 'Ohne Artikel'))}
             ${feld('art', 'Art', option('art', '', 'Alle') + Object.entries(ARTEN).map(([k, [text]]) => option('art', k, text)).join(''))}
             <div class="filter-paar">${eingabe('min', 'Betrag von', 'type="number" min="0" step="0.01" inputmode="decimal" placeholder="EUR"')}${eingabe('max', 'Betrag bis', 'type="number" min="0" step="0.01" inputmode="decimal" placeholder="EUR"')}</div>
           </div>`;

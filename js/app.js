@@ -172,6 +172,13 @@
   // Händler in der Auswertung: der erkannte Händler, sonst der Text der Bank ohne Leerzeichen. Der Name dazu ist lesbar.
   const haendlerVon = (t) => t.merchant || window.Rules.ohneLeer(titel(t.raw));
   const haendlerName = (k, txs) => (!txs.length || txs.some((t) => t.merchant) ? k : window.Rules.ohneUmbruch(txs.map((t) => titel(t.raw))));
+  // Umsätze, an denen derselbe Artikel derselben Amazon-Bestellung hängt wie an einem anderen
+  let mehrfachStand = {};
+  function mehrfachVerknuepft() {
+    const txs = S.transactions();
+    if (mehrfachStand.txs !== txs) mehrfachStand = { txs, ids: window.AmazonCsv.mehrfach(txs) };
+    return mehrfachStand.ids;
+  }
   // Name: [passt der Umsatz?, Text auf dem Knopf]. Beträge ohne Vorzeichen.
   const FILTER = {
     zeit: [(t, v) => v === 'eigen' || t.date.startsWith(v), (v) => (v === 'eigen' ? '' : zeitText(v))],
@@ -180,7 +187,7 @@
     konto: [(t, v) => t.accountId === v, kontoName],
     kategorie: [(t, v) => (t.category || K.OHNE) === v, (v) => v],
     herkunft: [(t, v) => !!t.category && t.katVonHand === (v === 'hand'), (v) => `Kategorie ${v === 'hand' ? 'von Hand' : 'per Regel'}`],
-    artikel: [(t, v) => !!t.artikel === (v === 'mit'), (v) => `${v === 'mit' ? 'Mit' : 'Ohne'} Artikel`],
+    artikel: [(t, v) => (v === 'mehrfach' ? mehrfachVerknuepft().has(t.id) : !!t.artikel === (v === 'mit')), (v) => ({ mit: 'Mit Artikel', ohne: 'Ohne Artikel', mehrfach: 'Gleiche Amazon-Bestellung' })[v]],
     haendler: [(t, v) => haendlerVon(t) === v, (v) => haendlerName(v, S.transactions().filter((t) => haendlerVon(t) === v))],
     art: [(t, v) => ARTEN[v][1](t), (v) => ARTEN[v][0]],
     min: [(t, v) => Math.abs(t.amount) >= Number(v), (v) => `ab ${money(Number(v))}`],
@@ -205,7 +212,7 @@
             ${S.accounts().length > 1 ? feld('konto', 'Konto', option('konto', '', 'Alle') + S.accounts().map((k) => option('konto', k.id, k.name)).join('')) : ''}
             ${feld('kategorie', 'Kategorie', option('kategorie', '', 'Alle') + kategorien.map((k) => option('kategorie', k, k)).join(''))}
             ${feld('herkunft', 'Kategorie festgelegt', option('herkunft', '', 'Alle') + option('herkunft', 'regel', 'Per Regel') + option('herkunft', 'hand', 'Von Hand'))}
-            ${feld('artikel', 'Artikel', option('artikel', '', 'Alle') + option('artikel', 'mit', 'Mit Artikel') + option('artikel', 'ohne', 'Ohne Artikel'))}
+            ${feld('artikel', 'Artikel', option('artikel', '', 'Alle') + option('artikel', 'mit', 'Mit Artikel') + option('artikel', 'ohne', 'Ohne Artikel') + (filter.artikel === 'mehrfach' || mehrfachVerknuepft().size ? option('artikel', 'mehrfach', 'Gleiche Amazon-Bestellung mehrfach') : ''))}
             ${feld('art', 'Art', option('art', '', 'Alle') + Object.entries(ARTEN).map(([k, [text]]) => option('art', k, text)).join(''))}
             <div class="filter-paar">${eingabe('min', 'Betrag von', 'type="number" min="0" step="0.01" inputmode="decimal" placeholder="EUR"')}${eingabe('max', 'Betrag bis', 'type="number" min="0" step="0.01" inputmode="decimal" placeholder="EUR"')}</div>
           </div>`;
@@ -1702,6 +1709,7 @@
       <label>${NAMENSFELD}<input name="raw" value="${esc(t.raw)}" required placeholder="z. B. Bäckerei"></label>
       <label>Betrag (EUR)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${t.amount ? Math.abs(t.amount).toFixed(2) : ''}" required></label>`}
       ${artikelFeld(t)}
+      ${window.AmazonCsv.bestellnummern(t).map((nr) => `<p class="muted small">Amazon-Bestellung <a href="https://www.amazon.de/gp/your-account/order-details?orderID=${encodeURIComponent(nr)}" target="_blank" rel="noopener noreferrer">${esc(nr)}</a></p>`).join('')}
       <label>Kategorie<select name="category"><option value="">${esc(katErste(regel))}</option>${liste.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       ${fest && regel && regel.turnus ? `<p class="muted small">${fixSymbol(regel.turnus)}Regelmäßig wiederkehrend: ${F.name(regel.turnus)}. Das legt die Regel fest. Passt es für diesen Umsatz nicht, grenze die Regel genauer ab, z. B. mit einem zweiten Text oder Betrag. Soll er nur beim Betrag der Fixkosten fehlen, tippe dort bei der Zahlung „Nicht zählen“ an.</p>` : ''}`;
   }

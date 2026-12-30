@@ -100,7 +100,7 @@ window.AmazonAnsicht = function (h) {
       return `<ul class="amz-liste">${liste.slice(0, HOECHSTENS).map(({ g, passt }) => `<li class="amz-bestellung ${passt ? 'passt' : ''}">
         <span class="amz-kopf"><span>Bestellt ${esc(dateDE(g[0].bestellt))}</span><span class="tx-amount">${euro(A.summe(g))}</span></span>
         ${passt ? `<span class="amz-passt">${o.getrennt ? 'War zugeordnet' : o.nummer ? 'Bestellnummer passt' : 'Betrag passt'}</span>` : ''}
-        ${g.map((x) => `<label class="amz-teil"><input type="checkbox" data-teil="${esc(x.id)}" ${artikel.has(x.id) ? 'checked' : ''}><span>${esc(A.text([x]))}</span>${g.length > 1 ? `<span class="muted">${euro(x.cent)}</span>` : ''}</label>`).join('')}
+        ${g.map((x) => `<label class="amz-teil"><input type="checkbox" data-teil="${esc(x.id)}" ${artikel.has(x.id) ? 'checked' : ''}><span>${esc(A.text([x]))}</span>${g.length > 1 ? `<span class="muted">${euro(x.cent)}</span>` : ''}</label>${x.kopieVon ? '<span class="amz-hinweis">Diese Zeile steht doppelt in der Datei.</span>' : ''}`).join('')}
       </li>`).join('')}</ul>
       ${liste.length > HOECHSTENS ? `<p class="muted small">${liste.length - HOECHSTENS} weitere, bitte die Suche nutzen.</p>` : ''}`;
     }

@@ -49,6 +49,7 @@ window.AmazonCsv = (function () {
     const teile = [];
     const unlesbar = []; // Zeilennummern
     const anzahl = new Map();
+    const erste = new Map(); // Inhalt der Zeile -> Kennung der ersten Zeile, die so aussieht
     z.forEach((f, i) => {
       if (f.every((x) => !x)) return;
       const wert = (k) => (sp[k] < 0 || fehlt(f[sp[k]]) ? '' : f[sp[k]]);
@@ -60,6 +61,8 @@ window.AmazonCsv = (function () {
       const id = `${t.nr}|${wert('asin') || t.name}`;
       anzahl.set(id, (anzahl.get(id) || 0) + 1);
       t.id = `${id}|${anzahl.get(id)}`;
+      const inhalt = f.join('\n');
+      if (erste.has(inhalt)) t.kopieVon = erste.get(inhalt); else erste.set(inhalt, t.id);
       teile.push(t);
     });
     if (!teile.length) throw new Error('In der Amazon-Datei stehen keine lesbaren Bestellungen. Bitte die Originaldatei nehmen, ohne sie vorher in Excel zu speichern.');
@@ -121,7 +124,10 @@ window.AmazonCsv = (function () {
     const verschieden = (liste) => [...new Map(liste.map((g) => [text(g), g]).reverse()).values()].reverse(); // gleicher Text = egal, welche
     const jeNr = new Map(gruppiert(teile, (t) => t.nr).map((g) => [g[0].nr, g]));
     const jeBetrag = new Map();
-    for (const g of gruppen(teile)) { const c = summe(g); if (!jeBetrag.has(c)) jeBetrag.set(c, []); jeBetrag.get(c).push(g); }
+    // Steht eine Zeile doppelt in der Datei, ist die zweite wohl keine zweite Zahlung. Über den Betrag allein zählt sie nur zusammen
+    // mit der ersten, sonst bekämen zwei Umsätze dieselbe Bestellung.
+    const alleingelassen = (g) => g.some((x) => x.kopieVon && !g.some((y) => y.id === x.kopieVon));
+    for (const g of gruppen(teile).filter((x) => !alleingelassen(x))) { const c = summe(g); if (!jeBetrag.has(c)) jeBetrag.set(c, []); jeBetrag.get(c).push(g); }
 
     // 1. Mit Bestellnummer im Buchungstext
     const rest = [], abweichend = [];
@@ -166,5 +172,14 @@ window.AmazonCsv = (function () {
     return { sicher: sicher.sort(neueste), offen: offen.sort(neueste) };
   }
 
-  return { istAmazon, lesen, zuordnen, text, summe, plus };
+  // Umsätze, an denen derselbe Artikel aus derselben Bestellung hängt wie an einem anderen
+  const ohneNummer = (id) => id.slice(0, id.lastIndexOf('|'));
+  function mehrfach(umsaetze) {
+    const je = new Map();
+    for (const t of umsaetze) for (const k of new Set((t.amazonTeile || []).map(ohneNummer))) { if (!je.has(k)) je.set(k, []); je.get(k).push(t); }
+    return new Set([...je.values()].filter((l) => l.length > 1).flat().map((t) => t.id));
+  }
+  const bestellnummern = (t) => [...new Set((t.amazonTeile || []).map((id) => id.split('|')[0]))];
+
+  return { mehrfach, bestellnummern, istAmazon, lesen, zuordnen, text, summe, plus };
 })();

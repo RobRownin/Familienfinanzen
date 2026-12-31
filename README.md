@@ -12,7 +12,7 @@ Private Web-App (PWA, Oberfläche auf Deutsch) für die Familienfinanzen. Läuft
 - Übersicht, Umsätze (Suche, Bargeld erfassen, Einträge bearbeiten und löschen), Prüfen (Regel per Klick), Regeln bearbeiten und löschen, Auswertung je Kategorie/Händler, CSV-Export
 - Übersicht: Klick auf „Einnahmen“ oder „Ausgaben“ oben zeigt nur deren Kategorien und Umsätze des Monats
 - Übersicht: mit den Pfeilen oder durch Wischen über der Karte mit dem Saldo zwischen den Monaten blättern, ein gewählter Filter bleibt dabei
-- Übersicht: „Monatsbilanz“, „Konten“ und „Depots“ sind beim Start zugeklappt und zeigen nur Saldo oder Summe, Antippen klappt sie auf. Unter „Monatsbilanz“ steht das Datum des letzten Imports
+- Übersicht: „Monatsbilanz“, „Konten“ und „Depots“ sind beim Start zugeklappt und zeigen nur Saldo oder Summe, Antippen klappt sie auf. Unter „Monatsbilanz“ steht das Datum des letzten Imports. „Konten“ und „Depots“ stehen nur im neuesten Monat
 - Übersicht vergleicht Einnahmen und Ausgaben mit dem Vormonat, im laufenden Monat nur bis zum gleichen Tag
 - Auswertung „Entwicklung“: Zeitraum 3, 6, 12 Monate oder ein Jahr, Verlauf von Einnahmen, Ausgaben (fix/flexibel) und Saldo, darunter Durchschnitt pro Monat und Gesamt nebeneinander, dazu Kategorien und Händler mit Summe, Durchschnitt und Veränderung. Antippen zeigt die einzelnen Monate, ein Monat darin führt zu den passenden Umsätzen unter „Umsätze“. Angebrochene Monate zählen nicht in Durchschnitt und Vergleich, aber in „Gesamt“
 - Auswertung „Entwicklung“: mit den Pfeilen oder durch Wischen über den Diagrammen oder den Ausgaben nach Kategorie und Händler zum Abschnitt davor oder danach blättern (3, 6 oder 12 Monate ohne Überschneidung, bei einem Jahr das Jahr davor)

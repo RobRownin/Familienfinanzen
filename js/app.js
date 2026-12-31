@@ -578,26 +578,26 @@
           <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe und beim Schließen des Tabs. Neuladen geht ohne Passwort.</p>
           <button class="btn" id="lock">Jetzt sperren</button>
           <button class="btn" id="reload">Daten aktualisieren</button>
-          <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
+          <button class="btn" id="change-pw">Finanz-Passwort ändern (Tresor)</button>
           <button class="btn" id="new-code">Neuer Notfall-Code</button>
           <button class="btn btn-ghost" id="logout">Abmelden</button>
-        `)}
-        ${einstKachel('backup', 'Backup', 'Daten sichern und einspielen', S.backupFaellig ? warnung('fällig') : '', `
-          <p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>
-          <button class="btn" id="backup-export">JSON exportieren</button>
-          <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
-        `)}
-        ${kontenKarte()}
-        ${einstKachel('kategorien', 'Kategorien', 'Anlegen, umbenennen, löschen', S.kategorienPlan() ? warnung('prüfen') : S.categories().length, `
-          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
-          <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
-          <button class="btn" id="add-cat">+ Kategorie</button>`}
         `)}
         ${einstKachel('regeln', 'Regeln', 'Umsätze zuordnen', `${doppelt.length ? warnung(`${doppelt.length} doppelt`) : ''}${aktiveRegeln().length}`, `
           ${doppelt.length ? `<p class="hint-warn">${doppelt.length} Regeln sind gleich wie eine andere. Sie stehen oben in der Liste. Öffne die überzähligen und lösche oder archiviere sie.</p>` : ''}
           <button class="btn" id="add-rule" type="button">+ Neue Regel</button>
           ${S.rules().length ? `<input id="rule-q" type="search" value="${esc(regelSuche)}" placeholder="Text, Händler oder Kategorie suchen" aria-label="Regeln durchsuchen" autocomplete="off">${regelWahl()}` : ''}
           <div id="rule-list">${regelListe()}</div>
+        `)}
+        ${einstKachel('kategorien', 'Kategorien', 'Anlegen, umbenennen, löschen', S.kategorienPlan() ? warnung('prüfen') : S.categories().length, `
+          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
+          <button class="btn" id="add-cat">+ Kategorie</button>`}
+        `)}
+        ${kontenKarte()}
+        ${einstKachel('backup', 'Backup', 'Daten sichern und einspielen', S.backupFaellig ? warnung('fällig') : '', `
+          <p class="muted small">Die Datei ist verschlüsselt. Zum Einspielen braucht ihr das Finanz-Passwort, das beim Export galt.</p>
+          <button class="btn" id="backup-export">JSON exportieren</button>
+          <label class="btn">JSON importieren<input id="backup-import" type="file" accept="application/json,.json" hidden></label>
         `)}
         <p class="muted small">Version ${esc(cfg.version)}</p>`;
     }

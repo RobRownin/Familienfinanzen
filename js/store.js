@@ -218,7 +218,8 @@ window.Store = (function () {
     // Bankumsätze in einem Rutsch anlegen. konto: { id } oder ein neues { name, kennung }.
     // staende: Kontostände aus der Datei, siehe kontostand.js. depot: Buchungen im Depot, siehe depot.js
     async importieren(konto, umsaetze, staende = [], depot = []) {
-      const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung, staende };
+      const importAm = Date.now(); // steht in der Übersicht als „Letzter Import“
+      const neuesKonto = konto.id ? null : { id: crypto.randomUUID(), name: konto.name, type: 'bank', kennung: konto.kennung, staende, importAm };
       const accountId = konto.id || neuesKonto.id;
       const txs = umsaetze.map((t) => ({ ...t, id: crypto.randomUUID(), accountId }));
       const buchungen = depot.map((b) => ({ ...b, id: crypto.randomUUID(), accountId }));
@@ -235,7 +236,10 @@ window.Store = (function () {
       data.transactions = [...txs, ...data.transactions];
       data.depot = [...data.depot, ...buchungen];
       sortieren();
-      if (konto.id && this.neueStaende(konto.id, staende)) await aendern('konto', konto.id, { staende: this.neueStaende(konto.id, staende) });
+      if (!konto.id) return;
+      const neue = this.neueStaende(konto.id, staende);
+      // Die Umsätze sind schon gespeichert. Fehlt nur der Zeitpunkt, ist der Import trotzdem gelungen.
+      await aendern('konto', konto.id, { importAm, ...(neue && { staende: neue }) }).catch((e) => { if (neue) throw e; });
     },
     // Die Stände des Kontos samt denen aus einer Datei. null, wenn sich nichts ändert.
     neueStaende(id, staende) {

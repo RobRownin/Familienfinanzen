@@ -103,7 +103,7 @@
   let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   const einstOffen = new Set(); // aufgeklappte Kacheln der Einstellungen, beim Seitenwechsel wieder zu
-  const bestandOffen = new Set(); // aufgeklappte Kacheln „Konten“ und „Depots“ der Übersicht, bis zum nächsten Start
+  const kachelOffen = new Set(); // aufgeklappte Kacheln der Übersicht (bilanz, konten, depots), bis zum nächsten Start
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
@@ -473,8 +473,8 @@
           ${pfeil('vor', months[stelle - 1], 'Nächster Monat')}
           ${stelle ? '<button class="link link-edit" type="button" data-blaettern="neu" data-monat="">Neuester</button>' : ''}
         </div>
-        <div class="wisch-feld"><div class="bilanz kachel" data-aktiv="${artFilter}">
-          <h2 class="kachel-kopf">Monatsbilanz</h2>
+        <div class="wisch-feld"><details class="bilanz kachel klapp-kachel" data-kachel="bilanz" data-aktiv="${artFilter}" ${kachelOffen.has('bilanz') ? 'open' : ''}>
+          <summary class="kachel-kopf"><h2>Monatsbilanz${letzterImport(txs)}</h2><span class="nur-zu"><span class="saldo-wort">Saldo</span> ${money0(income + spend)}</span></summary>
           ${zeile('Einnahmen', income, 'pos')}
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
             ${zeile('Ausgaben', spend, 'neg')}
@@ -482,7 +482,7 @@
             <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
-        </div>
+        </details>
         ${kontenUndDepots(txs, cur, !stelle)}</div>
         <a class="fix-link" href="#/reports?by=fix">Alle Fixkosten und Abos &rsaquo;</a>
         ${umstellHinweis()}
@@ -811,6 +811,15 @@
     return liste.length > 1 ? [{ konto: { id: '', name: 'alle Konten' }, v: window.Kontostand.gesamt(liste.map(({ konto, v }) => ({ ...v, name: konto.name }))) }] : liste;
   }
 
+  // Zeile unter „Monatsbilanz“. Importe vor v0.83.0 haben keinen Zeitpunkt, bis zum nächsten steht dort der neueste Bankumsatz.
+  function letzterImport(txs) {
+    const am = S.accounts().map((k) => k.importAm || 0).reduce((a, b) => Math.max(a, b), 0);
+    const banken = new Set(bankkonten().map((k) => k.id));
+    const bis = am ? '' : txs.reduce((a, t) => (banken.has(t.accountId) && t.date > a ? t.date : a), '');
+    const text = am ? `Letzter Import ${new Date(am).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}` : bis ? `Bankumsätze bis ${esc(dateDE(bis))}` : '';
+    return text && `<span class="bilanz-vergleich">${text}</span>`;
+  }
+
   // Übersicht: Konten mit dem Stand am Ende des gezeigten Monats, im neuesten Monat dem letzten bekannten.
   // Depots nur im neuesten Monat, denn frühere Kurse kennt die App nicht. Beide alphabetisch.
   function kontenUndDepots(txs, m, neuester) {
@@ -824,13 +833,13 @@
       return { wert: d.wert, fehlt: d.wert === null || (d.id !== 'krypto' && d.ohne > 0), html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
     });
     const summe = (liste) => money0(liste.reduce((s, x) => s + (x.wert || 0), 0));
-    // Anfangs zu. Die Summe und ein Hinweis auf fehlende Kurse stehen deshalb im Kopf. „aktuell“ nur im neuesten Monat.
+    // Anfangs zu. Die Summe und ein Hinweis auf fehlende Kurse stehen deshalb im Kopf.
     const kachel = (titel, liste) => {
       if (!liste.length) return '';
       const key = titel.toLowerCase();
       const bekannt = liste.some((x) => x.wert !== null);
-      return `<details class="bilanz kachel bestand kachel-${key}" data-bestand="${key}" ${bestandOffen.has(key) ? 'open' : ''}>
-          <summary class="kachel-kopf"><h2>${titel}${neuester ? ' aktuell' : ''}${liste.some((x) => x.fehlt) ? '<span class="bilanz-vergleich">unvollständig</span>' : ''}</h2><span>${bekannt ? summe(liste) : '–'}</span></summary>
+      return `<details class="bilanz kachel klapp-kachel kachel-${key}" data-kachel="${key}" ${kachelOffen.has(key) ? 'open' : ''}>
+          <summary class="kachel-kopf"><h2>${titel}${liste.some((x) => x.fehlt) ? '<span class="bilanz-vergleich">unvollständig</span>' : ''}</h2><span>${bekannt ? summe(liste) : '–'}</span></summary>
           ${liste.map((x) => x.html).join('')}</details>`;
     };
     if (!konten.length && !depots.length) return '';
@@ -1349,8 +1358,8 @@
 
   // Merken, was aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
   $view.addEventListener('toggle', (e) => {
-    const bestand = e.target.isConnected && e.target.dataset.bestand;
-    if (bestand) bestandOffen[e.target.open ? 'add' : 'delete'](bestand);
+    const kachel = e.target.isConnected && e.target.dataset.kachel;
+    if (kachel) kachelOffen[e.target.open ? 'add' : 'delete'](kachel);
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) {
       tabelleOffen = e.target.open;

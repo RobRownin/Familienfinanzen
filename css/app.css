@@ -518,15 +518,18 @@ button.bilanz-zeile { cursor: pointer; }
 .einst-titel > .muted { display: block; color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
 .einst-rechts { display: flex; align-items: center; gap: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .einst-inhalt { padding: 4px 16px 16px; }
-.bestand > summary { align-items: center; min-height: 48px; cursor: pointer; list-style: none; }
-.bestand > summary::-webkit-details-marker { display: none; }
-.bestand > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 11px; }
-.bestand > summary > h2 { flex: 1; min-width: 0; margin: 0; font-size: inherit; }
-.bestand > summary > span { font-weight: 700; }
-.bestand > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 0; border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.bestand[open] > summary::after { margin-top: 5px; transform: rotate(-135deg); }
-.bestand:not([open]) { padding-bottom: 0; }
-.bestand:not([open]) > summary { margin-bottom: 0; }
+.klapp-kachel > summary { align-items: center; min-height: 48px; cursor: pointer; list-style: none; }
+.klapp-kachel > summary::-webkit-details-marker { display: none; }
+.klapp-kachel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 11px; }
+.klapp-kachel > summary > h2 { flex: 1; min-width: 0; margin: 0; font-size: inherit; }
+.klapp-kachel > summary > span { font-weight: 700; }
+.klapp-kachel > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 0; border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.klapp-kachel[open] > summary::after { margin-top: 5px; transform: rotate(-135deg); }
+.klapp-kachel:not([open]) { padding-bottom: 0; }
+.klapp-kachel:not([open]) > summary { margin-bottom: 0; }
+.klapp-kachel[open] > summary > .nur-zu { display: none; }
+.klapp-kachel > summary .bilanz-vergleich { font-weight: 400; color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
+.saldo-wort { margin-right: 4px; font-weight: 400; }
 .bestaende { display: grid; gap: 10px; margin-top: 10px; }
 .bestaende .bilanz-stand > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .bestand-summe { margin: 10px 0; border-color: color-mix(in srgb, var(--accent) 45%, var(--surface)); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }

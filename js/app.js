@@ -103,6 +103,7 @@
   let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   const einstOffen = new Set(); // aufgeklappte Kacheln der Einstellungen, beim Seitenwechsel wieder zu
+  const bestandOffen = new Set(); // aufgeklappte Kacheln „Konten“ und „Depots“ der Übersicht, bis zum nächsten Start
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
     pruefOffen = zeileOffen = fixMonat = null;
@@ -820,10 +821,18 @@
     });
     const depots = (neuester ? depot.werte() : []).sort((a, b) => nachText.compare(a.name, b.name)).map((d) => {
       const text = d.wert === null ? (d.id === 'krypto' ? 'Bestand fehlt' : 'Kurse fehlen') : `${d.id === 'krypto' ? 'Stand' : 'Kurse vom'} ${esc(dateDE(d.datum))}${d.ohne ? `, ${d.ohne} ohne Kurs` : ''}`;
-      return { wert: d.wert, html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
+      return { wert: d.wert, fehlt: d.wert === null || (d.id !== 'krypto' && d.ohne > 0), html: zeile(d.name, `#/depot?konto=${encodeURIComponent(d.id)}`, text, d.wert) };
     });
     const summe = (liste) => money0(liste.reduce((s, x) => s + (x.wert || 0), 0));
-    const kachel = (titel, liste) => (liste.length ? `<section class="bilanz kachel kachel-${titel.toLowerCase()}" aria-label="${titel}"><h2 class="kachel-kopf">${titel}${liste.length > 1 && liste.some((x) => x.wert !== null) ? `<span>${summe(liste)}</span>` : ''}</h2>${liste.map((x) => x.html).join('')}</section>` : '');
+    // Anfangs zu. Die Summe und ein Hinweis auf fehlende Kurse stehen deshalb im Kopf. „aktuell“ nur im neuesten Monat.
+    const kachel = (titel, liste) => {
+      if (!liste.length) return '';
+      const key = titel.toLowerCase();
+      const bekannt = liste.some((x) => x.wert !== null);
+      return `<details class="bilanz kachel bestand kachel-${key}" data-bestand="${key}" ${bestandOffen.has(key) ? 'open' : ''}>
+          <summary class="kachel-kopf"><h2>${titel}${neuester ? ' aktuell' : ''}${liste.some((x) => x.fehlt) ? '<span class="bilanz-vergleich">unvollständig</span>' : ''}</h2><span>${bekannt ? summe(liste) : '–'}</span></summary>
+          ${liste.map((x) => x.html).join('')}</details>`;
+    };
     if (!konten.length && !depots.length) return '';
     return `<div class="bestaende">${kachel('Konten', konten)}${kachel('Depots', depots)}</div>
         ${konten.length && depots.some((x) => x.wert !== null) ? `<div class="bilanz bestand-summe"><div class="bilanz-zeile"><b>Konten und Depots zusammen</b><span class="bilanz-wert">${summe([...konten, ...depots])}</span></div></div>` : ''}`;
@@ -1340,6 +1349,8 @@
 
   // Merken, was aufgeklappt ist, damit es beim Bearbeiten offen bleibt.
   $view.addEventListener('toggle', (e) => {
+    const bestand = e.target.isConnected && e.target.dataset.bestand;
+    if (bestand) bestandOffen[e.target.open ? 'add' : 'delete'](bestand);
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) {
       tabelleOffen = e.target.open;

@@ -577,7 +577,7 @@
           <p class="muted small">Angemeldet als ${esc(S.email)}. Die App sperrt sich nach ${SPERRE_MIN} Minuten ohne Eingabe und beim Schließen des Tabs. Neuladen geht ohne Passwort.</p>
           <button class="btn" id="lock">Jetzt sperren</button>
           <button class="btn" id="reload">Daten aktualisieren</button>
-          <button class="btn" id="change-pw">Finanz-Passwort ändern</button>
+          <button class="btn" id="change-pw">Finanz-Passwort ändern (Tresor)</button>
           <button class="btn" id="new-code">Neuer Notfall-Code</button>
           <button class="btn btn-ghost" id="logout">Abmelden</button>
         `)}

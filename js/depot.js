@@ -95,6 +95,20 @@ window.Depot = (function () {
     return true;
   }
 
+  // Für die Rendite pro Jahr: Wertpapiere, zwischen denen Stücke ohne Geld gewandert sind (neue ISIN, Abspaltung), gehören
+  // zusammen, einzeln ließe sie sich nicht rechnen. stroeme: Geld rein (−) und raus (+), vor Steuern. anlage: Einstand, der
+  // dazukommt oder abgeht. luecke: Käufe fehlen oder ihr Datum ist unbekannt. verloren: Einstand ohne Verkauf ausgebuchter Stücke
+  const neueGruppe = () => ({ stroeme: [], anlage: [], luecke: false, verloren: 0, papiere: [] });
+  function zusammenlegen(papiere, p, q) {
+    const [a, b] = [p.gruppe, q.gruppe];
+    if (a === b) return;
+    a.stroeme.push(...b.stroeme);
+    a.anlage.push(...b.anlage);
+    a.luecke = a.luecke || b.luecke;
+    a.verloren += b.verloren;
+    for (const x of papiere.values()) if (x.gruppe === b) x.gruppe = a;
+  }
+
   function rechnen(buchungen) {
     const vonHand = new Map(buchungen.filter((b) => b.typ === 'einstand').map((b) => [b.zu, b]));
     const papiere = new Map();
@@ -108,7 +122,7 @@ window.Depot = (function () {
     const fuerSteuer = []; // Gewinne, Verluste und Erträge vor Steuern, betrag null: unbekannt. Siehe freibetrag.js
     for (const b of zusammengefasst(buchungen)) {
       const key = `${b.accountId}|${b.isin}`;
-      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [], ausgebucht: [] });
+      if (!papiere.has(key)) papiere.set(key, { key, accountId: b.accountId, isin: b.isin, name: b.isin, klasse: b.klasse, posten: [], gewinn: 0, ertraege: 0, hinweise: new Set(), buchungen: [], ohneEinstand: [], ausgebucht: [], gruppe: neueGruppe() });
       const p = papiere.get(key);
       if (b.name) p.name = b.name;
       if (b.klasse) p.klasse = b.klasse;
@@ -118,24 +132,33 @@ window.Depot = (function () {
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
       const kostenJetzt = () => [...papiere.values()].reduce((s, q) => s + (q.accountId === b.accountId ? q.posten.reduce((t, x) => t + (x.kosten || 0), 0) : 0), 0);
       const vorher = kostenJetzt();
+      const strom = (betrag) => p.gruppe.stroeme.push({ tag: b.date, betrag });
+      const anlage = (kosten) => { if (kosten === null) p.gruppe.luecke = true; else p.gruppe.anlage.push({ tag: b.date, betrag: kosten }); };
+      const abgang = (kosten) => anlage(kosten === null ? null : -kosten);
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
       if (b.typ === 'kauf') {
         const kosten = -(b.betrag + b.gebuehr);
         p.posten.push({ stueck: b.stueck, kosten, gebuehr: -b.gebuehr });
         jahr(b).gekauft += kosten;
+        strom(-kosten);
+        anlage(kosten);
       } else if (b.typ === 'verkauf') {
         const erloes = b.betrag + b.gebuehr;
         const kosten = entnehmen(p, -b.stueck);
         jahr(b).verkauft += erloes;
+        strom(erloes);
+        abgang(kosten);
         if (kosten === null) ohneGewinn(); else { ergebnis = erloes - kosten; gewinn(ergebnis); }
       } else if (b.typ === 'ertrag') {
         const netto = b.betrag + b.gebuehr + b.steuer;
         p.ertraege += netto;
+        strom(b.betrag + b.gebuehr);
         steuerlich('ertrag', b.betrag);
         jahr(b).ertraege += netto;
       } else if (b.typ === 'erloes') {
         jahr(b).verkauft += b.betrag + b.gebuehr;
         gewinn(b.betrag + b.gebuehr);
+        strom(b.betrag + b.gebuehr);
       } else if (b.nach) {
         b.posten = [];
         entnehmen(p, -b.stueck, b.posten);
@@ -143,7 +166,9 @@ window.Depot = (function () {
         if (-b.stueck - da > NICHTS * 10) b.posten.push({ stueck: -b.stueck - da, kosten: null });
       } else if (b.von) {
         const faktor = b.stueck / -b.von.stueck;
+        zusammenlegen(papiere, p, papiere.get(`${b.accountId}|${b.von.isin}`));
         p.posten.push(...b.von.posten.map((x) => ({ ...x, stueck: x.stueck * faktor })));
+        if (b.von.posten.some((x) => x.kosten === null)) p.gruppe.luecke = true;
         if (b.von.posten.some((x) => x.kosten === null)) p.hinweise.add('Für einen Teil der umgetauschten Stücke fehlt der Kauf. Ihr Einstand fehlt hier.');
       } else if (/SPLIT/.test(b.vorgang) && bestand > NICHTS && bestand + b.stueck > NICHTS) {
         const faktor = (bestand + b.stueck) / bestand;
@@ -155,18 +180,22 @@ window.Depot = (function () {
           const quellen = [...papiere.values()].filter((q) => q !== p && q.accountId === b.accountId && q.posten.length && q.posten.every((x) => x.kosten !== null));
           p.ohneEinstand.push({ zu: kapitalId(b), date: b.date, stueck: b.stueck, quellen: quellen.map((q) => ({ isin: q.isin, name: q.name, einstand: q.posten.reduce((s, x) => s + x.kosten, 0) })), eintrag: e || null });
         }
+        const quelle = e && e.vonIsin && papiere.get(`${b.accountId}|${e.vonIsin}`);
+        if (!b.kurs && quelle) zusammenlegen(papiere, p, quelle);
+        else p.gruppe.luecke = true; // wann und für wie viel gekauft wurde, ist nicht bekannt
         if (b.kurs) p.posten.push({ stueck: b.stueck, kosten: b.stueck * b.kurs });
         else if (e) {
-          if (!abspalten(p, e.vonIsin && papiere.get(`${b.accountId}|${e.vonIsin}`), b.stueck, e.betrag)) p.hinweise.add('Der eingetragene Einstand ließ sich beim alten Wertpapier nicht abziehen. Bitte prüfe ihn unter „Einstand ändern“.');
+          if (!abspalten(p, quelle, b.stueck, e.betrag)) p.hinweise.add('Der eingetragene Einstand ließ sich beim alten Wertpapier nicht abziehen. Bitte prüfe ihn unter „Einstand ändern“.');
         } else {
           p.posten.push({ stueck: b.stueck, kosten: null });
           p.hinweise.add('Stücke wurden ohne Kauf eingebucht, z. B. durch eine Abspaltung. Ihr Einstand steht nicht in der Datei. Solange er fehlt, ist der Einstand des Wertpapiers, aus dem sie stammen, zu hoch.');
         }
       } else if (b.stueck < 0) {
         const kosten = entnehmen(p, -b.stueck);
+        abgang(kosten);
         // Der Erlös steht in einer eigenen Buchung.
         if (/MATURITY|LIQUIDATION|REDEMPTION/.test(b.vorgang)) { if (kosten === null) ohneGewinn(); else gewinn(-kosten); }
-        else p.ausgebucht.push({ zu: `${kapitalId(b)}|${b.stueck}`, date: b.date, stueck: -b.stueck });
+        else { p.gruppe.verloren += kosten || 0; p.ausgebucht.push({ zu: `${kapitalId(b)}|${b.stueck}`, date: b.date, stueck: -b.stueck }); }
       }
       p.buchungen.push({ ...b, ergebnis });
       if (!verlauf.has(b.accountId)) verlauf.set(b.accountId, []);
@@ -180,6 +209,7 @@ window.Depot = (function () {
       const bezahlt = mitKosten.reduce((s, x) => s + x.stueck, 0);
       return { ...p, stueck, einstand, gebuehren: mitKosten.reduce((s, x) => s + (x.gebuehr || 0), 0), schnitt: bezahlt > NICHTS ? einstand / bezahlt : null, hinweise: [...p.hinweise], buchungen: p.buchungen.reverse() };
     });
+    for (const p of alle) p.gruppe.papiere.push(p);
     return {
       verlauf,
       fuerSteuer,
@@ -243,6 +273,52 @@ window.Depot = (function () {
     return { ...k, wert, gewinn: p.posten.some((x) => x.kosten === null) ? null : wert - p.einstand };
   }
 
+  const JAHR = 365; // wie XINTZINSFUSS in Excel
+  const jahreBis = (tag, ende) => (Date.parse(ende) - Date.parse(tag)) / 86400000 / JAHR;
+
+  // Interner Zinsfuß: der Jahreszins, mit dem alle Zahlungen zusammen null ergeben. Gibt es mehrere, der nächste an 0 %.
+  function zinsfuss(stroeme) {
+    const ende = stroeme.reduce((a, s) => (s.tag > a ? s.tag : a), '');
+    const liste = stroeme.map((s) => [s.betrag, jahreBis(s.tag, ende)]);
+    const summe = (l) => liste.reduce((x, [betrag, t]) => x + betrag * Math.exp(l * t), 0); // l: Logarithmus von 1 + Zins
+    const SCHRITT = 0.05;
+    for (let i = 0; i < 100; i++) {
+      for (const von of [i * SCHRITT, -(i + 1) * SCHRITT]) {
+        let [a, b] = [von, von + SCHRITT];
+        const unten = summe(a);
+        if (unten * summe(b) > 0) continue;
+        for (let n = 0; n < 40; n++) { const m = (a + b) / 2; if (unten * summe(m) > 0) a = m; else b = m; }
+        return Math.exp((a + b) / 2) - 1;
+      }
+    }
+    return null;
+  }
+
+  // Rendite pro Jahr über alles, was in diesen Wertpapieren passiert ist: Käufe, Verkäufe, Dividenden und heutiger Wert.
+  // Ergebnis: { zins, grund, dauer, ohne }. dauer: wie viele Jahre ein angelegter Euro im Schnitt drin war oder ist.
+  // Unter einem Jahr gibt es keinen Zins, hochgerechnet wäre er irreführend. ohne: was sich nicht einrechnen ließ
+  // grund, falls zins null: kurs | kauf (Käufe oder Kaufdatum fehlen) | ausgebucht | kurz
+  function rendite(papiere, kurse) {
+    const stroeme = [], ohne = [], gruende = [];
+    let angelegt = 0, mal = 0;
+    for (const g of new Set(papiere.map((p) => p.gruppe))) {
+      const da = g.papiere.filter((p) => p.stueck > NICHTS).map((p) => [p, bewerten(p, kurse)]);
+      const gekauft = g.anlage.reduce((s, x) => s + Math.max(0, x.betrag), 0);
+      const grund = g.luecke || !gekauft ? 'kauf' : g.verloren > gekauft * 0.01 ? 'ausgebucht' : da.some(([, w]) => !w) ? 'kurs' : '';
+      if (grund) { gruende.push(grund); ohne.push(...g.papiere); continue; }
+      const letzter = [...g.stroeme, ...g.anlage].reduce((a, s) => (s.tag > a ? s.tag : a), '');
+      // Gekauft nach dem letzten Kurs: Der Wert gilt dann ab dem Kauf.
+      const ende = da.reduce((a, [, w]) => (w.datum > a ? w.datum : a), letzter);
+      stroeme.push(...g.stroeme, ...da.map(([, w]) => ({ tag: w.datum > letzter ? w.datum : letzter, betrag: w.wert })));
+      angelegt += gekauft;
+      mal += g.anlage.reduce((s, x) => s + x.betrag * jahreBis(x.tag, ende), 0);
+    }
+    if (!angelegt) return { zins: null, grund: gruende[0] || 'kauf', dauer: 0, ohne };
+    const dauer = mal / angelegt;
+    const zins = dauer < 1 ? null : zinsfuss(stroeme);
+    return { zins, grund: dauer < 1 ? 'kurz' : zins === null ? 'kauf' : '', dauer, ohne };
+  }
+
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die
   // Käufe einzeln dastehen, zählt dieses Geld sonst doppelt. Zusammen gehören gleicher Betrag und fast gleicher Tag.
   function doppelt(umsaetze, kontoId) {
@@ -269,5 +345,5 @@ window.Depot = (function () {
     return treffer;
   }
 
-  return { rechnen, einstandAm, verkauf, fuerFreibetrag, kursId, bewerten, doppelt };
+  return { rechnen, einstandAm, verkauf, fuerFreibetrag, kursId, bewerten, rendite, doppelt };
 })();

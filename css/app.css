@@ -478,6 +478,13 @@ button.bilanz-zeile { cursor: pointer; }
 .monats-tabelle .mt-titel > th { width: auto; max-width: none; padding: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .mt-titel span { position: sticky; left: 8px; }
 .monats-tabelle td.v-teil { opacity: .55; }
+/* Die ganze Zelle ist antippbar, nicht nur die Zahl. */
+.monats-tabelle td { position: relative; }
+.monats-tabelle tr > * a { color: inherit; text-decoration: none; }
+.monats-tabelle a::after { content: ""; position: absolute; inset: 0; }
+.monats-tabelle a:hover::after, .monats-tabelle a:active::after { background: var(--accent); opacity: .12; }
+.monats-tabelle a:focus-visible { outline: none; }
+.monats-tabelle a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mt-balken { display: flex; align-items: flex-end; width: 22px; height: 18px; margin: 3px auto 0; border-bottom: 1px solid var(--line); }
 .mt-balken > span { flex: 1; border-radius: 3px 3px 0 0; background: var(--v-fix); }
 .monats-tabelle tbody:last-child > tr:last-child > * { border-bottom: 0; }

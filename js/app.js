@@ -90,8 +90,9 @@
   let nachHaendler = false; // Auswertung: Liste nach Händler statt Kategorie, bleibt beim Seitenwechsel stehen
   let verlaufMonat = ''; // im Diagramm angetippter Monat, bleibt beim Seitenwechsel stehen, damit man nach dem Nachsehen weitermachen kann
   let zeileOffen = null; // in der Auswertung aufgeklappte Kategorie oder Händler (Schlüssel), beim Seitenwechsel weg
-  // Beim Wechsel zu „Umsätze“ aufgeklappte Zeile: { k, oben: Abstand zum Bildschirmrand, alle: ganze Liste gezeigt }.
-  // Bei der Rückkehr steht sie wieder offen an derselben Stelle, für den nächsten Monat.
+  // Beim Wechsel zu „Umsätze“ aufgeklappte Zeile oder „Tabelle nach Monaten“: { k, oben: Abstand zum Bildschirmrand,
+  // alle: ganze Liste gezeigt, tabelle: Tabelle offen, links: wie weit sie seitwärts gescrollt war }.
+  // Bei der Rückkehr steht alles wieder offen an derselben Stelle, für den nächsten Monat.
   let rueckZeile = null;
   let alleZeilen = false; // lange Händlerliste ganz zeigen
   let tabelleOffen = false; // „Tabelle nach Monaten“ aufgeklappt
@@ -167,6 +168,7 @@
     ausgaben: ['Ausgaben', (t) => K.istAusgabe(t)],
     fix: ['Fixe Ausgaben', (t) => K.istAusgabe(t) && !!t.turnus],
     flexibel: ['Flexible Ausgaben', (t) => K.istAusgabe(t) && !t.turnus],
+    saldo: ['Ohne Umbuchungen', (t) => K.zaehlt(t)], // Einnahmen und Ausgaben, ergeben zusammen den Saldo
     umbuchung: ['Umbuchungen', (t) => !K.zaehlt(t)]
   };
   const zeitText = (z) => (z.length === 4 ? z : monthLabel(z));
@@ -1007,15 +1009,17 @@
           ${z.schnitt === null ? '' : `<span class="tx-sub"><span>Ø ${money0(z.schnitt)} / Monat</span>${z.vorher === null ? '' : veraenderung(z.schnitt, z.vorher)}</span>`}
         </button>${offen ? details(z) : ''}</li>`;
     };
+    // Umsätze einer Zeile in einem Monat oder von m bis zu einem späteren
+    const zeilenLink = (k, m, bis) => umsatzLink(m, a.konto, 'ausgaben', ...(nachHaendler ? ['', k] : [k, '']), bis);
     // Ein Monat mit Umsätzen führt zu genau diesen unter „Umsätze“.
     const monatZeile = (z, m, betrag, max) => {
       const luecke = a.stand.luecke(m);
       const inhalt = `<span>${esc(monthLabel(m))}</span><span class="rang-balken"><span data-stil="width:${((Math.max(0, betrag) / max) * 100).toFixed(2)}%"></span></span><span class="num">${luecke === 'keine Daten' ? '–' : money0(betrag)}</span>`;
-      const ziel = z.txs.some((t) => monthKey(t.date) === m) && umsatzLink(m, a.konto, 'ausgaben', ...(nachHaendler ? ['', z.k] : [z.k]));
+      const ziel = z.txs.some((t) => monthKey(t.date) === m) && zeilenLink(z.k, m);
       return `<li class="${luecke ? 'v-teil' : ''}">${ziel ? `<a href="${ziel}">${inhalt}<span class="rang-pfeil" aria-hidden="true">›</span></a>` : `<div>${inhalt}</div>`}</li>`;
     };
     // Darüber: alle Umsätze des gezeigten Zeitraums auf einmal
-    const gesamtZeile = (z) => `<li class="rang-gesamt"><a href="${umsatzLink(a.monate[0], a.konto, 'ausgaben', ...(nachHaendler ? ['', z.k] : [z.k, '']), a.monate[a.monate.length - 1])}"><span>Gesamt</span><span>${z.txs.length} ${z.txs.length === 1 ? 'Umsatz' : 'Umsätze'}</span><span class="num">${money0(z.summe)}</span><span class="rang-pfeil" aria-hidden="true">›</span></a></li>`;
+    const gesamtZeile = (z) => `<li class="rang-gesamt"><a href="${zeilenLink(z.k, a.monate[0], a.monate[a.monate.length - 1])}"><span>Gesamt</span><span>${z.txs.length} ${z.txs.length === 1 ? 'Umsatz' : 'Umsätze'}</span><span class="num">${money0(z.summe)}</span><span class="rang-pfeil" aria-hidden="true">›</span></a></li>`;
     const details = (z) => {
       const max = Math.max(1, ...z.jeMonat);
       return `<div class="rang-details">
@@ -1031,7 +1035,7 @@
       <p class="muted small">${a.vorher.length ? `Veränderung: Ø ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
       ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}`, { karte: 'ausgaben', klasse: 'ausw-ausgaben', wert: money0(zeilen.reduce((s, z) => s + z.summe, 0)) })}</div>
-      ${auswKachel('tabelle', 4, 'Tabelle nach Monaten', tabelleOffen ? tabelle(a, zeilen) : '', { attrs: `id="tabelle" ${tabelleOffen ? 'open' : ''}` })}
+      ${auswKachel('tabelle', 4, 'Tabelle nach Monaten', tabelleOffen ? tabelle(a, zeilen, zeilenLink) : '', { attrs: `id="tabelle" ${tabelleOffen ? 'open' : ''}` })}
       ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
       <p class="muted small">Umbuchungen zwischen den Konten zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
   }
@@ -1039,26 +1043,30 @@
   // Entsteht erst beim Aufklappen (siehe 'toggle'), bei hunderten Händlern dauert sie sonst jedes Mal mit.
   // Ganze Euro ohne €, damit sechs Monate auf das Handy passen. Der genaue Betrag steht im title.
   // Die Balken einer Zeile messen sich am höchsten Monat derselben Zeile, sonst sähe man bei kleinen Posten nichts.
-  function tabelle(a, zeilen) {
+  // Jede Zahl führt zu den Umsätzen, aus denen sie besteht.
+  function tabelle(a, zeilen, zeilenLink) {
     const werte = a.monate.map((m) => a.werte(m));
     const luecken = a.monate.map((m) => a.stand.luecke(m));
     const monate = a.monate.map(monthLabel);
     const text = (v) => (Math.round(v) ? zahl0.format(Math.round(v)).replace('-', '−') : v ? '0' : '–');
-    const reihe = (name, zahlen, { klasse = '', farbe = () => '', balken = false } = {}) => {
+    const reihe = (name, zahlen, link, { klasse = '', farbe = () => '', balken = false } = {}) => {
       const gesamt = Math.round(zahlen.reduce((x, y) => x + y, 0) * 100) / 100;
       const max = Math.max(1, ...zahlen);
-      const zelle = (v, i) => `<td class="${farbe(v)} ${luecken[i] ? 'v-teil' : ''}"${v ? ` title="${esc(`${name}, ${monate[i]}: ${money(v)}`)}"` : ''}>${text(v)}${balken ? `<span class="mt-balken" aria-hidden="true">${v > 0 ? `<span data-stil="height:${((v / max) * 100).toFixed(1)}%"></span>` : ''}</span>` : ''}</td>`;
-      return `<tr class="${klasse}"><th scope="row">${esc(name)}<span class="mt-schmal ${farbe(gesamt)}">${money0(gesamt)}</span></th>${zahlen.map(zelle).join('')}<td class="mt-breit ${farbe(gesamt)}" title="${money(gesamt)}">${text(gesamt)}</td></tr>`;
+      const ziel = (v, zeit, inhalt, m, bis) => (v ? `<a href="${link(m, bis)}" aria-label="${esc(`${name}, ${zeit}: ${money(v)}, Umsätze zeigen`)}">${inhalt}</a>` : inhalt);
+      const summe = (inhalt) => ziel(gesamt, spanne(a.monate), inhalt, a.monate[0], a.monate[a.monate.length - 1]);
+      const zelle = (v, i) => `<td class="${farbe(v)} ${luecken[i] ? 'v-teil' : ''}"${v ? ` title="${esc(`${name}, ${monate[i]}: ${money(v)}`)}"` : ''}>${ziel(v, monate[i], text(v), a.monate[i])}${balken ? `<span class="mt-balken" aria-hidden="true">${v > 0 ? `<span data-stil="height:${((v / max) * 100).toFixed(1)}%"></span>` : ''}</span>` : ''}</td>`;
+      return `<tr class="${klasse}"><th scope="row">${esc(name)}<span class="mt-schmal ${farbe(gesamt)}">${summe(money0(gesamt))}</span></th>${zahlen.map(zelle).join('')}<td class="mt-breit ${farbe(gesamt)}" title="${money(gesamt)}">${summe(text(gesamt))}</td></tr>`;
     };
     // Die Jahreszahl steht nur, wo ein Jahr anfängt.
     const kopf = (m, i) => `<th scope="col">${esc(monatKurz(m))}<span>${!i || m.endsWith('-01') ? m.slice(0, 4) : ''}</span>${luecken[i] ? `<span>${esc(luecken[i])}</span>` : ''}</th>`;
-    const summen = [['Einnahmen', 'ein'], ['Ausgaben', 'aus'], ['davon fix', 'fix'], ['davon flexibel', 'flexibel'], ['Saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um']] : [])];
-    return `<div class="table-wrap">
+    const summen = [['Einnahmen', 'ein', 'einnahmen'], ['Ausgaben', 'aus', 'ausgaben'], ['davon fix', 'fix', 'fix'], ['davon flexibel', 'flexibel', 'flexibel'], ['Saldo', 'saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um', 'umbuchung']] : [])];
+    return `<p class="muted small">Zahl antippen zeigt die Umsätze.</p>
+      <div class="table-wrap">
         <table class="monats-tabelle">
           <thead><tr><th scope="col">in €<span class="mt-schmal">mit Summe</span></th>${a.monate.map(kopf).join('')}<th scope="col" class="mt-breit">Summe</th></tr></thead>
-          <tbody class="mt-summen">${summen.map(([name, k]) => reihe(name, werte.map((w) => w[k]), { klasse: `mt-${k}`, farbe: (v) => (k === 'fix' || k === 'flexibel' ? '' : wertFarbe(k, v)) })).join('')}</tbody>
+          <tbody class="mt-summen">${summen.map(([name, k, art]) => reihe(name, werte.map((w) => w[k]), (m, bis) => umsatzLink(m, a.konto, art, '', '', bis), { klasse: `mt-${k}`, farbe: (v) => (k === 'fix' || k === 'flexibel' ? '' : wertFarbe(k, v)) })).join('')}</tbody>
           ${zeilen.length ? `<tbody><tr class="mt-titel"><th scope="rowgroup" colspan="${a.monate.length + 2}"><span>Ausgaben nach ${nachHaendler ? 'Händler / Beschreibung' : 'Kategorie'}</span></th></tr>
-          ${zeilen.map((z) => reihe(z.name, z.jeMonat, { balken: true })).join('')}</tbody>` : ''}
+          ${zeilen.map((z) => reihe(z.name, z.jeMonat, (m, bis) => zeilenLink(z.k, m, bis), { balken: true })).join('')}</tbody>` : ''}
         </table>
       </div>
       ${zeilen.length ? '<p class="muted small">Die Balken vergleichen die Monate innerhalb einer Zeile, der höchste Monat ist voll.</p>' : ''}`;
@@ -2148,9 +2156,10 @@
   }
 
   window.addEventListener('hashchange', () => {
-    const reihe = () => (zeileOffen === null ? null : $view.querySelector(`[data-zeile="${CSS.escape(zeileOffen)}"]`));
+    const reihe = () => (tabelleOffen ? $view.querySelector('#tabelle') : zeileOffen === null ? null : $view.querySelector(`[data-zeile="${CSS.escape(zeileOffen)}"]`));
+    const seitwaerts = () => $view.querySelector('#tabelle .table-wrap') || {};
     const vorher = reihe();
-    const zeile = vorher && { k: zeileOffen, oben: vorher.getBoundingClientRect().top, alle: alleZeilen };
+    const zeile = vorher && { k: zeileOffen, oben: vorher.getBoundingClientRect().top, alle: alleZeilen, tabelle: tabelleOffen, links: seitwaerts().scrollLeft };
     zuruecksetzen();
     // Links aus der Auswertung: #/dashboard?m=2026-11, mit &a=… samt Kachel
     const [, m, art] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|ausgaben|fix|flexibel))?$/) || [];
@@ -2172,7 +2181,7 @@
     if (seite === '#/depot' && konto) depot.waehlen(konto);
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;
-    if (rueck) { zeileOffen = rueck.k; alleZeilen = rueck.alle; }
+    if (rueck) { zeileOffen = rueck.k; alleZeilen = rueck.alle; tabelleOffen = rueck.tabelle; }
     if (seite !== '#/transactions') rueckZeile = null;
     $view.style.minHeight = '';
     render();
@@ -2184,12 +2193,13 @@
     if (ziel) window.scrollTo(0, ziel.getBoundingClientRect().top - 80);
     const nachher = rueck && reihe();
     if (nachher) window.scrollTo(0, nachher.getBoundingClientRect().top - rueck.oben);
+    if (nachher && rueck.tabelle) seitwaerts().scrollLeft = rueck.links;
     history.scrollRestoration = 'auto'; // gilt je Eintrag im Verlauf, der neue übernimmt sonst 'manual'
   });
   // Mit der Zurück-Taste stellt der Browser die Seite selbst ein, rechnet dabei aber mit der Höhe der Umsatzliste und
-  // landet zu weit oben. Bei aufgeklappter Zeile macht das deshalb die App (siehe rueckZeile).
+  // landet zu weit oben. Bei aufgeklappter Zeile oder Tabelle macht das deshalb die App (siehe rueckZeile).
   document.addEventListener('click', (e) => {
-    if (zeileOffen !== null && e.target.closest('a[href^="#/transactions"]')) history.scrollRestoration = 'manual';
+    if ((zeileOffen !== null || tabelleOffen) && e.target.closest('a[href^="#/transactions"]')) history.scrollRestoration = 'manual';
   });
   start();
 

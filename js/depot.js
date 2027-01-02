@@ -132,7 +132,7 @@ window.Depot = (function () {
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
       const kostenJetzt = () => [...papiere.values()].reduce((s, q) => s + (q.accountId === b.accountId ? q.posten.reduce((t, x) => t + (x.kosten || 0), 0) : 0), 0);
       const vorher = kostenJetzt();
-      const strom = (betrag) => p.gruppe.stroeme.push({ tag: b.date, betrag });
+      const strom = (betrag) => p.gruppe.stroeme.push({ tag: b.date, betrag, ertrag: b.typ === 'ertrag' });
       const anlage = (kosten) => { if (kosten === null) p.gruppe.luecke = true; else p.gruppe.anlage.push({ tag: b.date, betrag: kosten }); };
       const abgang = (kosten) => anlage(kosten === null ? null : -kosten);
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
@@ -295,7 +295,8 @@ window.Depot = (function () {
   }
 
   // Rendite pro Jahr über alles, was in diesen Wertpapieren passiert ist: Käufe, Verkäufe, Dividenden und heutiger Wert.
-  // Ergebnis: { zins, grund, dauer, ohne }. dauer: wie viele Jahre ein angelegter Euro im Schnitt drin war oder ist.
+  // Ergebnis: { zins, mitErtrag, grund, dauer, ohne }. zins: ohne Dividenden, wie der Gewinn gegenüber dem Einstand.
+  // mitErtrag: mit Dividenden, null, wenn es keine gab. dauer: wie viele Jahre ein angelegter Euro im Schnitt drin war oder ist.
   // Unter einem Jahr gibt es keinen Zins, hochgerechnet wäre er irreführend. ohne: was sich nicht einrechnen ließ
   // grund, falls zins null: kurs | kauf (Käufe oder Kaufdatum fehlen) | ausgebucht | kurz
   function rendite(papiere, kurse) {
@@ -313,10 +314,11 @@ window.Depot = (function () {
       angelegt += gekauft;
       mal += g.anlage.reduce((s, x) => s + x.betrag * jahreBis(x.tag, ende), 0);
     }
-    if (!angelegt) return { zins: null, grund: gruende[0] || 'kauf', dauer: 0, ohne };
+    if (!angelegt) return { zins: null, mitErtrag: null, grund: gruende[0] || 'kauf', dauer: 0, ohne };
     const dauer = mal / angelegt;
-    const zins = dauer < 1 ? null : zinsfuss(stroeme);
-    return { zins, grund: dauer < 1 ? 'kurz' : zins === null ? 'kauf' : '', dauer, ohne };
+    const zins = dauer < 1 ? null : zinsfuss(stroeme.filter((s) => !s.ertrag));
+    const mitErtrag = zins !== null && stroeme.some((s) => s.ertrag) ? zinsfuss(stroeme) : null;
+    return { zins, mitErtrag, grund: dauer < 1 ? 'kurz' : zins === null ? 'kauf' : '', dauer, ohne };
   }
 
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die

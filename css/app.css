@@ -247,6 +247,7 @@ label > input, label > select, label > textarea { margin-top: 4px; color: var(--
 
 .bilanz { --fix: var(--neg); --flexibel: color-mix(in srgb, var(--neg) 42%, var(--surface)); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .wisch-feld { touch-action: pan-y pinch-zoom; } /* waagerecht wischen wechselt den Monat oder Zeitraum */
+.bilanz-einnahmen { --fix: var(--pos); --flexibel: color-mix(in srgb, var(--pos) 42%, var(--surface)); }
 .bilanz-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; }
 button.bilanz-zeile { cursor: pointer; }
 .bilanz-wert { font-size: 20px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -259,12 +260,14 @@ button.bilanz-zeile { cursor: pointer; }
 .anteil > span { flex-basis: 0; border-radius: 4px; transition: opacity .15s; }
 .anteil-fix { background: var(--fix); }
 .anteil-flexibel { background: var(--flexibel); }
-[data-aktiv=fix] .anteil > .anteil-flexibel, [data-aktiv=flexibel] .anteil > .anteil-fix { opacity: .25; }
+[data-aktiv=fix] .bilanz-ausgaben .anteil > .anteil-flexibel, [data-aktiv=flexibel] .bilanz-ausgaben .anteil > .anteil-fix,
+[data-aktiv=einfix] .bilanz-einnahmen .anteil > .anteil-flexibel, [data-aktiv=einflexibel] .bilanz-einnahmen .anteil > .anteil-fix { opacity: .25; }
 .teile { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .teil { min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .teil > span { display: block; }
 .teil .teil-name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .teil .teil-name, .teil-wert { color: var(--neg); }
+.bilanz-einnahmen .teil-name, .bilanz-einnahmen .teil-wert { color: var(--pos); }
 .bilanz-ausgaben .active { background: color-mix(in srgb, var(--neg) 14%, var(--surface)); }
 .teil-punkt { flex: none; width: 9px; height: 9px; border-radius: 3px; }
 .teil-prozent { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -389,7 +392,7 @@ button.bilanz-zeile { cursor: pointer; }
 /* Einnahmen grün, Ausgaben rot: das Grün ist bewusst heller als das Rot, damit beides auch bei Rot-Grün-Schwäche unterscheidbar bleibt */
 .view { --vb-grund: #d9962b; --v-ein: #3aa564; --v-fix: #b4372f; --v-flexibel: color-mix(in srgb, var(--v-fix) 38%, var(--surface)); }
 @media (prefers-color-scheme: dark) { .view { --vb-grund: #e8b04f; --v-ein: #4ab571; --v-fix: #cf4a42; } }
-.v-ein { background: var(--v-ein); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); }
+.v-ein { background: var(--v-ein); } .v-ein-flexibel { background: color-mix(in srgb, var(--v-ein) 42%, var(--surface)); } .v-fix { background: var(--v-fix); } .v-flexibel { background: var(--v-flexibel); }
 .verlauf { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .verlauf h2 { margin: 0 0 6px; }
 .verlauf p { margin: 6px 0 0; }
@@ -430,7 +433,7 @@ button.bilanz-zeile { cursor: pointer; }
 .zeitraum-werte { width: 100%; border-collapse: collapse; }
 .zeitraum-werte th, .zeitraum-werte td { padding: 3px 0 3px 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .zeitraum-werte thead th { padding-top: 0; vertical-align: top; font-size: 14px; }
-.zeitraum-werte thead span { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.zeitraum-werte thead span { display: block; white-space: normal; /* „Aug. 2026–Jan. 2027“ bricht am Handy um */ font-size: 12px; font-weight: 400; color: var(--muted); }
 .zeitraum-werte tbody th { padding-left: 0; text-align: left; font-weight: 400; }
 .zeitraum-werte tbody td { font-weight: 700; }
 .zeitraum-werte .davon th { padding-left: 14px; color: var(--muted); }
@@ -474,7 +477,7 @@ button.bilanz-zeile { cursor: pointer; }
 .monats-tabelle thead tr > *, .monats-tabelle thead tr > :first-child { background: var(--accent); color: var(--surface); border-bottom: 0; font-weight: 700; vertical-align: top; white-space: normal; }
 .monats-tabelle thead span, .monats-tabelle thead .mt-schmal { display: block; color: inherit; font-size: 10px; font-weight: 400; line-height: 1.2; }
 .mt-ein > *, .mt-aus > *, .mt-saldo > * { font-weight: 600; }
-.monats-tabelle .mt-fix > *, .monats-tabelle .mt-flexibel > *, .monats-tabelle .mt-um > * { color: var(--muted); font-weight: 400; }
+.monats-tabelle .mt-davon > *, .monats-tabelle .mt-um > * { color: var(--muted); font-weight: 400; }
 .monats-tabelle .mt-titel > th { width: auto; max-width: none; padding: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .mt-titel span { position: sticky; left: 8px; }
 .monats-tabelle td.v-teil { opacity: .55; }

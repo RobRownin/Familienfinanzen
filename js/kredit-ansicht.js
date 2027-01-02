@@ -1,7 +1,7 @@
 // Auswertung „Kredit“: Ansicht und Formulare zu kredit.js.
 // h: Helfer aus app.js (esc, money, dialog, tun, …)
 window.KreditAnsicht = function (h) {
-  const { S, esc, money, money0, dateDE, monthLabel, dialog, tun, toast } = h;
+  const { S, esc, money, money0, dateDE, monthLabel, dialog, tun, toast, kachel } = h;
   const R = window.Kredit;
   const Z = window.Zeitraum;
   const zahl = (t) => window.Verbrauch.zahl(t, true); // „250.000“ sind Euro, kein Komma
@@ -39,7 +39,7 @@ window.KreditAnsicht = function (h) {
     const p = R.plan(k);
     return `${alle.length > 1 ? wahl(alle, k) : ''}
       ${heuteKarte(k, p)}
-      <section class="verlauf kr-karte" id="kr-verlauf" aria-label="Restschuld im Verlauf">${verlauf(k, p)}</section>
+      ${kachel('kr-verlauf', 1, 'Restschuld im Verlauf', verlauf(k, p), { klasse: 'verlauf', innen: 'id="kr-verlauf"' })}
       ${probeKarte(k)}
       ${sonderKarte(k, p)}
       ${plan(p)}
@@ -51,8 +51,8 @@ window.KreditAnsicht = function (h) {
   function wahl(alle, k) {
     const heute = Z.heute();
     const reste = alle.map((x) => R.rest(x, R.plan(x), heute));
-    return `<ul class="tx-list kr-karte">${alle.map((x, i) => `<li><button class="tx tx-btn vb-zeile" type="button" data-kr="waehlen" data-id="${esc(x.id)}" aria-pressed="${x === k}"><span class="tx-main"><span class="tx-merchant">${esc(x.name)}</span><span class="tx-amount">${money0(reste[i])}</span></span></button></li>`).join('')}
-        <li class="tx tx-main vb-summe"><span>Zusammen offen</span><span>${money0(reste.reduce((a, b) => a + b, 0))}</span></li></ul>`;
+    return kachel('kr-alle', 3, 'Alle Kredite', `<ul class="tx-list">${alle.map((x, i) => `<li><button class="tx tx-btn vb-zeile" type="button" data-kr="waehlen" data-id="${esc(x.id)}" aria-pressed="${x === k}"><span class="tx-main"><span class="tx-merchant">${esc(x.name)}</span><span class="tx-amount">${money0(reste[i])}</span></span></button></li>`).join('')}
+        <li class="tx tx-main vb-summe"><span>Zusammen offen</span><span>${money0(reste.reduce((a, b) => a + b, 0))}</span></li></ul>`, { wert: money0(reste.reduce((a, b) => a + b, 0)) });
   }
 
   function heuteKarte(k, p) {
@@ -62,9 +62,8 @@ window.KreditAnsicht = function (h) {
     const weg = Math.max(0, k.summe - rest);
     const anteil = Math.round((weg / k.summe) * 100);
     const naechste = rest > 0 && p.zeilen.find((z) => z.art === 'rate' && z.datum > heute);
-    return `<section class="verlauf kr-karte">
-        <div class="tx-main"><h2>${esc(k.name)}</h2><button class="link link-edit" type="button" data-kr="bearbeiten">Bearbeiten</button></div>
-        <p class="muted small">Heute noch offen</p>
+    return kachel('kr-heute', '', esc(k.name), `
+        <div class="tx-main"><span class="muted small">Heute noch offen</span><button class="link link-edit" type="button" data-kr="bearbeiten">Bearbeiten</button></div>
         <p class="kr-gross">${money(rest)}</p>
         <div class="kr-balken" role="img" aria-label="${anteil} % getilgt"><span data-stil="width:${Math.min(100, (weg / k.summe) * 100).toFixed(2)}%"></span></div>
         <p class="muted small">${money0(weg)} von ${money0(k.summe)} getilgt (${anteil} %)</p>
@@ -76,8 +75,7 @@ window.KreditAnsicht = function (h) {
           ${zeile('Schuldenfrei', p.ende ? esc(monatName(p.ende)) : 'nie')}
         </tbody></table>
         ${p.ende ? '' : '<p class="hint-warn">Die Rate deckt nicht einmal die Zinsen. Bitte prüfe Zinssatz und Rate.</p>'}
-        ${k.bindung && (!p.ende || p.ende > k.bindung) ? `<p class="muted small">Nach der Zinsbindung (${esc(monatName(k.bindung))}) ist der Zins offen. Die App rechnet mit ${prozent(k.zins)} weiter.</p>` : ''}
-      </section>`;
+        ${k.bindung && (!p.ende || p.ende > k.bindung) ? `<p class="muted small">Nach der Zinsbindung (${esc(monatName(k.bindung))}) ist der Zins offen. Die App rechnet mit ${prozent(k.zins)} weiter.</p>` : ''}`, { klasse: 'verlauf kr-karte', wert: money0(rest) });
   }
 
   // ---------- Verlauf mit Regler ----------
@@ -106,7 +104,7 @@ window.KreditAnsicht = function (h) {
     const marken = [...(bindung > 0 && bindung <= n ? [[bindung, 'Zinsbindung endet', '']] : []), ...rente.map((r) => [R.monate(k.auszahlung, r.ab), `Rente ${r.p.name}`, 'kr-rente'])];
     bild = { k, p, s, n, max };
     const z = stelle();
-    return `<div class="verlauf-titel"><h2>Restschuld im Verlauf</h2>${s ? '<div class="v-legende"><span><span class="kr-strich"></span>Plan</span><span><span class="kr-strich kr-probe"></span>Durchgespielt</span></div>' : ''}</div>
+    return `${s ? '<div class="v-legende"><span><span class="kr-strich"></span>Plan</span><span><span class="kr-strich kr-probe"></span>Durchgespielt</span></div>' : ''}
         <div class="kr-diagramm" aria-hidden="true">
           <div class="v-achse kr-hoch">${skala.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w)}%"><span>${money0(w)}</span></div>`).join('')}</div>
           <div class="v-kurve kr-hoch">
@@ -161,11 +159,10 @@ window.KreditAnsicht = function (h) {
     });
   }
   const feld = (name, text, mehr = '') => `<label>${text}<input id="kr-${name}" data-probe="${name}" inputmode="decimal" autocomplete="off" value="${esc(probe[name])}" ${mehr}></label>`;
-  const probeKarte = (k) => `<section class="card vb-details" id="kr-probe"><div class="tx-main"><h2>Durchspielen</h2><button class="link link-edit" type="button" data-kr="leeren">Leeren</button></div>
-        <p class="muted small">Was wäre, wenn? Hier wird nichts gespeichert.</p>
+  const probeKarte = (k) => kachel('kr-probe', 4, 'Durchspielen', `<div class="tx-main"><span class="muted small">Was wäre, wenn? Hier wird nichts gespeichert.</span><button class="link link-edit" type="button" data-kr="leeren">Leeren</button></div>
         <div class="vb-paar">${feld('betrag', 'Einmalig sondertilgen (€)', 'placeholder="z. B. 10.000"')}<label>am<input type="date" id="kr-datum" data-probe="datum" value="${esc(probe.datum)}" min="${k.auszahlung}"></label></div>
         <div class="vb-paar">${feld('jedes', 'Dazu jedes Jahr (€)', 'placeholder="z. B. 2.000"')}${feld('rate', 'Neue Monatsrate (€)', `placeholder="jetzt ${esc(fuerFeld(k.rate))}"`)}</div>
-        <div id="kr-ergebnis" role="status">${ergebnis(k)}</div></section>`;
+        <div id="kr-ergebnis" role="status">${ergebnis(k)}</div>`, { klasse: 'vb-details' });
 
   function ergebnis(k) {
     const falsch = ['betrag', 'jedes', 'rate'].some((f) => probe[f].trim() && Number.isNaN(zahl(probe[f])));
@@ -197,30 +194,27 @@ window.KreditAnsicht = function (h) {
     // Mit Bankständen lässt sich nicht sagen, wie es ohne Sondertilgung gelaufen wäre.
     const ohne = liste.length && !(k.staende || []).length ? R.plan({ ...k, sonder: [] }) : null;
     const spart = ohne && ohne.ende && p.ende ? R.summe(ohne.zeilen, 'zins') - R.summe(p.zeilen, 'zins') : 0;
-    return `<section class="card vb-details"><h2>Sondertilgungen</h2>
-        ${liste.length ? `<ul class="rule-list">${liste.map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${money(s.betrag)}</b>${s.datum > Z.heute() ? ' <span class="chip">geplant</span>' : ''}</span><button class="link link-edit" type="button" data-kr="sonder" data-sid="${esc(s.id)}" aria-label="Sondertilgung vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch keine eingetragen.</p>'}
+    return kachel('kr-sonder', 7, 'Sondertilgungen', `${liste.length ? `<ul class="rule-list">${liste.map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${money(s.betrag)}</b>${s.datum > Z.heute() ? ' <span class="chip">geplant</span>' : ''}</span><button class="link link-edit" type="button" data-kr="sonder" data-sid="${esc(s.id)}" aria-label="Sondertilgung vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch keine eingetragen.</p>'}
         ${spart > 0 ? `<p class="kr-fazit">Zusammen <b class="pos">${money0(spart)} weniger Zinsen</b>${R.monate(p.ende, ohne.ende) ? `, ${dauer(R.monate(p.ende, ohne.ende))} früher schuldenfrei` : ''}</p>` : ''}
-        <button class="btn" type="button" data-kr="sonder">+ Sondertilgung</button></section>`;
+        <button class="btn" type="button" data-kr="sonder">+ Sondertilgung</button>`, { klasse: 'vb-details' });
   }
 
   function standKarte(k, p) {
     const liste = [...(k.staende || [])].sort((a, b) => (a.datum < b.datum ? 1 : -1));
     const abweichung = (s) => { const z = p.zeilen.find((x) => x.art === 'stand' && x.datum === s.datum); return z ? (Math.abs(z.abweichung) < 0.005 ? 'stimmt genau' : `${money(Math.abs(z.abweichung))} ${z.abweichung > 0 ? 'mehr' : 'weniger'} als gerechnet`) : ''; };
-    return `<details class="filter kr-karte" data-kr-offen="stand" ${offen.has('stand') ? 'open' : ''}><summary>Mit der Bank abgleichen${liste.length ? ` (${liste.length})` : ''}</summary><div class="vb-innen">
-        <p class="muted small">Trage die Restschuld vom Jahreskontoauszug ein. Ab diesem Tag rechnet die App genau damit weiter.</p>
+    return kachel('kr-stand', 5, `Mit der Bank abgleichen${liste.length ? ` (${liste.length})` : ''}`, `<p class="muted small">Trage die Restschuld vom Jahreskontoauszug ein. Ab diesem Tag rechnet die App genau damit weiter.</p>
         ${liste.length ? `<ul class="rule-list">${liste.map((s) => `<li><span>${esc(dateDE(s.datum))} · <b>${money(s.rest)}</b><br><span class="muted">${abweichung(s)}</span></span><button class="link link-edit" type="button" data-kr="stand" data-datum="${s.datum}" aria-label="Restschuld vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`).join('')}</ul>` : ''}
-        <button class="btn" type="button" data-kr="stand">+ Restschuld laut Bank</button></div></details>`;
+        <button class="btn" type="button" data-kr="stand">+ Restschuld laut Bank</button>`, { attrs: `data-kr-offen="stand" ${offen.has('stand') ? 'open' : ''}` });
   }
 
   function plan(p) {
     const heute = Z.heute().slice(0, 4);
     const spalten = (z, name, sonder) => `<th scope="row">${name}</th><td>${zahl0(z.zins)}</td><td>${zahl0(z.tilgung)}${sonder ? `<span class="kr-plus">+${zahl0(sonder)}</span>` : ''}</td><td>${zahl0(z.rest)}</td>`;
     const art = { rate: '', sonder: ' Sonder', stand: ' Bank' };
-    return `<details class="filter kr-karte" data-kr-offen="plan" ${offen.has('plan') ? 'open' : ''}><summary>Tilgungsplan</summary><div class="vb-innen">
-        <p class="muted small">In €, ein Jahr antippen zeigt die Monate. „+“ sind Sondertilgungen.</p>
+    return kachel('kr-plan', 2, 'Tilgungsplan', `<p class="muted small">In €, ein Jahr antippen zeigt die Monate. „+“ sind Sondertilgungen.</p>
         <table class="kr-plan"><thead><tr><th scope="col">Jahr</th><th scope="col">Zinsen</th><th scope="col">Tilgung</th><th scope="col">Offen</th></tr></thead><tbody>
         ${R.jahre(p).map((j) => `<tr class="${j.jahr === heute ? 'kr-jetzt' : ''}">${spalten(j, `<button class="link link-edit" type="button" data-kr="jahr" data-jahr="${j.jahr}" aria-expanded="${j.jahr === jahrOffen}">${j.jahr}</button>`, j.sonder)}</tr>${j.jahr === jahrOffen ? j.zeilen.map((z) => `<tr class="kr-monat">${spalten(z, `${esc(dateDE(z.datum).slice(0, 6))}${art[z.art]}`)}</tr>`).join('') : ''}`).join('')}
-        </tbody></table></div></details>`;
+        </tbody></table>`, { attrs: `data-kr-offen="plan" ${offen.has('plan') ? 'open' : ''}` });
   }
   const zahl0 = (v) => Math.round(v).toLocaleString('de-DE');
 

@@ -1409,7 +1409,7 @@
     const y = window.scrollY;
     const oben = knopf.getBoundingClientRect().top;
     const { blaettern: richtung, monat: ziel, abschnitt, jahr } = knopf.dataset;
-    const kopf = knopf.closest('.ausgaben-kopf') ? '.ausgaben-kopf ' : ''; // die Pfeile gibt es in der Auswertung zweimal
+    const kopf = ['.ausgaben-kopf', '.vb-ablese-kopf'].filter((k) => knopf.closest(k)).map((k) => `${k} `).join(''); // die Pfeile gibt es in Auswertung und Verbrauch zweimal
     if (jahr) verbrauch.jahrZeigen(jahr);
     else if (abschnitt === undefined) monat = ziel;
     else {
@@ -1419,7 +1419,7 @@
     render();
     const neu = fokus && ($view.querySelector(`${kopf}[data-blaettern="${richtung}"]:not(:disabled)`) || $view.querySelector(`${kopf}[data-blaettern]:not(:disabled)`));
     if (neu) neu.focus({ preventScroll: true });
-    // Die Pfeile bei den Ausgaben bleiben unter dem Finger, auch wenn die Diagramme darüber jetzt höher oder niedriger sind.
+    // Die unteren Pfeile bleiben unter dem Finger, auch wenn die Diagramme darüber jetzt höher oder niedriger sind.
     stehenBleiben(neu && kopf ? Math.max(0, window.scrollY + neu.getBoundingClientRect().top - oben) : y);
   }
 

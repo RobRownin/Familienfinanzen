@@ -1,7 +1,7 @@
 // Seite „Depot“ und das Import-Fenster für Trade Republic und Scalable Capital zu depot.js, trade-republic.js und scalable.js.
 // h: Helfer aus app.js (esc, money, dialog, tun, …)
 window.DepotAnsicht = function (h) {
-  const { S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule, editTx } = h;
+  const { S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule, editTx, kachel } = h;
   const T = window.TradeRepublic;
   const C = window.Scalable;
   const BANKEN = [
@@ -70,6 +70,7 @@ window.DepotAnsicht = function (h) {
     if (!konten.some((k) => k.id === gewaehlt)) gewaehlt = '';
     const konto = konten.find((k) => k.id === gewaehlt);
     const buchungen = konto ? alle.filter((b) => b.accountId === gewaehlt) : alle;
+    const zusatz = konto ? ` · ${esc(konto.name)}` : '';
     const d = D.rechnen(buchungen);
     const summe = (liste, k) => liste.reduce((s, x) => s + x[k], 0);
     const [gewinn, ertraege] = [summe(d.jahre, 'gewinn'), summe(d.jahre, 'ertraege')];
@@ -79,25 +80,21 @@ window.DepotAnsicht = function (h) {
     return `<h1>Depot</h1>
       ${BANKEN.map(doppeltHinweis).join('')}
       ${heutigerWert(d.bestand, kurse, konto)}
-      <section class="verlauf kr-karte" aria-label="Einstand im Verlauf">
+      ${kachel('dp-verlauf', 1, 'Einstand im Verlauf', `
         ${grafik(konten, konto, konto ? D.rechnen(alle) : d)}
         <table class="zeitraum-werte"><tbody>
           ${zeile('Gewinne aus Verkäufen', money(gewinn), farbe(gewinn))}
           ${zeile('Dividenden nach Steuern', money(ertraege), farbe(ertraege))}
         </tbody></table>
-        <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Letzte Buchung: ${esc(dateDE(stand))}.</p>
-      </section>
-      <h2>Bestand${konto ? ` · ${esc(konto.name)}` : ''}</h2>
-      ${d.bestand.length > 1 ? sortierWahl() : ''}
-      ${d.bestand.length ? `<ul class="tx-list">${geordnet(d.bestand, kurse).map((p) => papier(p, gesamt, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}
+        <p class="muted small">Einstand ist, was du für die Wertpapiere bezahlt hast, die du noch besitzt. Letzte Buchung: ${esc(dateDE(stand))}.</p>`, { wert: money0(summe(d.bestand, 'einstand')), klasse: 'verlauf kr-karte' })}
+      ${kachel('dp-bestand', 2, `Bestand${zusatz}${d.bestand.length ? ` (${d.bestand.length})` : ''}`, `${d.bestand.length > 1 ? sortierWahl() : ''}
+      ${d.bestand.length ? `<ul class="tx-list">${geordnet(d.bestand, kurse).map((p) => papier(p, gesamt, konten, kurse)).join('')}</ul>` : '<p class="muted">Zurzeit liegt nichts im Depot.</p>'}`)}
       ${krypto.html()}
-      <h2>Freibetrag</h2>
       ${freibetrag.html(konten, klapp)}
       ${rechner(d.bestand, konten)}
-      <h2>Nach Jahren${konto ? ` · ${esc(konto.name)}` : ''}</h2>
-      ${jahre(d.jahre)}
-      ${d.frueher.length ? `<details class="hilfe" ${klapp('frueher')}><summary>Frühere Wertpapiere (${d.frueher.length})</summary><ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten, kurse)).join('')}</ul></details>` : ''}
-      <details class="hilfe" ${klapp('import')}><summary>Neue Buchungen importieren</summary>${anleitung}${importKnopf()}</details>
+      ${kachel('dp-jahre', 3, `Nach Jahren${zusatz}`, jahre(d.jahre))}
+      ${d.frueher.length ? kachel('', 'grau', `Frühere Wertpapiere${zusatz} (${d.frueher.length})`, `<ul class="tx-list">${d.frueher.map((p) => papier(p, 0, konten, kurse)).join('')}</ul>`, { attrs: klapp('frueher') }) : ''}
+      ${kachel('', 6, 'Neue Buchungen importieren', `${anleitung}${importKnopf()}`, { attrs: klapp('import') })}
       <p class="muted small">Zuerst gekaufte Stücke gelten als zuerst verkauft. Gebühren sind im Einstand und in den Gewinnen enthalten, Steuern auf Verkäufe nicht. Für die Steuererklärung gelten die Bescheinigungen der Banken.</p>
       ${BANKEN.filter((b) => kontoVon(b) && (!konto || konto.id === kontoVon(b).id)).map((b) => `<button class="btn btn-danger" type="button" data-dp="entfernen" data-id="${esc(kontoVon(b).id)}">${b.name} aus der App entfernen</button>`).join(' ')}`;
   }
@@ -161,7 +158,7 @@ window.DepotAnsicht = function (h) {
     const knopf = `${meldung ? `<p class="hint-warn" role="status">${esc(meldung)}</p>` : ''}
         ${dienst ? `<button class="btn btn-breit" type="button" data-dp="abrufen" ${laeuft ? 'disabled' : ''}>${laeuft ? 'Kurse werden geholt…' : 'Kurse aktualisieren'}</button>` : ''}
         <div class="dp-kursknoepfe"><button class="link link-edit" type="button" data-dp="kurse">${mit.length ? 'Kurse von Hand ändern' : 'Kurse von Hand eintragen'}</button><button class="link link-edit" type="button" data-dp="dienst">${dienst ? 'Zugang zu EODHD' : 'Automatisch abrufen'}</button></div>`;
-    const karte = (inhalt) => `<section class="verlauf kr-karte dp-heute" aria-label="Heutiger Wert"><p class="muted small">Heutiger Wert${konto ? ` · ${esc(konto.name)}` : ''}</p>${inhalt}${knopf}</section>`;
+    const karte = (inhalt, wert) => kachel('dp-heute', '', `Heutiger Wert${konto ? ` · ${esc(konto.name)}` : ''}`, inhalt + knopf, { wert, klasse: 'verlauf kr-karte dp-heute' });
     if (!mit.length) return karte('<p>Trage Kurse ein, dann siehst du hier Wert und Gewinn.</p>');
     const wert = mit.reduce((s, [, w]) => s + w.wert, 0);
     const bekannt = mit.filter(([, w]) => w.gewinn !== null);
@@ -173,7 +170,7 @@ window.DepotAnsicht = function (h) {
         ${bekannt.length ? `<p class="dp-plus ${farbe(plus)}">${plusGeld(plus)}${bezahlt > 0 ? ` (${prozent(plus / bezahlt)})` : ''} <span class="muted small">gegenüber Einstand</span></p>` : ''}
         ${fehlt ? `<p class="hint-warn">Ohne Kurs und deshalb nicht enthalten: ${namen(bestand.filter((p) => !D.bewerten(p, kurse)))}.</p>` : ''}
         ${bekannt.length < mit.length ? `<p class="hint-warn">Einstand nicht vollständig bekannt, der Gewinn fehlt hier: ${namen(mit.filter(([, w]) => w.gewinn === null).map(([p]) => p))}.</p>` : ''}
-        <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>`);
+        <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>`, money0(wert));
   }
 
   async function abrufen() {
@@ -464,10 +461,10 @@ window.DepotAnsicht = function (h) {
 
   function jahre(liste) {
     const zelle = (v, klasse = '') => `<td class="${klasse}">${money0(v)}</td>`;
-    return `<section class="verlauf"><table class="kr-plan dp-jahre">
+    return `<table class="kr-plan dp-jahre">
         <thead><tr><th scope="col">Jahr</th><th scope="col">Gekauft</th><th scope="col">Verkauft</th><th scope="col">Gewinn</th><th scope="col">Dividenden</th></tr></thead>
         <tbody>${liste.map((j) => `<tr><td>${j.jahr}</td>${zelle(j.gekauft)}${zelle(j.verkauft)}${zelle(j.gewinn, farbe(j.gewinn))}${zelle(j.ertraege, farbe(j.ertraege))}</tr>`).join('')}</tbody>
-      </table></section>`;
+      </table>`;
   }
 
   // ---------- Freibetrag ----------
@@ -484,13 +481,13 @@ window.DepotAnsicht = function (h) {
     const bank = p ? konten.find((k) => k.id === p.accountId).name : 'dieser Bank';
     const name = (x) => `${x.name}${konten.length > 1 ? ` (${konten.find((k) => k.id === x.accountId).name})` : ''}`;
     const feld = (k, text, mehr) => `<label>${text}<input id="dp-frei-${k}" data-dp-frei="${k}" inputmode="decimal" autocomplete="off" value="${esc(frei[k])}" ${mehr}></label>`;
-    return `<details class="filter dp-rechner" ${klapp('frei')}><summary>Was kann ich dafür verkaufen?</summary><div class="vb-innen">
+    return kachel('', 5, 'Was kann ich steuerfrei verkaufen?', `
         <p class="muted small">Wie viel kannst du verkaufen, ohne dass Steuern anfallen? Hier wird nichts gespeichert und nichts verkauft.</p>
         <label>Wertpapier<select id="dp-frei-papier" data-dp-frei="papier"><option value="">Bitte wählen…</option>${liste.map((x) => `<option value="${esc(x.key)}" ${x === p ? 'selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>
         ${p && p.klasse === 'FUND' ? `<label>Art des Fonds<select id="dp-frei-art" data-dp-frei="art"><option value="">Bitte wählen…</option>${window.Freibetrag.FONDSARTEN.map(([w, text]) => `<option value="${w}" ${w === frei.art ? 'selected' : ''}>${text}</option>`).join('')}</select></label>` : ''}
         ${feld('betrag', `Freistellungsauftrag bei ${esc(bank)}: noch frei (€)`, 'placeholder="z. B. 300"')}
         <div class="vb-paar">${feld('kurs', 'Aktueller Kurs (€)', 'placeholder="z. B. 98,50"')}${feld('gebuehr', 'Gebühr je Verkauf (€)', '')}</div>
-        <div id="dp-ergebnis" role="status">${ergebnis(p)}</div></div></details>`;
+        <div id="dp-ergebnis" role="status">${ergebnis(p)}</div>`, { attrs: klapp('frei'), klasse: 'dp-rechner' });
   }
 
   function ergebnis(p) {

@@ -9,6 +9,7 @@ window.VerbrauchAnsicht = function (h) {
   let gewaehlt = ''; // id des angetippten Zählers, leer = keiner: Gesamtkosten und Abschläge von allen, Stände vom ersten
   let inEuro = false; // Diagramm in € statt Verbrauch
   let monatWahl = ''; // im Diagramm angetippter Monat ('01' bis '12'), leer = keiner
+  let standWahl = ''; // in der Grafik der Ablesungen angetippter Tag, leer = keiner
   const offen = new Set(); // aufgeklappte Abschnitte, bleibt beim Bearbeiten und Seitenwechsel stehen
 
   const zahlen = (v, stellen) => v.toLocaleString('de-DE', { maximumFractionDigits: stellen });
@@ -58,7 +59,7 @@ window.VerbrauchAnsicht = function (h) {
       ${j ? uebersicht(alle, reihen, jahre, j) : `<p class="notice">Ab dem zweiten Zählerstand siehst du hier Verbrauch und Kosten.</p>${wahl(alle)}`}
       ${!j ? '' : zusammen ? gesamtkosten(haupt, j) : diagramm(z, reihen.get(z.id), j)}
       ${abschlaege(alle, wahlZ)}
-      ${details(z)}
+      ${details(z, j, jahre)}
       ${kachel('vb-neu', 'grau', 'Weiteren Zähler anlegen', neuKnoepfe(alle), { attrs: `data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}` })}
       <p class="muted small">Die Kosten sind aus Zählerstand und Preis berechnet. Sie zählen nicht als Ausgabe, denn die Abschläge stehen schon bei den Umsätzen.</p>`;
   }
@@ -88,12 +89,14 @@ window.VerbrauchAnsicht = function (h) {
     const zusammen = summen.filter(({ z, s }) => s && z.typ !== 'garten' && s.kosten !== null);
     // Aus den gerundeten Zeilen, sonst weicht die Summe um einen Euro ab
     const gesamt = zusammen.reduce((a, { s }) => { const [g, r] = geteilt(s); return { grund: a.grund + g, kosten: a.kosten + g + r }; }, { grund: 0, kosten: 0 });
-    const i = jahre.indexOf(j);
-    const zu = (richtung, ziel) => pfeil(richtung, `data-blaettern="${richtung}" ${ziel ? `data-jahr="${ziel}"` : 'disabled'}`, ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
-    return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${zu('zurueck', jahre[i - 1])}<h2 aria-live="polite">${j}</h2>${zu('vor', jahre[i + 1])}</div></div>
+    return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${jahrPfeil('zurueck', jahre, j)}<h2 aria-live="polite">${j}</h2>${jahrPfeil('vor', jahre, j)}</div></div>
       <div class="wisch-feld">${kachel('vb-summen', '', 'Kosten je Zähler', `<ul class="tx-list">${summen.map(zeile).join('')}${zusammen.length && summen.filter(({ z }) => z.typ !== 'garten').length > 1 ? `<li><button class="tx tx-btn vb-zeile vb-alle" type="button" data-vb="alle" aria-pressed="${!gewaehlt}"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</button></li>` : ''}</ul>`, { karte: 'vb-summen', wert: zusammen.length ? money0(gesamt.kosten) : '' })}</div>`;
   }
 
+  function jahrPfeil(richtung, jahre, j) {
+    const ziel = jahre[jahre.indexOf(j) + (richtung === 'vor' ? 1 : -1)];
+    return pfeil(richtung, `data-blaettern="${richtung}" ${ziel ? `data-jahr="${ziel}"` : 'disabled'}`, ziel ? `Jahr ${ziel}` : 'Kein weiteres Jahr');
+  }
   const imMonat = (jj, i) => `${jj}-${String(i + 1).padStart(2, '0')}`;
   // Ein Monat im Diagramm. a, b: Vorjahr und dieses Jahr als { v, text, innen, klasse }, v null ohne Wert. a fehlt, wenn es kein Vorjahr gibt
   function saeule(m, lesen, a, b, max, klasse = '') {
@@ -317,8 +320,58 @@ window.VerbrauchAnsicht = function (h) {
       ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`);
   }
 
+  // Wann im Jahr welcher Stand abgelesen wurde: ein Punkt je Ablesung, Lücken gestrichelt und hinterlegt
+  function ablesungen(z, j, jahre) {
+    if (!j || V.staende(z).length < 2) return '';
+    const { einheit } = V.TYPEN[z.typ];
+    const { punkte, stuecke, luecken } = V.ablesungen(z, j, Z.heute());
+    const kopf = `<div class="vb-ablese-kopf">${jahrPfeil('zurueck', jahre, j)}<h3>Ablesungen ${j}</h3>${jahrPfeil('vor', jahre, j)}</div>`;
+    const huelle = (innen) => `<div class="wisch-feld"><div class="vb-ablesungen" data-karte="vb-ablesungen">${kopf}${innen}</div></div>`;
+    const werte = [...punkte.flatMap((p) => [p.stand, V.danach(p)]), ...stuecke.flatMap((s) => [s.w1, s.w2])];
+    if (!werte.length) return huelle(`<p class="muted small">Für ${j} gibt es hier keine Ablesungen.</p>`);
+    const hoch = Math.max(...werte);
+    let tief = Math.min(...werte);
+    if (tief < hoch * 0.4) tief = 0;
+    const schritt = Z.glatt(Math.max(1, (hoch - tief) / 3));
+    const unten = Math.floor(tief / schritt) * schritt;
+    const oben = Math.max(unten + schritt, Math.ceil(hoch / schritt) * schritt);
+    const proz = (v) => (v * 100).toFixed(2);
+    const y = (w) => (w - unten) / (oben - unten);
+    const linien = Array.from({ length: Math.round((oben - unten) / schritt) + 1 }, (_, i) => unten + i * schritt);
+    const pfad = (lang) => stuecke.filter((s) => s.lang === lang).map((s) => `M${proz(s.x1)} ${proz(1 - y(s.w1))}L${proz(s.x2)} ${proz(1 - y(s.w2))}`).join('');
+    // Abstand zur Ablesung davor, auch wenn sie im Vorjahr liegt
+    const alle = V.staende(z);
+    const abstand = (p) => { const davor = alle[alle.findIndex((s) => s.datum === p.datum) - 1]; return davor ? Math.round((Date.parse(p.datum) - Date.parse(davor.datum)) / 86400000) : 0; };
+    const stand = (v) => `${zahlen(v, 3)} ${einheit}`;
+    const text = (p) => [`${dateDE(p.datum)}: ${stand(p.stand)}`, p.neu !== undefined && `neuer Zähler ab ${stand(p.neu)}`, abstand(p) && `${tageText(abstand(p))} nach der Ablesung davor`].filter(Boolean).join(', ');
+    const gewaehlterStand = punkte.find((p) => p.datum === standWahl);
+    // Antippen trifft den nächsten Punkt: jedes Feld reicht bis zur Mitte zwischen zwei Ablesungen
+    const feld = (p, i) => {
+      const von = i ? (punkte[i - 1].x + p.x) / 2 : 0;
+      const bis = i < punkte.length - 1 ? (p.x + punkte[i + 1].x) / 2 : 1;
+      return `<button type="button" data-vb="ablesung" data-datum="${p.datum}" aria-pressed="${p === gewaehlterStand}" title="${esc(text(p))}" aria-label="${esc(text(p))}" data-stil="left:${proz(von)}%;width:${proz(bis - von)}%"></button>`;
+    };
+    const punkt = (p, w) => `<span class="v-punkt ${p === gewaehlterStand ? 'vb-an' : ''}" data-stil="left:${proz(p.x)}%;bottom:${proz(y(w))}%"></span>`;
+    const groesste = [...luecken].sort((a, b) => b.tage - a.tage)[0];
+    const lueckeText = !groesste ? `Keine Lücke über ${V.LANG} Tage.`
+      : groesste.bis ? `${luecken.length > 1 ? `${luecken.length} Lücken, größte` : 'Lücke'}: ${tageText(groesste.tage)} (${dateDE(groesste.von)} bis ${dateDE(groesste.bis)}).`
+        : `${luecken.length > 1 ? `${luecken.length} Lücken, größte: seit` : 'Seit'} dem ${dateDE(groesste.von)} nicht abgelesen (${tageText(groesste.tage)}).`;
+    return huelle(`
+          <div class="v-diagramm vb-ablese-bild">
+            <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie" data-stil="bottom:${proz(y(w))}%"><span>${zahlen(w, 0)}</span></div>`).join('')}</div>
+            <div class="vb-ablese-feld v-haupt">
+              ${luecken.map((l) => `<span class="vb-luecke" aria-hidden="true" data-stil="left:${proz(l.x1)}%;width:${proz(l.x2 - l.x1)}%">${l.x2 - l.x1 > 0.1 ? `<span>${tageText(l.tage)}</span>` : ''}</span>`).join('')}
+              <div class="v-kurve" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${pfad(false)}"/><path class="v-angenommen" d="${pfad(true)}"/></svg>${punkte.map((p) => punkt(p, p.stand) + (p.neu === undefined ? '' : punkt(p, p.neu))).join('')}</div>
+              ${punkte.map(feld).join('')}
+            </div>
+            <div class="vb-ablese-monate" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<span class="vb-name">${esc(monatKurz(imMonat(j, i)))}</span>`).join('')}</div>
+          </div>
+          <p class="small" aria-live="polite">${gewaehlterStand ? `<b>${esc(text(gewaehlterStand))}</b>` : punkte.length ? '<span class="muted">Tippe einen Punkt an, um Datum und Stand zu sehen.</span>' : ''}</p>
+          <p class="small">${punkte.length === 1 ? '1 Ablesung' : `${punkte.length || 'Keine'} Ablesungen`}. ${esc(lueckeText)}</p>`);
+  }
+
   // Stände und Preise des gewählten Zählers, je eine Kachel. Ein Gartenzähler hat keine Preise.
-  function details(z) {
+  function details(z, j, jahre) {
     const t = V.TYPEN[z.typ];
     const staende = V.staende(z).reverse();
     const kurz = 6;
@@ -332,7 +385,8 @@ window.VerbrauchAnsicht = function (h) {
     const zeile = (s, stand, neu, text) => `<li${neu ? ' class="vb-tausch"' : ''}><span>${esc(dateDE(s.datum))} · <b>${zahlen(stand, 3)} ${t.einheit}</b>${text ? `<br><span class="${neu ? 'vb-tausch-text' : 'muted'}">${text}</span>` : ''}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" ${neu ? 'data-neu="1"' : ''} aria-label="${neu ? 'Anfangsstand des neuen Zählers' : 'Stand'} vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`;
     // Ein Zählertausch ist ein Stand mit zwei Werten, in der Liste stehen sie als zwei Einträge (neueste oben)
     const zeilen = (s) => (s.neu === undefined ? zeile(s, s.stand) : zeile(s, s.neu, true, 'Neuer Zähler, Anfangsstand') + zeile(s, s.stand, false, 'Alter Zähler, Endstand'));
-    return `${kachel('vb-staende', 7, `${esc(z.name)}: Zählerstände`, `<ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map(zeilen).join('')}</ul>
+    return `${kachel('vb-staende', 7, `${esc(z.name)}: Zählerstände`, `${ablesungen(z, j, jahre)}
+        <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map(zeilen).join('')}</ul>
         ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length + staende.filter((s) => s.neu !== undefined).length} zeigen</button>`}
         <div class="vb-knoepfe"><button class="btn" type="button" data-vb="stand" data-id="${esc(z.id)}">+ Stand erfassen</button><button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button><button class="btn" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
         ${z.typ !== 'garten' ? '' : `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>`}`, { klasse: 'vb-details' })}
@@ -836,6 +890,7 @@ window.VerbrauchAnsicht = function (h) {
       case 'alle': gewaehlt = ''; offen.delete('staende'); neuZeigen(el.matches('.vb-alle') ? '.vb-alle' : '[data-vb="waehlen"]'); break;
       case 'einheit': inEuro = !!d.euro; neuZeigen(`[data-vb="einheit"][data-euro="${d.euro}"]`); break;
       case 'monat': { const m = d.monat; monatWahl = monatWahl === m ? '' : m; neuZeigen(`.vb-diagramm [data-monat="${m}"]`); break; }
+      case 'ablesung': standWahl = standWahl === d.datum ? '' : d.datum; neuZeigen(`[data-vb="ablesung"][data-datum="${d.datum}"]`); break;
       case 'alle-staende': offen.add('staende'); neuZeigen('.vb-details [data-vb="stand-aendern"]'); break;
       case 'liste': if (z) listeEinfuegen(z); break;
       case 'stand-aendern': if (z) standAendern(z, d.datum, !!d.neu); break;

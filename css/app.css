@@ -632,6 +632,22 @@ li:has(+ .vb-unter) > .vb-zeile { border-bottom: 0; }
 .vb-regeln label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; color: var(--text); font-size: 15px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .vb-regeln input { flex: none; width: 20px; min-height: 20px; margin: 0; }
 @media (min-width: 640px) { .vb-wert { font-size: 12px; } .vb-saeulen > .vb-jetzt, .vb-saeulen > .vb-vorjahr { flex-basis: 22px; } }
+/* Ablesungen im Jahr */
+.vb-ablese-kopf { display: flex; align-items: center; justify-content: space-between; }
+.vb-ablese-kopf h3 { margin: 0; font-size: 15px; }
+.vb-ablesungen { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.vb-ablesungen p { margin: 4px 0 0; }
+.vb-ablese-bild { margin-top: 20px; } /* oben Platz für die Länge der Lücken */
+.vb-ablese-feld { position: relative; }
+.vb-ablese-feld > .v-kurve { left: 0; height: 100%; }
+.vb-ablese-feld > button { position: absolute; top: 0; bottom: -20px; z-index: 2; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.vb-ablese-feld .v-angenommen { stroke: var(--warn); }
+.vb-ablese-feld .v-punkt { width: 8px; height: 8px; margin: 0 0 -4px -4px; }
+.vb-ablese-feld .v-punkt.vb-an { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.vb-luecke { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.vb-luecke > span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.vb-ablese-monate { display: flex; }
+.vb-ablese-monate > span { flex: 1 1 0; min-width: 0; padding-top: 2px; border-left: 1px solid var(--line); text-align: center; }
 .vb-knoepfe { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .vb-knoepfe .btn { margin-right: 0; }
 @media (max-width: 460px) { .vb-knoepfe .btn { flex: 1 1 auto; padding: 0 8px; font-size: 15px; } }

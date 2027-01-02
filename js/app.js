@@ -104,7 +104,7 @@
   let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   const einstOffen = new Set(); // aufgeklappte Kacheln der Einstellungen, beim Seitenwechsel wieder zu
-  const kachelZu = new Set(); // zugeklappte Kacheln der Auswertung (dort anfangs offen), bis zum nächsten Start
+  const kachelZu = new Set(); // zugeklappte Kacheln von Auswertung und Depot (dort anfangs offen), bis zum nächsten Start
   const kachelOffen = new Set(); // aufgeklappte Kacheln der Übersicht (bilanz, konten, depots), bis zum nächsten Start
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
@@ -657,7 +657,7 @@
     return { alle, konten, konto, stand, ...fenster, jeMonat, werte };
   }
 
-  // Kachel der Auswertung: jedes Thema mit eigener Farbe, einklappbar. farbe: Nummer der Palette (--dp-…), 'grau' oder '' für Grün.
+  // Kachel in Auswertung und Depot: jedes Thema mit eigener Farbe, einklappbar. farbe: Nummer der Palette (--dp-…), 'grau' oder '' für Grün.
   // wert steht nur zugeklappt im Kopf. klasse und innen gelten für den Inhalt. attrs: eigenes Merken, ob sie offen ist, statt über key.
   function auswKachel(key, farbe, titel, inhalt, { wert = '', karte = '', klasse = '', innen = '', attrs = `data-ausw-kachel="${key}" ${kachelZu.has(key) ? '' : 'open'}` } = {}) {
     return `<details class="kachel klapp-kachel ausw-kachel ${farbe ? `dp-farbe-${farbe}` : ''}" ${karte ? `data-karte="${esc(karte)}"` : ''} ${attrs}>
@@ -1262,7 +1262,7 @@
 
   const amazon = window.AmazonAnsicht({ S, esc, money, dateDE, dialog, toast, katErste: (regel) => katErste(regel) });
 
-  const depot = window.DepotAnsicht({ S, esc, money, money0, dateDE, dialog, tun, toast, render, stehenBleiben, editRule: (id) => editRule(id), editTx: (id) => editTx(id) });
+  const depot = window.DepotAnsicht({ S, esc, money, money0, dateDE, kachel: auswKachel, dialog, tun, toast, render, stehenBleiben, editRule: (id) => editRule(id), editTx: (id) => editTx(id) });
 
   // Erkennt selbst, von wem die Datei ist.
   function dateiImport(file) {
@@ -2179,6 +2179,7 @@
     if (seite === '#/reports' && konto) auswKonto = konto;
     if (seite === '#/reports' && wert('ziel') === 'kontostand') kachelZu.delete('kontostand');
     if (seite === '#/depot' && konto) depot.waehlen(konto);
+    if (seite === '#/depot' && wert('konto')) kachelZu.delete(konto ? 'dp-heute' : 'dp-krypto');
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;
     if (rueck) { zeileOffen = rueck.k; alleZeilen = rueck.alle; tabelleOffen = rueck.tabelle; }

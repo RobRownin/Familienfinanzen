@@ -1,7 +1,7 @@
 // Auswertung „Verbrauch“: Ansicht und Formulare zu verbrauch.js.
 // h: Helfer aus app.js (esc, money, dialog, tun, …)
 window.VerbrauchAnsicht = function (h) {
-  const { S, esc, money, money0, dateDE, monatKurz, dialog, tun, toast, pfeil } = h;
+  const { S, esc, money, money0, dateDE, monatKurz, dialog, tun, toast, pfeil, kachel } = h;
   const V = window.Verbrauch;
   const Z = window.Zeitraum;
 
@@ -60,7 +60,7 @@ window.VerbrauchAnsicht = function (h) {
       ${!j ? '' : zusammen ? gesamtkosten(haupt, j) : diagramm(z, reihen.get(z.id), j)}
       ${abschlaege(alle, wahlZ)}
       ${details(z, j, jahre)}
-      <details class="filter" data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}><summary>Weiteren Zähler anlegen</summary><div class="vb-innen">${neuKnoepfe(alle)}</div></details>
+      ${kachel('vb-neu', 'grau', 'Weiteren Zähler anlegen', neuKnoepfe(alle), { attrs: `data-vb-offen="neu" ${offen.has('neu') ? 'open' : ''}` })}
       <p class="muted small">Die Kosten sind aus Zählerstand und Preis berechnet. Sie zählen nicht als Ausgabe, denn die Abschläge stehen schon bei den Umsätzen.</p>`;
   }
 
@@ -90,7 +90,7 @@ window.VerbrauchAnsicht = function (h) {
     // Aus den gerundeten Zeilen, sonst weicht die Summe um einen Euro ab
     const gesamt = zusammen.reduce((a, { s }) => { const [g, r] = geteilt(s); return { grund: a.grund + g, kosten: a.kosten + g + r }; }, { grund: 0, kosten: 0 });
     return `<div class="ausw-leiste"><div class="ausw-zeit vb-jahr">${jahrPfeil('zurueck', jahre, j)}<h2 aria-live="polite">${j}</h2>${jahrPfeil('vor', jahre, j)}</div></div>
-      <div class="wisch-feld"><ul class="tx-list" data-karte="vb-summen">${summen.map(zeile).join('')}${zusammen.length && summen.filter(({ z }) => z.typ !== 'garten').length > 1 ? `<li><button class="tx tx-btn vb-zeile vb-alle" type="button" data-vb="alle" aria-pressed="${!gewaehlt}"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</button></li>` : ''}</ul></div>`;
+      <div class="wisch-feld">${kachel('vb-summen', '', 'Kosten je Zähler', `<ul class="tx-list">${summen.map(zeile).join('')}${zusammen.length && summen.filter(({ z }) => z.typ !== 'garten').length > 1 ? `<li><button class="tx tx-btn vb-zeile vb-alle" type="button" data-vb="alle" aria-pressed="${!gewaehlt}"><span class="tx-main vb-summe"><span>Zusammen</span><span>${money0(gesamt.kosten)}</span></span>${teileText(gesamt)}</button></li>` : ''}</ul>`, { karte: 'vb-summen', wert: zusammen.length ? money0(gesamt.kosten) : '' })}</div>`;
   }
 
   function jahrPfeil(richtung, jahre, j) {
@@ -114,12 +114,12 @@ window.VerbrauchAnsicht = function (h) {
   // Solche Balken sind gestreift, und den Jahresvergleich gibt es nur für Zähler, deren Kosten in beiden Jahren vollständig sind.
   function gesamtkosten(haupt, j) {
     const davor = String(Number(j) - 1);
-    const titel = `<div class="verlauf-titel"><h2>Gesamtkosten ${j}</h2></div>`;
+    const karte = (inhalt) => `<div class="wisch-feld">${kachel('vb-monate', 1, `Gesamtkosten ${j}`, inhalt, { karte: 'vb-monate', klasse: 'verlauf vb-karte' })}</div>`;
     const letzter = haupt.map(({ reihe }) => (reihe.length ? reihe[reihe.length - 1].datum : '')).sort().pop();
     const holen = (m) => V.gesamt(haupt, `${m}-01`, `${m}-${Z.tageIm(m)}`);
     const daten = Array.from({ length: 12 }, (_, i) => ({ m: imMonat(j, i), s: holen(imMonat(j, i)), v: holen(imMonat(davor, i)) }));
     const mitWert = daten.filter((d) => d.s.kosten !== null);
-    if (!mitWert.length) return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate">${titel}<p class="muted">Für ${j} gibt es noch keine Kosten, weil Preise fehlen.</p></section></div>`;
+    if (!mitWert.length) return karte(`<p class="muted">Für ${j} gibt es noch keine Kosten, weil Preise fehlen.</p>`);
     const vorjahr = daten.some((d) => d.v.kosten !== null);
     const max = Math.max(...daten.flatMap((d) => [d.s.kosten || 0, d.v.kosten || 0])) || 1;
     const lueckig = (s) => s.kosten !== null && s.fehlt.length > 0;
@@ -141,8 +141,7 @@ window.VerbrauchAnsicht = function (h) {
       return `<td class="${u > 0 ? 'neg' : u < 0 ? 'pos' : ''}">${mitZeichen(u)}</td>`;
     };
     const gestreift = daten.some((d) => lueckig(d.s) || lueckig(d.v));
-    return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate" aria-label="Gesamtkosten je Monat">
-        ${titel}
+    return karte(`
         ${jahrGegenVorjahr(haupt, j, davor, V.gesamt(haupt, `${j}-01-01`, ende(j)).fehlt.length > 0)}
         <div class="v-legende"><span><span class="teil-punkt vb-jetzt"></span>Verbrauch</span><span><span class="teil-punkt vb-grund"></span>Grundgebühr</span>${vorjahr ? `<span>blass: ${davor}</span>` : ''}${gestreift ? '<span>gestreift: unvollständig</span>' : ''}</div>
         <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
@@ -151,8 +150,7 @@ window.VerbrauchAnsicht = function (h) {
         <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
           <table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${j}</th><th scope="col">${davor}</th><th scope="col">Unterschied</th></tr></thead>
           <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}</th><td>${betrag(d.s)}</td><td class="vb-teilwert">${betrag(d.v)}</td>${unterschied(d)}</tr>`).join('')}</tbody></table>
-          ${mitWert.some((d) => lueckig(d.s) || lueckig(d.v)) ? '<p class="muted small">* unvollständig</p>' : ''}</details>
-      </section></div>`;
+          ${mitWert.some((d) => lueckig(d.s) || lueckig(d.v)) ? '<p class="muted small">* unvollständig</p>' : ''}</details>`);
   }
   const mitZeichen = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${money0(Math.abs(v))}`;
   const namen = (liste) => liste.map((z) => z.name).join(', ').replace(/, ([^,]*)$/, ' und $1');
@@ -207,7 +205,8 @@ window.VerbrauchAnsicht = function (h) {
       return { m, s, v: v && v.tage === Z.tageIm(davor) ? v : null, teil: !!s && s.tage < Z.tageIm(m) };
     });
     const mitWert = daten.filter((d) => d.s);
-    if (!mitWert.length) return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate"><div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2></div><p class="muted">Für ${j} gibt es hier noch keinen Verbrauch.</p></section></div>`;
+    const karte = (inhalt) => `<div class="wisch-feld">${kachel('vb-monate', 1, `${esc(z.name)} ${j}`, inhalt, { karte: 'vb-monate', klasse: 'verlauf vb-karte' })}</div>`;
+    if (!mitWert.length) return karte(`<p class="muted">Für ${j} gibt es hier noch keinen Verbrauch.</p>`);
     // Fehlt in einem Monat der Brennwert, gilt für das ganze Diagramm m³.
     const alleS = daten.flatMap((d) => [d.s, d.v]).filter(Boolean);
     const kwh = z.typ === 'strom' || (z.typ === 'gas' && alleS.every((s) => s.kwh !== null));
@@ -236,8 +235,8 @@ window.VerbrauchAnsicht = function (h) {
     const mengeText = (s) => zahlen(kwh ? s.kwh : s.menge, stellen);
     const tabelleEuro = `<table class="zeitraum-werte"><thead><tr><td></td><th scope="col">Grund&shy;gebühr</th><th scope="col">Verbrauch</th><th scope="col">Kosten</th></tr></thead>
           <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th>${d.s.kosten === null ? '<td>–</td><td>–</td><td>–</td>' : `${geteilt(d.s, 2).map((v) => `<td class="vb-teilwert">${money(v)}</td>`).join('')}<td>${money(d.s.kosten)}</td>`}</tr>`).join('')}</tbody></table>`;
-    return `<div class="wisch-feld"><section class="verlauf vb-karte" data-karte="vb-monate" aria-label="${esc(z.name)} je Monat">
-        <div class="verlauf-titel"><h2>${esc(z.name)} ${j}</h2><div class="seg" role="group" aria-label="Einheit">${knopf(false, einheit)}${knopf(true, z.typ === 'garten' ? '€ gespart' : '€')}</div></div>
+    return karte(`
+        <div class="verlauf-titel"><div class="seg" role="group" aria-label="Einheit">${knopf(false, einheit)}${knopf(true, z.typ === 'garten' ? '€ gespart' : '€')}</div></div>
         ${teilen ? `<div class="v-legende"><span><span class="teil-punkt vb-jetzt"></span>Verbrauch</span><span><span class="teil-punkt vb-grund"></span>Grundgebühr</span>${vorjahr ? `<span>blass: ${Number(j) - 1}</span>` : ''}</div>`
     : vorjahr ? `<div class="v-legende"><span><span class="teil-punkt vb-vorjahr"></span>${Number(j) - 1}</span><span><span class="teil-punkt vb-jetzt"></span>${j}</span></div>` : ''}
         <ul class="vb-diagramm">${daten.map(balken).join('')}</ul>
@@ -246,8 +245,7 @@ window.VerbrauchAnsicht = function (h) {
         <details data-vb-offen="tabelle" ${offen.has('tabelle') ? 'open' : ''}><summary>Tabelle nach Monaten</summary>
           ${teilen ? tabelleEuro : `<table class="zeitraum-werte"><thead><tr><td></td><th scope="col">${einheit}</th><th scope="col">Vorjahr</th><th scope="col">${z.typ === 'garten' ? 'gespart' : 'Kosten'}</th></tr></thead>
           <tbody>${mitWert.map((d) => `<tr><th scope="row">${esc(monatKurz(d.m))}${d.teil ? ' *' : ''}</th><td>${mengeText(d.s)}</td><td>${feld(d.v, mengeText)}</td><td>${euro(d.s) === null ? '–' : money(euro(d.s))}</td></tr>`).join('')}</tbody></table>`}
-          ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>
-      </section></div>`;
+          ${teile.length ? '<p class="muted small">* nicht vollständig</p>' : ''}</details>`);
   }
 
   // Der angetippte Monat in allen Jahren, das neueste oben. Der Balken folgt dem Umschalter kWh/€.
@@ -317,9 +315,9 @@ window.VerbrauchAnsicht = function (h) {
             <ul class="rule-list">${a.zahlungen.map(({ t, zaehlt }) => `<li><span class="${zaehlt ? '' : 'muted'}">${esc(dateDE(t.date))} · ${money(-t.amount)}${zaehlt ? '' : '<br>zählt nicht'}</span><button class="link link-edit" type="button" data-vb="zahlt" data-id="${esc(g.zaehler[0].id)}" data-tx-id="${esc(t.id)}" data-wert="${zaehlt ? '' : 1}">${zaehlt ? 'Nicht zählen' : 'Mitzählen'}</button></li>`).join('')}</ul></details>
         </li>`;
     };
-    return `<div class="tx-main vb-kopf"><h2>Reichen die Abschläge?</h2>${wahlZ && haupt.length > 1 ? '<button class="link link-edit" type="button" data-vb="alle">Alle Zähler</button>' : ''}</div>
+    return kachel('vb-abschlag', 2, 'Reichen die Abschläge?', `${wahlZ && haupt.length > 1 ? '<button class="link link-edit" type="button" data-vb="alle">Alle Zähler zeigen</button>' : ''}
       <ul class="tx-list">${gruppen.map(karte).join('')}${ohne.map((z) => `<li class="tx tx-main"><span>${esc(z.name)}</span><button class="link link-edit" type="button" data-vb="abschlag" data-id="${esc(z.id)}">Abschlag zuordnen</button></li>`).join('')}</ul>
-      ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`;
+      ${gruppen.some((g) => g.zaehler.some((z) => z.typ === 'gas')) ? '<p class="muted small">Mit Gas geheizt wird vor allem im Winter. Ein Guthaben im Herbst schrumpft deshalb meist noch.</p>' : ''}`);
   }
 
   // Wann im Jahr welcher Stand abgelesen wurde: ein Punkt je Ablesung, Lücken gestrichelt und hinterlegt
@@ -387,17 +385,13 @@ window.VerbrauchAnsicht = function (h) {
     const zeile = (s, stand, neu, text) => `<li${neu ? ' class="vb-tausch"' : ''}><span>${esc(dateDE(s.datum))} · <b>${zahlen(stand, 3)} ${t.einheit}</b>${text ? `<br><span class="${neu ? 'vb-tausch-text' : 'muted'}">${text}</span>` : ''}</span><button class="link link-edit" type="button" data-vb="stand-aendern" data-id="${esc(z.id)}" data-datum="${s.datum}" ${neu ? 'data-neu="1"' : ''} aria-label="${neu ? 'Anfangsstand des neuen Zählers' : 'Stand'} vom ${esc(dateDE(s.datum))} ändern">Ändern</button></li>`;
     // Ein Zählertausch ist ein Stand mit zwei Werten, in der Liste stehen sie als zwei Einträge (neueste oben)
     const zeilen = (s) => (s.neu === undefined ? zeile(s, s.stand) : zeile(s, s.neu, true, 'Neuer Zähler, Anfangsstand') + zeile(s, s.stand, false, 'Alter Zähler, Endstand'));
-    return `<section class="card vb-details"><div class="tx-main"><h2>${esc(z.name)}: Zählerstände</h2><button class="link link-edit" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
-        ${ablesungen(z, j, jahre)}
+    return `${kachel('vb-staende', 7, `${esc(z.name)}: Zählerstände`, `${ablesungen(z, j, jahre)}
         <ul class="rule-list">${(alle ? staende : staende.slice(0, kurz)).map(zeilen).join('')}</ul>
         ${alle ? '' : `<button class="link link-edit" type="button" data-vb="alle-staende">Alle ${staende.length + staende.filter((s) => s.neu !== undefined).length} zeigen</button>`}
-        <div class="vb-knoepfe"><button class="btn" type="button" data-vb="stand" data-id="${esc(z.id)}">+ Stand erfassen</button><button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button></div>
-        ${z.typ !== 'garten' ? '' : `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>`}
-      </section>
-      ${z.typ === 'garten' ? '' : `<section class="card vb-details"><h2>${esc(z.name)}: Preise</h2>
-        ${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
-        <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>
-      </section>`}`;
+        <div class="vb-knoepfe"><button class="btn" type="button" data-vb="stand" data-id="${esc(z.id)}">+ Stand erfassen</button><button class="btn" type="button" data-vb="liste" data-id="${esc(z.id)}">Mehrere Stände einfügen</button><button class="btn" type="button" data-vb="zaehler" data-id="${esc(z.id)}">Zähler bearbeiten</button></div>
+        ${z.typ !== 'garten' ? '' : `<p class="muted small">Sein Wasser zählt beim Schmutzwasser von „${esc((zaehler(z.zu) || { name: 'gelöschter Zähler' }).name)}“ nicht mit.</p>`}`, { klasse: 'vb-details' })}
+      ${z.typ === 'garten' ? '' : kachel('vb-preise', 4, `${esc(z.name)}: Preise`, `${preise.length ? `<ul class="rule-list">${preise.map((p) => `<li><span>ab ${esc(dateDE(p.ab))}<br><span class="muted">${esc(preisText(p))}</span></span><button class="link link-edit" type="button" data-vb="preis" data-id="${esc(z.id)}" data-ab="${p.ab}" aria-label="Preis ab ${esc(dateDE(p.ab))} ändern">Ändern</button></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Preis. Ohne ihn gibt es keine Kosten.</p>'}
+        <button class="btn" type="button" data-vb="preis" data-id="${esc(z.id)}">+ ${preise.length ? 'Neuer Preis' : 'Preis'}</button>`, { klasse: 'vb-details' })}`;
   }
 
   // ---------- Formulare ----------

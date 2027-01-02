@@ -103,6 +103,7 @@
   let regelAnsicht = 'kategorie'; // Regeln geordnet nach, siehe REGEL_ANSICHTEN, bleibt beim Seitenwechsel stehen
   const regelAuf = new Map(); // von Hand auf- oder zugeklappte Regelgruppen, beim Seitenwechsel weg
   const einstOffen = new Set(); // aufgeklappte Kacheln der Einstellungen, beim Seitenwechsel wieder zu
+  const kachelZu = new Set(); // zugeklappte Kacheln der Auswertung (dort anfangs offen), bis zum nächsten Start
   const kachelOffen = new Set(); // aufgeklappte Kacheln der Übersicht (bilanz, konten, depots), bis zum nächsten Start
   function zuruecksetzen() {
     suche = regelSuche = regelArt = artFilter = katFilter = fixOffen = monat = nurMarke = '';
@@ -654,6 +655,15 @@
     return { alle, konten, konto, stand, ...fenster, jeMonat, werte };
   }
 
+  // Kachel der Auswertung: jedes Thema mit eigener Farbe, einklappbar. farbe: Nummer der Palette (--dp-…), 'grau' oder '' für Grün.
+  // wert steht nur zugeklappt im Kopf. klasse und innen gelten für den Inhalt. attrs: eigenes Merken, ob sie offen ist, statt über key.
+  function auswKachel(key, farbe, titel, inhalt, { wert = '', karte = '', klasse = '', innen = '', attrs = `data-ausw-kachel="${key}" ${kachelZu.has(key) ? '' : 'open'}` } = {}) {
+    return `<details class="kachel klapp-kachel ausw-kachel ${farbe ? `dp-farbe-${farbe}` : ''}" ${karte ? `data-karte="${esc(karte)}"` : ''} ${attrs}>
+        <summary class="kachel-kopf"><h2>${titel}</h2>${wert ? `<span class="nur-zu">${wert}</span>` : ''}</summary>
+        <div class="ausw-innen ${klasse}" ${innen}>${inhalt}</div>
+      </details>`;
+  }
+
   function entwicklung() {
     const a = auswertung();
     if (!a) return emptyState();
@@ -706,9 +716,8 @@
           ${zelle('Einnahmen', 'ein')}${zelle('Ausgaben', 'aus')}${zelle('Saldo', 'saldo')}${stand ? `<span class="konto-tag">${stand[0]}</span><b class="konto-stand">${stand[1]}</b>` : ''}
         </button></li>`;
     };
-    return `<h2>Einzelne Konten · ${esc(spanne(a.monate))}</h2>
-      <div class="tx-list konto-liste"><div class="konto-zeile konto-kopf" aria-hidden="true"><span>Einnahmen</span><span>Ausgaben</span><span>Saldo</span></div>
-      <ul>${a.konten.map(zeile).join('')}</ul></div>`;
+    return auswKachel('einzelne', 7, 'Einzelne Konten', `<div class="tx-list konto-liste"><div class="konto-zeile konto-kopf" aria-hidden="true"><span>Einnahmen</span><span>Ausgaben</span><span>Saldo</span></div>
+      <ul>${a.konten.map(zeile).join('')}</ul></div>`);
   }
 
   // Werte unter dem Diagramm: der angetippte Monat, sonst Durchschnitt und Summe des Zeitraums.
@@ -773,8 +782,7 @@
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
-      <div class="wisch-feld"><section class="verlauf ${daten.length > 6 ? 'viele' : ''} ${eng ? 'v-eng' : ''}" data-karte="verlauf" aria-label="Verlauf ${esc(spanne(a.monate))}">
-        <div class="verlauf-titel"><h2>Verlauf</h2><div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div></div>
+      <div class="wisch-feld">${auswKachel('verlauf', '', 'Einnahmen und Ausgaben', `<div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${skala.map((w) => linie((w / max) * 100, w)).join('')}</div>
           <div class="v-achse v-unten" aria-hidden="true">${linie(null0, 0, '<b>Saldo</b> €')}</div>
@@ -784,8 +792,7 @@
             <span class="v-name">${esc(monatKurz(d.m))}</span></button>`).join('')}</div>
         </div>
         ${verlaufWerte(a, verlaufMonat)}
-        ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}
-      </section></div>`;
+        ${hinweis ? `<p class="muted small">${esc(hinweis)}</p>` : ''}`, { karte: 'verlauf', klasse: `verlauf ${daten.length > 6 ? 'viele' : ''} ${eng ? 'v-eng' : ''}`, wert: `<span class="saldo-wort">Saldo</span> ${money0(daten.reduce((s, d) => s + d.saldo, 0))}` })}</div>`;
   }
 
   // ---------- Kontostand ----------
@@ -874,11 +881,10 @@
   function kontostaende(a) {
     const konten = gezeigteStaende(a);
     if (!konten.length) {
-      return (a.konto ? a.konto.type !== 'cash' : bankkonten().length) ? `<section class="verlauf" id="kontostand"><h2>Kontostand</h2>
-        <p>Noch kein Kontostand bekannt.</p>
-        <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings?ziel=kontostand">Einstellungen</a> ein.</p></section>` : '';
+      return (a.konto ? a.konto.type !== 'cash' : bankkonten().length) ? `<div id="kontostand">${auswKachel('kontostand', 1, 'Kontostand', `<p>Noch kein Kontostand bekannt.</p>
+        <p class="muted small">Importiere deine Bank-CSV unter <a href="#/transactions">Umsätze</a> einfach noch einmal. Vorhandene Umsätze werden nicht doppelt angelegt, die App übernimmt nur die Spalte „Saldo“. Oder trage einen Stand in den <a href="#/settings?ziel=kontostand">Einstellungen</a> ein.</p>`)}</div>` : '';
     }
-    return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v)).join('')}${a.konto ? '' : ohneStand(a)}</div>`;
+    return `<div id="kontostand">${konten.map(({ konto, v }) => kontostandKarte(a, konto, v, a.konto ? '' : ohneStand(a))).join('')}</div>`;
   }
 
   // Was im Gesamtstand fehlt
@@ -890,12 +896,12 @@
   }
 
   // Stufenlinie, denn zwischen zwei Buchungen ändert sich der Stand nicht.
-  function kontostandKarte(a, konto, v) {
-    const titelText = `<h2>Kontostand · ${esc(konto.name)}</h2>`;
+  function kontostandKarte(a, konto, v, fuss) {
+    const karte = (inhalt, mehr) => `<div class="wisch-feld">${auswKachel('kontostand', 1, `Kontostand · ${esc(konto.name)}`, inhalt + fuss, { karte: `stand-${konto.id}`, ...mehr })}</div>`;
     const punkte = tagesstaende(v, a.monate);
     const teile = (v.teile || [v]).filter((t) => t.von < t.belegtAb && t.belegtAb > `${a.monate[0]}-01`);
     const angenommen = teile.map((t) => `<p class="muted small">Gestrichelt: ${t.name ? `Von ${esc(t.name)}` : 'Von diesem Konto'} gibt es vor dem ${esc(dateDE(t.belegtAb))} keine Umsätze. Bis dahin nimmt die App den Stand vor der ersten Buchung an (${money0(t.am(vortag(t.belegtAb)))}).</p>`).join('');
-    if (!punkte.length) return `<div class="wisch-feld"><section class="verlauf" data-karte="stand-${esc(konto.id)}">${titelText}<p class="muted small">Keine Daten in diesem Zeitraum.</p></section></div>`;
+    if (!punkte.length) return karte('<p class="muted small">Keine Daten in diesem Zeitraum.</p>', { klasse: 'verlauf' });
     const werte = punkte.map((p) => p.wert);
     const hoch = Math.max(...werte);
     let tief = Math.min(...werte);
@@ -915,9 +921,7 @@
       const p = tagesstaende(v, [m]);
       return `${monthLabel(m)}: ${p.length ? `Kontostand am ${dateDE(p[p.length - 1].datum)} ${money0(p[p.length - 1].wert)}` : 'keine Daten'}`;
     };
-    return `
-      <div class="wisch-feld"><section class="verlauf ${a.monate.length > 6 ? 'viele' : ''}" data-karte="stand-${esc(konto.id)}" aria-label="Kontostand ${esc(konto.name)}">
-        ${titelText}
+    return karte(`
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${linien.map((w) => `<div class="v-linie ${w ? '' : 'v-null'}" data-stil="bottom:${y(w).toFixed(2)}%"><span>${money0(w)}</span></div>`).join('')}</div>
           <div class="v-kurve v-haupt" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${ohneDaten.length > 1 ? `<path class="v-angenommen" d="${pfad(ohneDaten)}"/>` : ''}${mitDaten.length > 1 ? `<path d="${pfad(mitDaten)}"/>` : ''}</svg><span class="v-punkt" data-stil="left:${x(letzter).toFixed(2)}%;bottom:${y(letzter.wert).toFixed(2)}%"></span></div>
@@ -925,8 +929,7 @@
         </div>
         ${kontostandWerte(a, konto, v, verlaufMonat)}
         ${angenommen}
-        ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze${l.name ? ` bei ${esc(l.name)}` : ''} nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}
-      </section></div>`;
+        ${v.luecken.map((l) => `<p class="hint-warn">Zwischen ${esc(dateDE(l.von))} und ${esc(dateDE(l.bis))} passen Kontostand und Umsätze${l.name ? ` bei ${esc(l.name)}` : ''} nicht zusammen (Differenz ${money(Math.abs(l.betrag))}). Vermutlich fehlen Umsätze aus dieser Zeit.</p>`).join('')}`, { klasse: `verlauf ${a.monate.length > 6 ? 'viele' : ''}`, wert: money0(letzter.wert) });
   }
 
   async function kontostandEintragen(id) {
@@ -1022,14 +1025,13 @@
     };
     // Die Tabelle steht außerhalb vom .wisch-feld, sie scrollt selbst seitwärts.
     return `
-      <div class="wisch-feld"><section data-karte="ausgaben" aria-label="Ausgaben ${esc(spanne(a.monate))}">
-      <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h2>Ausgaben · ${esc(spanne(a.monate))}</h2>`)}</div>
+      <div class="wisch-feld">${auswKachel('ausgaben', 8, `Ausgaben nach ${nachHaendler ? 'Händler' : 'Kategorie'}`, `
+      <div class="monat-kopf zeit-kopf ausgaben-kopf">${mitPfeilen(`<h3>${esc(spanne(a.monate))}</h3>`)}</div>
       <div class="seg" role="group" aria-label="Ausgaben gruppieren">${dim(false, 'Kategorien')}${dim(true, 'Händler / Beschreibung')}</div>
       <p class="muted small">${a.vorher.length ? `Veränderung: Ø ${esc(spanne(a.voll))} gegenüber ${esc(spanne(a.vorher))}.` : a.voll.length ? 'Für einen Vergleich fehlen volle Monate aus der Zeit davor.' : 'Antippen zeigt die einzelnen Monate.'}</p>
       ${zeilen.length ? `<ul class="tx-list">${sichtbar.map(zeile).join('')}</ul>` : '<p>Keine Ausgaben in diesem Zeitraum.</p>'}
-      ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}
-      </section></div>
-      <details id="tabelle" ${tabelleOffen ? 'open' : ''}><summary>Tabelle nach Monaten</summary>${tabelleOffen ? tabelle(a, zeilen) : ''}</details>
+      ${sichtbar.length < zeilen.length ? `<button class="btn" type="button" data-alle="zeilen">Alle ${zeilen.length} anzeigen</button>` : ''}`, { karte: 'ausgaben', klasse: 'ausw-ausgaben', wert: money0(zeilen.reduce((s, z) => s + z.summe, 0)) })}</div>
+      ${auswKachel('tabelle', 4, 'Tabelle nach Monaten', tabelleOffen ? tabelle(a, zeilen) : '', { attrs: `id="tabelle" ${tabelleOffen ? 'open' : ''}` })}
       ${a.konto ? '' : '<button class="btn" id="export-csv">Alle Umsätze als CSV</button>'}
       <p class="muted small">Umbuchungen zwischen den Konten zählen nicht mit. Rückerstattungen sind abgezogen.</p>`;
   }
@@ -1082,10 +1084,8 @@
           <button class="btn" type="button" data-frueher-tun="weg">Erledigt</button>
         </div></li>`;
     };
-    return `<details class="filter fix-ohne" id="fix-frueher" ${fixFrueherOffen ? 'open' : ''}><summary>Früher einzeln markiert (${gruppen.length})</summary>
-        <p class="muted small">Ob etwas regelmäßig wiederkehrt, steht jetzt nur noch in der Regel. Diese Umsätze waren einzeln anders markiert. Mit einer passenden Regel verschwinden sie hier, „Erledigt“ entfernt nur die alte Markierung.</p>
-        <ul class="tx-list">${gruppen.map(karte).join('')}</ul>
-      </details>`;
+    return auswKachel('frueher', 4, `Früher einzeln markiert (${gruppen.length})`, `<p class="muted small">Ob etwas regelmäßig wiederkehrt, steht jetzt nur noch in der Regel. Diese Umsätze waren einzeln anders markiert. Mit einer passenden Regel verschwinden sie hier, „Erledigt“ entfernt nur die alte Markierung.</p>
+        <ul class="tx-list">${gruppen.map(karte).join('')}</ul>`, { attrs: `id="fix-frueher" ${fixFrueherOffen ? 'open' : ''}` });
   }
   async function frueherTun(knopf) {
     const g = F.frueher(S.transactions()).find((x) => x.key === knopf.closest('[data-frueher]').dataset.frueher);
@@ -1104,14 +1104,10 @@
     const archiv = vertraege.filter((f) => f.regel.bis).sort((a, b) => (a.neu.date < b.neu.date ? 1 : -1));
     const alle = vertraege.filter((f) => !archiv.includes(f));
     const ohne = F.ohneAbbuchung(alle, S.rules()).sort((a, b) => nachText.compare(a.merchant, b.merchant));
-    const ohneListe = ohne.length ? `<details class="filter fix-ohne" id="fix-ohne" ${fixOhneOffen ? 'open' : ''}><summary>Noch ohne Abbuchung (${ohne.length})</summary>
-        <p class="muted small">Regeln mit Rhythmus, zu denen noch kein Umsatz da ist. Sie fehlen in den Summen.</p>
-        <ul class="tx-list">${ohne.map((r) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(r.id)}"><span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span><span class="regel-turnus">${F.name(r.turnus)}</span></span></button></li>`).join('')}</ul>
-      </details>` : '';
-    const archivListe = archiv.length ? `<details class="filter fix-ohne" id="fix-archiv" ${fixArchivOffen ? 'open' : ''}><summary>Archiv (${archiv.length})</summary>
-        <p class="muted small">Beendete Verträge, deren Regel archiviert ist. Sie zählen in den Summen oben nicht mit. Antippen zeigt die Regel, dort lässt sie sich zurückholen.</p>
-        <ul class="tx-list">${archiv.map((f) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(f.regel.id)}"><span class="tx-main"><span class="tx-merchant">${esc(f.regel.merchant)}</span><span class="tx-amount">${money(f.betrag)}</span></span><span class="tx-sub"><span>zuletzt ${esc(dateDE(f.neu.date))}</span><span>${F.name(f.turnus)}</span></span></button></li>`).join('')}</ul>
-      </details>` : '';
+    const ohneListe = ohne.length ? auswKachel('ohne', 7, `Noch ohne Abbuchung (${ohne.length})`, `<p class="muted small">Regeln mit Rhythmus, zu denen noch kein Umsatz da ist. Sie fehlen in den Summen.</p>
+        <ul class="tx-list">${ohne.map((r) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(r.id)}"><span class="tx-main"><span class="tx-merchant">${esc(r.merchant)}</span><span class="regel-turnus">${F.name(r.turnus)}</span></span></button></li>`).join('')}</ul>`, { attrs: `id="fix-ohne" ${fixOhneOffen ? 'open' : ''}` }) : '';
+    const archivListe = archiv.length ? auswKachel('archiv', 'grau', `Archiv (${archiv.length})`, `<p class="muted small">Beendete Verträge, deren Regel archiviert ist. Sie zählen in den Summen oben nicht mit. Antippen zeigt die Regel, dort lässt sie sich zurückholen.</p>
+        <ul class="tx-list">${archiv.map((f) => `<li><button class="tx tx-btn" type="button" data-fix-regel="${esc(f.regel.id)}"><span class="tx-main"><span class="tx-merchant">${esc(f.regel.merchant)}</span><span class="tx-amount">${money(f.betrag)}</span></span><span class="tx-sub"><span>zuletzt ${esc(dateDE(f.neu.date))}</span><span>${F.name(f.turnus)}</span></span></button></li>`).join('')}</ul>`, { attrs: `id="fix-archiv" ${fixArchivOffen ? 'open' : ''}` }) : '';
     const frueher = frueherListe();
     if (!alle.length && archiv.length) return `<p>Keine laufenden Fixkosten.</p>${frueher}${ohneListe}${archivListe}`;
     if (!alle.length) return `<p>Noch keine Fixkosten markiert.</p><p class="muted">Wähle in einer Regel unter „Regelmäßig wiederkehrend“ den Rhythmus, z. B. monatlich. Alle passenden Umsätze gelten dann als fix, auch die alten. Regeln bearbeitest du unter <a href="#/settings">Einstellungen</a>.</p>${frueher}${ohneListe}`;
@@ -1153,12 +1149,13 @@
       </div></td></tr>` : ''}`;
     };
     return `
-      <div class="kpis">
+      ${auswKachel('fix-summe', 8, 'Fixkosten zusammen', `<div class="kpis">
         <div class="kpi"><div class="kpi-label">Ø pro Monat</div><div class="kpi-value">${money(proMonat)}</div></div>
         <div class="kpi"><div class="kpi-label">Pro Jahr</div><div class="kpi-value">${money(proJahr)}</div></div>
-      </div>
-      <div class="liste-kopf"><h2>${fixMonat === null ? `Abos und Verträge (${aktiv.length})` : `Abbuchungen im ${MONATE[fixMonat]}: ${money(summe(aktiv, (f) => f.jeMonat[fixMonat]))} (${gezeigte.length})`}</h2>
-        ${fixMonat === null ? '' : `<button class="link link-edit" type="button" data-fix-monat="${fixMonat}">Alle zeigen</button>`}</div>
+      </div>`, { wert: `${money0(proMonat)} / Monat` })}
+      ${auswKachel('fix-liste', '', `Abos und Verträge (${aktiv.length})`, `
+      ${fixMonat === null ? '' : `<div class="liste-kopf"><h3>Abbuchungen im ${MONATE[fixMonat]}: ${money(summe(aktiv, (f) => f.jeMonat[fixMonat]))} (${gezeigte.length})</h3>
+        <button class="link link-edit" type="button" data-fix-monat="${fixMonat}">Alle zeigen</button></div>`}
       <div class="regel-kopf"><span class="muted small">Name antippen zeigt die Umsätze, Monat antippen nur dessen Abbuchungen.</span>
         ${gruppen.length > 1 ? `<button class="link link-edit fix-alle" type="button" data-fix-alle="${alleZu ? 'auf' : 'zu'}">${alleZu ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : ''}</div>
       <div class="table-wrap fix-tabelle" id="fix-tabelle"><table class="table">
@@ -1166,7 +1163,7 @@
           ${MONATE.map((name, i) => `<th class="${spalte(i)} ${i === jetzt ? 'fix-jetzt' : ''}"><button type="button" data-fix-monat="${i}" aria-pressed="${i === fixMonat}" aria-label="${name}">${name.slice(0, 3)}</button></th>`).join('')}</tr></thead>
         <tbody><tr class="fix-summe"><td>Summe</td>${summen(gezeigte.filter((f) => !f.beendet))}</tr></tbody>
         ${gruppen.map((g) => `<tbody><tr class="fix-gruppe" data-fix-gruppe="${esc(g.name)}"><th scope="rowgroup"><button class="kat-knopf" type="button" aria-expanded="${!fixZu.has(g.name)}">${esc(g.name)}</button></th>${summen(g.aktiv)}</tr>${fixZu.has(g.name) ? '' : g.liste.map(zeile).join('')}</tbody>`).join('')}
-      </table></div>
+      </table></div>`)}
       ${frueher}
       ${ohneListe}
       ${archivListe}
@@ -1251,9 +1248,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  const verbrauch = window.VerbrauchAnsicht({ S, esc, money, money0, dateDE, monatKurz, pfeil, dialog, tun, toast, render, stehenBleiben });
+  const verbrauch = window.VerbrauchAnsicht({ S, esc, money, money0, dateDE, monatKurz, pfeil, kachel: auswKachel, dialog, tun, toast, render, stehenBleiben });
 
-  const kredit = window.KreditAnsicht({ S, esc, money, money0, dateDE, monthLabel, dialog, tun, toast, render, stehenBleiben });
+  const kredit = window.KreditAnsicht({ S, esc, money, money0, dateDE, monthLabel, kachel: auswKachel, dialog, tun, toast, render, stehenBleiben });
 
   const amazon = window.AmazonAnsicht({ S, esc, money, dateDE, dialog, toast, katErste: (regel) => katErste(regel) });
 
@@ -1359,6 +1356,8 @@
   $view.addEventListener('toggle', (e) => {
     const kachel = e.target.isConnected && e.target.dataset.kachel;
     if (kachel) kachelOffen[e.target.open ? 'add' : 'delete'](kachel);
+    const ausw = e.target.isConnected && e.target.dataset.auswKachel;
+    if (ausw) kachelZu[e.target.open ? 'delete' : 'add'](ausw);
     if (e.target.id === 'filter' && e.target.isConnected) filterOffen = e.target.open;
     if (e.target.id === 'tabelle' && e.target.isConnected) {
       tabelleOffen = e.target.open;
@@ -1462,7 +1461,7 @@
     if (ende < mindestens) versetzt -= mindestens - ende;
     if (Math.abs(versetzt) >= 1) stehenBleiben(Math.max(0, window.scrollY + versetzt));
     // Weit unten in der Liste ist die Überschrift mit dem Zeitraum nicht zu sehen.
-    if (name === 'ausgaben' && lage(neu) < 56) toast(neu.querySelector('h2').textContent);
+    if (name === 'ausgaben' && lage(neu) < 56) toast(`Ausgaben · ${neu.querySelector('.ausgaben-kopf h3').textContent}`);
     gleiten(neu, -Math.sign(dx) * breite);
   }
   $view.addEventListener('pointerdown', (e) => {
@@ -2169,6 +2168,7 @@
     // Kachel der Einstellungen gleich offen: #/settings?ziel=backup
     if (seite === '#/settings' && Object.hasOwn(EINST_SYMBOLE, wert('ziel'))) einstOffen.add(wert('ziel'));
     if (seite === '#/reports' && konto) auswKonto = konto;
+    if (seite === '#/reports' && wert('ziel') === 'kontostand') kachelZu.delete('kontostand');
     if (seite === '#/depot' && konto) depot.waehlen(konto);
     if (seite === '#/transactions') rueckZeile = zeile || rueckZeile;
     const rueck = seite === '#/reports' && !angaben && rueckZeile;

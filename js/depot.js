@@ -63,8 +63,8 @@ window.Depot = (function () {
     return liste.sort((a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : REIHE.indexOf(a.typ) - REIHE.indexOf(b.typ) || (a.nach ? -1 : 0) - (b.nach ? -1 : 0)));
   }
 
-  // Posten: { stueck, kosten, gebuehr }. gebuehr ist der Teil der Kosten, der auf Kaufgebühren entfällt, und fehlt, wenn es keine gab.
-  const teilen = (x, teil) => ({ stueck: x.stueck * teil, kosten: x.kosten === null ? null : x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil });
+  // Posten: { stueck, kosten, gebuehr, tag }. tag: Kaufdatum, fehlt, wenn es nicht bekannt ist. gebuehr ist der Teil der Kosten, der auf Kaufgebühren entfällt, und fehlt, wenn es keine gab.
+  const teilen = (x, teil) => ({ stueck: x.stueck * teil, kosten: x.kosten === null ? null : x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil, tag: x.tag });
 
   // Nimmt Stücke heraus, die ältesten zuerst. Liefert ihre Kosten, null, wenn sie nicht vollständig bekannt sind.
   // raus: sammelt auf Wunsch die entnommenen Posten.
@@ -90,20 +90,20 @@ window.Depot = (function () {
     if (!quelle || quelle.posten.some((x) => x.kosten === null) || betrag > vorhanden) { p.posten.push({ stueck, kosten: betrag }); return !quelle; }
     const alle = quelle.posten.reduce((s, x) => s + x.stueck, 0);
     const teil = betrag / vorhanden;
-    p.posten.push(...quelle.posten.map((x) => ({ stueck: stueck * x.stueck / alle, kosten: x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil })));
+    p.posten.push(...quelle.posten.map((x) => ({ stueck: stueck * x.stueck / alle, kosten: x.kosten * teil, gebuehr: (x.gebuehr || 0) * teil, tag: x.tag })));
     quelle.posten = quelle.posten.map((x) => ({ ...x, kosten: x.kosten * (1 - teil), gebuehr: (x.gebuehr || 0) * (1 - teil) }));
     return true;
   }
 
   // Für die Rendite pro Jahr: Wertpapiere, zwischen denen Stücke ohne Geld gewandert sind (neue ISIN, Abspaltung), gehören
-  // zusammen, einzeln ließe sie sich nicht rechnen. stroeme: Geld rein (−) und raus (+), vor Steuern. anlage: Einstand, der
-  // dazukommt oder abgeht. luecke: Käufe fehlen oder ihr Datum ist unbekannt. verloren: Einstand ohne Verkauf ausgebuchter Stücke
-  const neueGruppe = () => ({ stroeme: [], anlage: [], luecke: false, verloren: 0, papiere: [] });
+  // zusammen, einzeln ließe sie sich mit Verkäufen nicht rechnen. stroeme: Geld rein (−) und raus (+), vor Steuern.
+  // luecke: Käufe fehlen oder ihr Datum ist unbekannt. verloren: Einstand ohne Verkauf ausgebuchter Stücke
+  const neueGruppe = () => ({ stroeme: [], gekauft: 0, luecke: false, verloren: 0, papiere: [] });
   function zusammenlegen(papiere, p, q) {
     const [a, b] = [p.gruppe, q.gruppe];
     if (a === b) return;
     a.stroeme.push(...b.stroeme);
-    a.anlage.push(...b.anlage);
+    a.gekauft += b.gekauft;
     a.luecke = a.luecke || b.luecke;
     a.verloren += b.verloren;
     for (const x of papiere.values()) if (x.gruppe === b) x.gruppe = a;
@@ -132,22 +132,20 @@ window.Depot = (function () {
       const bestand = p.posten.reduce((s, x) => s + x.stueck, 0);
       const kostenJetzt = () => [...papiere.values()].reduce((s, q) => s + (q.accountId === b.accountId ? q.posten.reduce((t, x) => t + (x.kosten || 0), 0) : 0), 0);
       const vorher = kostenJetzt();
-      const strom = (betrag) => p.gruppe.stroeme.push({ tag: b.date, betrag });
-      const anlage = (kosten) => { if (kosten === null) p.gruppe.luecke = true; else p.gruppe.anlage.push({ tag: b.date, betrag: kosten }); };
-      const abgang = (kosten) => anlage(kosten === null ? null : -kosten);
+      const strom = (betrag) => p.gruppe.stroeme.push({ tag: b.date, betrag, art: b.typ });
       let ergebnis = null; // Gewinn oder Verlust dieser Buchung, falls bekannt
       if (b.typ === 'kauf') {
         const kosten = -(b.betrag + b.gebuehr);
-        p.posten.push({ stueck: b.stueck, kosten, gebuehr: -b.gebuehr });
+        p.posten.push({ stueck: b.stueck, kosten, gebuehr: -b.gebuehr, tag: b.date });
         jahr(b).gekauft += kosten;
         strom(-kosten);
-        anlage(kosten);
+        p.gruppe.gekauft += kosten;
       } else if (b.typ === 'verkauf') {
         const erloes = b.betrag + b.gebuehr;
         const kosten = entnehmen(p, -b.stueck);
         jahr(b).verkauft += erloes;
         strom(erloes);
-        abgang(kosten);
+        if (kosten === null) p.gruppe.luecke = true;
         if (kosten === null) ohneGewinn(); else { ergebnis = erloes - kosten; gewinn(ergebnis); }
       } else if (b.typ === 'ertrag') {
         const netto = b.betrag + b.gebuehr + b.steuer;
@@ -192,7 +190,7 @@ window.Depot = (function () {
         }
       } else if (b.stueck < 0) {
         const kosten = entnehmen(p, -b.stueck);
-        abgang(kosten);
+        if (kosten === null) p.gruppe.luecke = true;
         // Der Erlös steht in einer eigenen Buchung.
         if (/MATURITY|LIQUIDATION|REDEMPTION/.test(b.vorgang)) { if (kosten === null) ohneGewinn(); else gewinn(-kosten); }
         else { p.gruppe.verloren += kosten || 0; p.ausgebucht.push({ zu: `${kapitalId(b)}|${b.stueck}`, date: b.date, stueck: -b.stueck }); }
@@ -294,29 +292,42 @@ window.Depot = (function () {
     return null;
   }
 
-  // Rendite pro Jahr über alles, was in diesen Wertpapieren passiert ist: Käufe, Verkäufe, Dividenden und heutiger Wert.
-  // Ergebnis: { zins, grund, dauer, ohne }. dauer: wie viele Jahre ein angelegter Euro im Schnitt drin war oder ist.
-  // Unter einem Jahr gibt es keinen Zins, hochgerechnet wäre er irreführend. ohne: was sich nicht einrechnen ließ
-  // grund, falls zins null: kurs | kauf (Käufe oder Kaufdatum fehlen) | ausgebucht | kurz
+  // Rendite pro Jahr, zwei Werte:
+  // zins: nur die Stücke, die noch da sind, mit Einstand und Kaufdatum, also dieselbe Grundlage wie der Gewinn gegenüber dem
+  // Einstand. alles: dazu frühere Käufe, Verkäufe und Dividenden, null, wenn es keine gab oder etwas fehlt.
+  // dauer: wie viele Jahre ein Euro, der noch angelegt ist, im Schnitt schon drin ist. Unter einem Jahr gibt es keinen Zins,
+  // hochgerechnet wäre er irreführend. grund, falls zins null: kurs | kauf (Kauf oder Kaufdatum fehlt) | kurz
+  // ohne: was im zins fehlt, obwohl sein Gewinn bekannt ist. ohneAlles: was in alles fehlt
   function rendite(papiere, kurse) {
     const stroeme = [], ohne = [], gruende = [];
     let angelegt = 0, mal = 0;
-    for (const g of new Set(papiere.map((p) => p.gruppe))) {
-      const da = g.papiere.filter((p) => p.stueck > NICHTS).map((p) => [p, bewerten(p, kurse)]);
-      const gekauft = g.anlage.reduce((s, x) => s + Math.max(0, x.betrag), 0);
-      const grund = g.luecke || !gekauft ? 'kauf' : g.verloren > gekauft * 0.01 ? 'ausgebucht' : da.some(([, w]) => !w) ? 'kurs' : '';
-      if (grund) { gruende.push(grund); ohne.push(...g.papiere); continue; }
-      const letzter = [...g.stroeme, ...g.anlage].reduce((a, s) => (s.tag > a ? s.tag : a), '');
+    for (const p of papiere.filter((x) => x.stueck > NICHTS)) {
+      const w = bewerten(p, kurse);
+      const grund = p.posten.some((x) => x.kosten === null || !x.tag) || p.einstand <= 0 ? 'kauf' : !w ? 'kurs' : '';
+      if (grund) { gruende.push(grund); if (w && w.gewinn !== null) ohne.push(p); continue; }
       // Gekauft nach dem letzten Kurs: Der Wert gilt dann ab dem Kauf.
-      const ende = da.reduce((a, [, w]) => (w.datum > a ? w.datum : a), letzter);
-      stroeme.push(...g.stroeme, ...da.map(([, w]) => ({ tag: w.datum > letzter ? w.datum : letzter, betrag: w.wert })));
-      angelegt += gekauft;
-      mal += g.anlage.reduce((s, x) => s + x.betrag * jahreBis(x.tag, ende), 0);
+      const ende = p.posten.reduce((a, x) => (x.tag > a ? x.tag : a), w.datum);
+      stroeme.push(...p.posten.map((x) => ({ tag: x.tag, betrag: -x.kosten })), { tag: ende, betrag: w.wert });
+      angelegt += p.einstand;
+      mal += p.posten.reduce((s, x) => s + x.kosten * jahreBis(x.tag, ende), 0);
     }
-    if (!angelegt) return { zins: null, grund: gruende[0] || 'kauf', dauer: 0, ohne };
-    const dauer = mal / angelegt;
-    const zins = dauer < 1 ? null : zinsfuss(stroeme);
-    return { zins, grund: dauer < 1 ? 'kurz' : zins === null ? 'kauf' : '', dauer, ohne };
+    const dauer = angelegt ? mal / angelegt : 0;
+    const zins = angelegt && dauer >= 1 ? zinsfuss(stroeme) : null;
+    const grund = zins !== null ? '' : !angelegt ? gruende[0] || 'kauf' : dauer < 1 ? 'kurz' : 'kauf';
+    return { zins, grund, dauer, ohne, ...(zins === null ? { alles: null, ohneAlles: [] } : mitAllem(papiere, kurse)) };
+  }
+
+  function mitAllem(papiere, kurse) {
+    const stroeme = [], ohneAlles = [];
+    for (const g of new Set(papiere.map((p) => p.gruppe))) {
+      const da = g.papiere.filter((p) => p.stueck > NICHTS).map((p) => bewerten(p, kurse));
+      if (g.luecke || !g.gekauft || g.verloren > g.gekauft * 0.01 || da.some((w) => !w)) { ohneAlles.push(...g.papiere); continue; }
+      const letzter = g.stroeme.reduce((a, s) => (s.tag > a ? s.tag : a), '');
+      stroeme.push(...g.stroeme, ...da.map((w) => ({ tag: w.datum > letzter ? w.datum : letzter, betrag: w.wert })));
+    }
+    const gab = (art) => stroeme.some((s) => s.art === art);
+    const [verkaeufe, ertraege] = [gab('verkauf') || gab('erloes'), gab('ertrag')];
+    return { alles: verkaeufe || ertraege ? zinsfuss(stroeme) : null, verkaeufe, ertraege, ohneAlles };
   }
 
   // Überweisungen zum oder vom Depotkonto, die auf dem anderen Konto als Ausgabe oder Einnahme zählen. Weil die

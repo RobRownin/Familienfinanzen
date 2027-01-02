@@ -141,18 +141,19 @@ window.DepotAnsicht = function (h) {
 
   // ---------- Rendite pro Jahr ----------
   const dauerText = (jahre) => { const m = Math.floor(jahre * 12); return m < 1 ? 'weniger als einen Monat' : anzahl(m, 'Monat', 'Monate'); };
-  // Zeile in den Einzelheiten und darunter, was dazu zu wissen ist.
+  const inkl = (r, kurz) => (kurz && r.verkaeufe && r.ertraege ? 'inkl. Verk. + Div.' : `inkl. ${[r.verkaeufe && 'Verkäufen', r.ertraege && 'Dividenden'].filter(Boolean).join(' und ')}`);
+  const mitAllem = (r, kurz) => (r.alles === null ? '' : `(${prozent(r.alles)} ${inkl(r, kurz)})`);
+  // Zeilen in den Einzelheiten und darunter, was dazu zu wissen ist
   function jahresRendite(p, r) {
-    const andere = p.gruppe.papiere.filter((x) => x !== p);
+    const andere = p.gruppe.papiere.filter((x) => x !== p && x.name !== p.name);
     const warum = {
       kurz: `Ø pro Jahr steht hier, sobald dein Geld im Schnitt ein Jahr angelegt ist, bisher sind es ${dauerText(r.dauer)}. Vorher wäre die Hochrechnung irreführend.`,
-      kurs: `Ø pro Jahr fehlt, weil ein Kurs fehlt${andere.length ? ` (gerechnet zusammen mit ${namen(andere)})` : ''}.`,
-      kauf: 'Ø pro Jahr fehlt, weil nicht alle Käufe mit Datum bekannt sind.',
-      ausgebucht: 'Ø pro Jahr fehlt, weil Stücke ohne Verkauf ausgebucht wurden.'
+      kurs: 'Ø pro Jahr fehlt, weil der Kurs fehlt.',
+      kauf: 'Ø pro Jahr fehlt, weil nicht alle Käufe mit Datum bekannt sind.'
     }[r.grund];
     return {
-      zeile: r.zins === null ? '' : zeile('Ø pro Jahr', prozent(r.zins), farbe(r.zins * 1000)),
-      text: warum ? `<p class="muted small">${warum}</p>` : andere.length ? `<p class="muted small">Ø pro Jahr gilt zusammen mit ${namen(andere)}, weil Stücke von dort stammen oder dorthin gingen.</p>` : ''
+      zeile: r.zins === null ? '' : zeile('Ø pro Jahr', prozent(r.zins), farbe(r.zins * 1000)) + (r.alles === null ? '' : zeile(`Ø pro Jahr ${inkl(r)}`, prozent(r.alles), farbe(r.alles * 1000))),
+      text: warum ? `<p class="muted small">${warum}</p>` : r.alles !== null && andere.length ? `<p class="muted small">Der Wert ${inkl(r)} gilt zusammen mit ${namen(andere)}, weil Stücke von dort stammen oder dorthin gingen.</p>` : ''
     };
   }
 
@@ -187,16 +188,17 @@ window.DepotAnsicht = function (h) {
     const r = D.rendite([...bestand, ...frueher], kurse);
     // Was ohne Kurs oder Einstand ist, steht schon in den Hinweisen darunter.
     const genannt = new Set(bestand.filter((p) => { const w = D.bewerten(p, kurse); return !w || w.gewinn === null; }).map((p) => p.name));
-    const ohne = r.ohne.filter((p) => !genannt.has(p.name));
+    const ohneAlles = r.ohneAlles.filter((p) => !genannt.has(p.name));
     return karte(`<p class="kr-gross">${money(wert)}</p>
         ${bekannt.length ? `<p class="dp-plus ${farbe(plus)}">${plusGeld(plus)}${bezahlt > 0 ? ` (${prozent(plus / bezahlt)})` : ''} <span class="muted small">gegenüber Einstand</span></p>` : ''}
-        ${r.zins === null ? '' : `<p class="dp-plus ${farbe(r.zins * 1000)}">Ø ${prozent(r.zins)} pro Jahr <span class="muted small">mit Verkäufen und Dividenden</span></p>`}
+        ${r.zins === null ? '' : `<p class="dp-plus ${farbe(r.zins * 1000)}">Ø ${prozent(r.zins)} pro Jahr <span class="muted small">${mitAllem(r)}</span></p>`}
         ${r.grund === 'kurz' ? `<p class="muted small">Ø pro Jahr steht hier, sobald dein Geld im Schnitt ein Jahr angelegt ist, bisher sind es ${dauerText(r.dauer)}.</p>` : ''}
-        ${r.zins !== null && ohne.length ? `<p class="muted small">Nicht im Ø pro Jahr enthalten: ${namen(ohne)}.</p>` : ''}
+        ${r.zins !== null && r.ohne.length ? `<p class="muted small">Ohne Kaufdatum und deshalb nicht im Ø pro Jahr: ${namen(r.ohne)}.</p>` : ''}
+        ${r.alles !== null && ohneAlles.length ? `<p class="muted small">In der Klammer nicht enthalten, weil Angaben fehlen: ${namen(ohneAlles)}.</p>` : ''}
         ${fehlt ? `<p class="hint-warn">Ohne Kurs und deshalb nicht enthalten: ${namen(bestand.filter((p) => !D.bewerten(p, kurse)))}.</p>` : ''}
         ${bekannt.length < mit.length ? `<p class="hint-warn">Einstand nicht vollständig bekannt, der Gewinn fehlt hier: ${namen(mit.filter(([, w]) => w.gewinn === null).map(([p]) => p))}.</p>` : ''}
         <p class="muted small">Kurse vom ${esc(dateDE(tage[0]))}${tage[0] === tage[tage.length - 1] ? '' : ` bis ${esc(dateDE(tage[tage.length - 1]))}`}, vor Steuern und Gebühren.</p>
-        ${r.zins === null ? '' : `<details class="dp-erklaerung" ${klapp('rendite')}><summary class="small">Was heißt „Ø pro Jahr“?</summary><p class="muted small">Das ist der Jahreszins mit Zinseszins, der zu all deinen Käufen, Verkäufen und Dividenden am jeweiligen Tag und zum heutigen Wert passt, in Excel XINTZINSFUSS. Auch schon verkaufte Wertpapiere zählen mit. Kaufgebühren sind abgezogen, Steuern nicht. Deshalb kann er vom Gewinn gegenüber dem Einstand abweichen, sogar im Vorzeichen. Er steht erst da, wenn das Geld im Schnitt ein Jahr angelegt ist.</p></details>`}`, money0(wert));
+        ${r.zins === null ? '' : `<details class="dp-erklaerung" ${klapp('rendite')}><summary class="small">Was heißt „Ø pro Jahr“?</summary><p class="muted small">Das ist der Jahreszins mit Zinseszins, mit dem dein Geld seit dem jeweiligen Kauftag auf den heutigen Wert gewachsen ist, in Excel XINTZINSFUSS. Er zählt nur Stücke, die du noch hast, genau wie der Gewinn gegenüber dem Einstand. In Klammern zählt alles mit, auch schon verkaufte Stücke mit ihrem Erlös und die Dividenden am Tag der Zahlung. Kaufgebühren sind abgezogen, Steuern nicht. Er steht erst da, wenn das Geld im Schnitt ein Jahr angelegt ist.</p></details>`}`, money0(wert));
   }
 
   async function abrufen() {
@@ -458,7 +460,7 @@ window.DepotAnsicht = function (h) {
         <span class="tx-main"><span class="tx-merchant">${esc(p.name)}</span><span class="tx-amount ${da ? '' : farbe(p.gewinn)}">${money(w ? w.wert : da ? p.einstand : p.gewinn)}</span></span>
         ${da && gesamt > 0 ? `<span class="dp-anteil" aria-hidden="true"><span class="dp-farbe-${konten.find((k) => k.id === p.accountId).farbe}" data-stil="width:${teil.toFixed(2)}%"></span></span>` : ''}
         ${depot || w || ohne ? `<span class="tx-sub"><span>${depot ? esc(depot.name) : w ? `Einstand ${money(p.einstand)}` : ''}</span>${w && w.gewinn !== null ? `<span class="${farbe(w.gewinn)}">${plusGeld(w.gewinn)}${p.einstand > 0 ? ` (${prozent(w.gewinn / p.einstand)})` : ''}</span>` : ''}${ohne ? '<span>Einstand, Kurs fehlt</span>' : ''}</span>` : ''}
-        ${r && r.zins !== null ? `<span class="tx-sub"><span></span><span class="${farbe(r.zins * 1000)}">Ø ${prozent(r.zins)} pro Jahr</span></span>` : ''}
+        ${r && r.zins !== null ? `<span class="tx-sub"><span></span><span class="${farbe(r.zins * 1000)}">Ø ${prozent(r.zins)} pro Jahr${r.alles === null ? '' : ` <span class="muted">${mitAllem(r, true)}</span>`}</span></span>` : ''}
         <span class="tx-sub"><span>${da ? `${stueckText(p)}${p.schnitt && p.klasse !== 'BOND' ? ` · Einstandskurs ${kursText(p.schnitt)}` : ''}` : `zuletzt ${esc(dateDE(p.buchungen[0].date))}`}</span><span>${p.hinweise.length || offeneAusbuchung(p) ? '<span class="chip chip-warn">unvollständig</span>' : anteil}</span></span>
       </summary>
       <div class="dp-inhalt">

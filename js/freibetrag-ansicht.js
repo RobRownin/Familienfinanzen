@@ -1,6 +1,6 @@
 // Karte „Freibetrag“ auf der Seite „Depot“, gerechnet wird in freibetrag.js. h: Helfer aus app.js
 window.FreibetragAnsicht = function (h) {
-  const { S, esc, money, money0, dateDE, dialog, tun, toast, stehenBleiben } = h;
+  const { S, esc, money, money0, dateDE, dialog, tun, toast, stehenBleiben, kachel } = h;
   const F = window.Freibetrag;
   const Z = window.Zeitraum;
   const euro = (t) => window.Verbrauch.zahl(t, true);
@@ -45,17 +45,15 @@ window.FreibetragAnsicht = function (h) {
 
   function html(konten, klapp) {
     const u = uebersicht();
-    const kopf = `<p class="muted small">Freibetrag ${jahr()}</p>`;
+    const karte = (inhalt, wert) => kachel('dp-freibetrag', 4, `Freibetrag ${jahr()}`, inhalt, { wert, klasse: 'verlauf kr-karte' });
     if (!u.banken.length) {
-      return `<section class="verlauf kr-karte fb-karte" aria-label="Freibetrag">${kopf}
-        <p>Trage deine Freistellungsaufträge ein, dann siehst du, was noch frei ist. Der Rechner unten übernimmt den Rest.</p>
-        <button class="btn btn-breit" type="button" data-fb="neu">Bank eintragen</button></section>`;
+      return karte(`<p>Trage deine Freistellungsaufträge ein, dann siehst du, was noch frei ist. Der Rechner darunter übernimmt den Rest.</p>
+        <button class="btn btn-breit" type="button" data-fb="neu">Bank eintragen</button>`);
     }
     const anteil = Math.min(100, (u.verbraucht / Math.max(1, u.auftrag)) * 100).toFixed(1);
     const ohneAuftrag = u.pausch - u.auftrag;
     const ohneArt = [...new Set(u.banken.flatMap((b) => [...b.alles.ohneArt.values()]))];
-    return `<section class="verlauf kr-karte fb-karte" aria-label="Freibetrag">${kopf}
-        <p class="kr-gross">${money(u.frei)} <span class="fb-frei">noch frei</span></p>
+    return karte(`<p class="kr-gross">${money(u.frei)} <span class="fb-frei">noch frei</span></p>
         <div class="fb-balken" aria-hidden="true"><span data-stil="width:${anteil}%"></span></div>
         <p class="muted small">${money(u.verbraucht)} von ${money(u.auftrag)} verbraucht</p>
         <ul class="fb-banken">${u.banken.map((b) => `<li><button type="button" data-fb="aendern" data-id="${esc(b.id)}" aria-label="${esc(b.bank)} ändern"><span><b>${esc(b.bank)}</b><br><span class="muted small">${zeileText(b)}</span></span><span class="fb-wert"><b>${money(b.frei)}</b><br><span class="muted small">frei</span></span></button></li>`).join('')}</ul>
@@ -64,8 +62,7 @@ window.FreibetragAnsicht = function (h) {
         ${u.banken.map((b) => rechnung(b, klapp)).join('')}
         ${ohneAuftrag < 0 ? `<p class="hint-warn">Deine Aufträge ergeben zusammen ${money(u.auftrag)}. Erlaubt sind ${money0(u.pausch)}.</p>` : ohneAuftrag > 0 ? `<p class="muted small">Für ${money(ohneAuftrag)} vom Pauschbetrag gibt es hier keinen Auftrag.</p>` : ''}
         <button class="btn btn-breit" type="button" data-fb="neu">Weitere Bank eintragen</button>
-        <div class="dp-kursknoepfe"><button class="link link-edit" type="button" data-fb="pausch">Pauschbetrag: ${money0(u.pausch)}</button>${fonds().length && !ohneArt.length ? '<button class="link link-edit" type="button" data-fb="fonds">Art der Fonds</button>' : ''}</div>
-      </section>`;
+        <div class="dp-kursknoepfe"><button class="link link-edit" type="button" data-fb="pausch">Pauschbetrag: ${money0(u.pausch)}</button>${fonds().length && !ohneArt.length ? '<button class="link link-edit" type="button" data-fb="fonds">Art der Fonds</button>' : ''}</div>`, `${money0(u.frei)} frei`);
   }
 
   // Fonds im Bestand und solche mit Erträgen in diesem Jahr: [id, Name]

@@ -1,6 +1,6 @@
 // Abschnitt „Krypto“ auf der Seite „Depot“ zu krypto.js. h: Helfer aus app.js und depot-ansicht.js
 window.KryptoAnsicht = function (h) {
-  const { S, esc, money, dateDE, dialog, tun, toast, render, stehenBleiben, kursText, klapp, neuZeichnen, kurseHolen } = h;
+  const { S, esc, money, dateDE, dialog, tun, toast, render, stehenBleiben, money0, kachel, kursText, klapp, neuZeichnen, kurseHolen } = h;
   const Y = window.Krypto;
   const BOERSEN = ['Binance', 'Bitpanda', 'eToro'];
   const KLEIN = 1; // Euro, darunter steht ein Coin zugeklappt
@@ -18,18 +18,16 @@ window.KryptoAnsicht = function (h) {
     const bekannt = liste.filter(({ a }) => a.wert !== null);
     const schluessel = S.walletDienst();
     const hatWallets = wallets().length > 0;
-    return `<h2 id="krypto">Krypto</h2>
-      ${liste.length ? `<section class="verlauf kr-karte dp-heute" aria-label="Krypto-Bestand">
-        <p class="muted small">Wallets und Börsen</p>
+    return `<div id="krypto">${kachel('dp-krypto', 7, 'Krypto', `
+      ${liste.length ? `<p class="muted small">Wallets und Börsen</p>
         <p class="kr-gross">${bekannt.length ? money(summe(bekannt.map(({ a }) => a))) : '–'}</p>
         ${meldung ? `<p class="hint-warn" role="status">${esc(meldung)}</p>` : ''}
         ${hatWallets && !schluessel ? '<p class="hint-warn">Für den Abruf der Wallets fehlt noch der Zugang zu Zerion.</p>' : ''}
         ${hatWallets ? (schluessel ? `<button class="btn btn-breit" type="button" data-dp="krypto-abrufen" ${laeuft ? 'disabled' : ''}>${laeuft ? 'Bestand wird geholt…' : 'Bestand aktualisieren'}</button>` : '<button class="btn btn-primary btn-breit" type="button" data-dp="krypto-dienst">Zugang einrichten</button>') : ''}
         ${schluessel ? '<div class="dp-kursknoepfe"><button class="link link-edit" type="button" data-dp="krypto-dienst">Zugang zu Zerion</button></div>' : ''}
-      </section>
       <ul class="tx-list">${liste.map(zeile).join('')}</ul>` : '<p>Trage öffentliche Adressen deiner Wallets ein (Solana, Ethereum, Polygon), dann zeigt die App den Bestand mit Wert in Euro. Coins auf Börsen trägst du von Hand ein.</p>'}
       <div class="ky-neu"><button class="btn" type="button" data-dp="wallet">Wallet hinzufügen</button><button class="btn" type="button" data-dp="boerse">Börse hinzufügen</button></div>
-      ${liste.length ? '<p class="muted small">Zählt in der Übersicht bei „Depots“ mit. Gestaktes, Verliehenes und offene Orders fehlen bei Wallets.</p>' : ''}`;
+      ${liste.length ? '<p class="muted small">Zählt in der Übersicht bei „Depots“ mit. Gestaktes, Verliehenes und offene Orders fehlen bei Wallets.</p>' : ''}`, { wert: bekannt.length ? money0(summe(bekannt.map(({ a }) => a))) : '', klasse: 'verlauf kr-karte dp-heute' })}</div>`;
   }
 
   const stueck = (v) => v.toLocaleString('de-DE', v >= 1 ? { maximumFractionDigits: 4 } : { maximumSignificantDigits: 4 });

@@ -551,7 +551,7 @@ button.bilanz-zeile { cursor: pointer; }
 .ausw-ausgaben > .seg { margin-bottom: 0; }
 .ausw-ausgaben > p { margin: 6px 0 8px; }
 
-/* Auswertung: je Thema eine einklappbare Kachel mit farbigem Kopf. Der Inhalt bleibt weiß, damit Diagramme und Tabellen gut lesbar sind.
+/* Auswertung und Depot: je Thema eine einklappbare Kachel mit farbigem Kopf. Der Inhalt bleibt weiß, damit Diagramme und Tabellen gut lesbar sind.
    Listen und Tabellen reichen bis an den Rand, damit kein Kasten im Kasten steht. */
 .ausw-kachel { --kachel: var(--dp, var(--accent)); margin-bottom: 12px; padding: 0; border: 1px solid color-mix(in srgb, var(--kachel) 45%, var(--surface)); border-radius: var(--radius); background: var(--surface); }
 .ausw-kachel > .kachel-kopf { margin: 0; padding: 8px 12px; }
@@ -760,12 +760,10 @@ textarea { resize: vertical; }
 .dp-arten select { flex: none; width: auto; max-width: 45%; }
 .dp-haken { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text); cursor: pointer; }
 .dp-haken > input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
-.dp-rechner { margin-top: 12px; }
 .dp-rechner select { text-overflow: ellipsis; }
 .dp-werte th, .dp-werte td { font-size: 14px; }
 .dp-werte th[scope="row"] { white-space: normal; }
 .dp-werte td, .dp-werte thead th { padding-left: 8px; white-space: nowrap; }
-.dp-heute { margin-bottom: 12px; }
 .dp-heute > p { margin: 4px 0; }
 .dp-plus { font-weight: 700; font-variant-numeric: tabular-nums; }
 .dp-plus > span { font-weight: 400; }
@@ -784,6 +782,4 @@ textarea { resize: vertical; }
 .ky-reihe { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 8px; }
 .ky-boerse { background: color-mix(in srgb, var(--dp-7) 9%, var(--surface)); }
 .ky-boerse[open] > summary { background: color-mix(in srgb, var(--dp-7) 20%, var(--surface)); }
-.tx-list > li:last-child > .ky-boerse { border-radius: 0 0 var(--radius) var(--radius); }
-.tx-list > li:first-child > .ky-boerse { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
 .ky-art { color: color-mix(in srgb, var(--dp-7) 70%, var(--text)); }

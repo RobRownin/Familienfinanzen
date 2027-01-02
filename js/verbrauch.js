@@ -284,6 +284,31 @@ window.Verbrauch = (function () {
     };
   }
 
+  // Wann im Jahr abgelesen wurde, für die Grafik. x: Lage im Jahr von 0 bis 1, jeder Monat gleich breit
+  //   punkte: Stände aus dem Jahr. stuecke: Verbindungen [{ x1, w1, x2, w2, lang }], am Jahreswechsel abgeschnitten
+  //   luecken: mehr als LANG Tage ohne Ablesung [{ x1, x2, von, bis, tage }], bis leer: seitdem nicht mehr abgelesen
+  function ablesungen(z, jahr, heute) {
+    const [anfang, ende] = [`${jahr}-01-01`, `${jahr}-12-31`];
+    const lage = (d) => (d < anfang ? 0 : d > ende ? 1 : (Number(d.slice(5, 7)) - 1 + (Number(d.slice(8)) - 0.5) / tageIm(d)) / 12);
+    const liste = staende(z);
+    const stuecke = [], luecken = [];
+    const luecke = (von, bis) => {
+      const tage = nr(bis || heute) - nr(von);
+      if (tage > LANG) luecken.push({ x1: lage(von), x2: lage(bis || heute), von, bis, tage });
+    };
+    liste.slice(1).forEach((b, i) => {
+      const a = liste[i];
+      if (b.datum < anfang || a.datum > ende) return;
+      const tage = nr(b.datum) - nr(a.datum);
+      const am = (d) => danach(a) + ((b.stand - danach(a)) * (nr(d) - nr(a.datum))) / tage;
+      stuecke.push({ x1: lage(a.datum), w1: a.datum < anfang ? am(anfang) : danach(a), x2: lage(b.datum), w2: b.datum > ende ? am(ende) : b.stand, lang: tage > LANG });
+      luecke(a.datum, b.datum);
+    });
+    const letzter = liste[liste.length - 1];
+    if (letzter && letzter.datum <= ende && heute >= anfang) luecke(letzter.datum, '');
+    return { punkte: liste.filter((s) => s.datum >= anfang && s.datum <= ende).map((s) => ({ ...s, x: lage(s.datum) })), stuecke, luecken };
+  }
+
   // Zähler, deren Abschläge aus denselben Regeln kommen, z. B. Strom und Gas in einer Abbuchung.
   function gruppen(alle, regeln) {
     const da = new Set(regeln.map((r) => r.id));
@@ -319,5 +344,5 @@ window.Verbrauch = (function () {
     };
   }
 
-  return { TYPEN, zahl, brutto, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gesamt, gruppen, abgleich };
+  return { TYPEN, LANG, ablesungen, zahl, brutto, plus, staende, preise, danach, fehler, listeLesen, listePruefen, tage, summe, vorjahr, gesamt, gruppen, abgleich };
 })();

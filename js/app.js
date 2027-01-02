@@ -69,7 +69,7 @@
   }
 
   let monat = ''; // in der Übersicht gewählter Monat, leer = der neueste, beim Seitenwechsel weg
-  let artFilter = ''; // in der Übersicht angetippte Kachel: 'einnahmen', 'ausgaben', 'fix' oder 'flexibel', beim Seitenwechsel weg
+  let artFilter = ''; // in der Übersicht angetippte Kachel: ein Schlüssel aus ARTEN wie 'einnahmen' oder 'fix', beim Seitenwechsel weg
   let katFilter = ''; // in der Übersicht angetippte Kategorie, beim Seitenwechsel weg
   let suche = ''; // bleibt beim Bearbeiten stehen, beim Seitenwechsel weg
   let pruefOffen = null; // unter „Prüfen“ aufgeklappt: { key, art: 'einzeln' oder 'regel' }, beim Seitenwechsel weg
@@ -165,6 +165,8 @@
   // Filter unter „Umsätze“. Die Einträge in FILTER stehen in der Reihenfolge, in der sie als Knöpfe erscheinen.
   const ARTEN = {
     einnahmen: ['Einnahmen', (t) => K.zaehlt(t) && !K.istAusgabe(t)],
+    einfix: ['Fixe Einnahmen', (t) => K.istFixeEinnahme(t.category)],
+    einflexibel: ['Flexible Einnahmen', (t) => K.zaehlt(t) && !K.istAusgabe(t) && !K.istFixeEinnahme(t.category)],
     ausgaben: ['Ausgaben', (t) => K.istAusgabe(t)],
     fix: ['Fixe Ausgaben', (t) => K.istAusgabe(t) && !!t.turnus],
     flexibel: ['Flexible Ausgaben', (t) => K.istAusgabe(t) && !t.turnus],
@@ -435,9 +437,13 @@
       const spend = sum(ausgaben);
       const fix = ausgaben.filter((t) => t.turnus);
       const flexibel = ausgaben.filter((t) => !t.turnus);
-      const zeigtEinnahmen = artFilter === 'einnahmen';
+      const einFix = einnahmen.filter((t) => K.istFixeEinnahme(t.category));
+      const einFlexibel = einnahmen.filter((t) => !K.istFixeEinnahme(t.category));
+      const zeigtEinnahmen = artFilter.startsWith('ein');
       const [art, keine, auswahl] = {
         einnahmen: ['Einnahmen', 'Einnahmen', einnahmen],
+        einfix: ['Fixe Einnahmen', 'fixen Einnahmen', einFix],
+        einflexibel: ['Flexible Einnahmen', 'flexiblen Einnahmen', einFlexibel],
         fix: ['Fixe Ausgaben', 'fixen Ausgaben', fix],
         flexibel: ['Flexible Ausgaben', 'flexiblen Ausgaben', flexibel]
       }[artFilter] || ['Ausgaben', 'Ausgaben', ausgaben];
@@ -462,11 +468,17 @@
         const an = artFilter === name.toLowerCase();
         return `<button class="bilanz-zeile ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span>${name}${vergleich(name === 'Ausgaben')}</span><span class="bilanz-wert ${farbe}">${money0(wert)}</span></button>`;
       };
-      // Anteil in ganzen Prozent. null, wenn es nichts zu teilen gibt, z. B. weil Rückerstattungen überwiegen.
-      const anteilFix = spend < 0 && sum(fix) <= 0 && sum(flexibel) <= 0 ? Math.round((sum(fix) / spend) * 100) : null;
-      const teil = (name, wert, prozent) => {
-        const an = artFilter === name.toLowerCase();
-        return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${name.toLowerCase()}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
+      const teil = (name, art, wert, prozent) => {
+        const an = artFilter === art;
+        return `<button class="teil ${an ? 'active' : ''}" type="button" data-art="${art}" aria-pressed="${an}"><span class="teil-name"><span class="teil-punkt anteil-${name.toLowerCase()}"></span>${name}${prozent === null ? '' : `<span class="teil-prozent">${prozent} %</span>`}</span><span class="teil-wert">${money0(wert)}</span></button>`;
+      };
+      // Balken und Beträge unter Einnahmen und Ausgaben. Anteile in ganzen Prozent, ohne sie, wenn es nichts
+      // zu teilen gibt, z. B. weil Rückerstattungen oder Rückbuchungen überwiegen.
+      const teile = (fixArt, fixWert, flexArt, flexWert, vorzeichen) => {
+        const teilbar = (fixWert + flexWert) * vorzeichen > 0 && fixWert * vorzeichen >= 0 && flexWert * vorzeichen >= 0;
+        const p = teilbar ? Math.round((fixWert / (fixWert + flexWert)) * 100) : null;
+        return `<div class="anteil" aria-hidden="true">${p === null ? '' : `<span class="anteil-fix" data-anteil="${p}"></span><span class="anteil-flexibel" data-anteil="${100 - p}"></span>`}</div>
+            <div class="teile">${teil('Fix', fixArt, fixWert, p)}${teil('Flexibel', flexArt, flexWert, p === null ? null : 100 - p)}</div>`;
       };
       const pfeil = (richtung, ziel, text) => blaetterKnopf(richtung, ziel && `data-monat="${ziel}"`, `${text}${ziel ? `: ${monthLabel(ziel)}` : ''}`);
       return `
@@ -478,11 +490,13 @@
         </div>
         <div class="wisch-feld"><details class="bilanz kachel klapp-kachel" data-kachel="bilanz" data-aktiv="${artFilter}" ${kachelOffen.has('bilanz') ? 'open' : ''}>
           <summary class="kachel-kopf"><h2>Monatsbilanz${letzterImport(txs)}</h2><span class="nur-zu"><span class="saldo-wort">Saldo</span> ${money0(income + spend)}</span></summary>
-          ${zeile('Einnahmen', income, 'pos')}
+          <div class="bilanz-einnahmen" role="group" aria-label="Einnahmen">
+            ${zeile('Einnahmen', income, 'pos')}
+            ${teile('einfix', sum(einFix), 'einflexibel', sum(einFlexibel), 1)}
+          </div>
           <div class="bilanz-ausgaben" role="group" aria-label="Ausgaben">
             ${zeile('Ausgaben', spend, 'neg')}
-            <div class="anteil" aria-hidden="true">${anteilFix === null ? '' : `<span class="anteil-fix" data-anteil="${anteilFix}"></span><span class="anteil-flexibel" data-anteil="${100 - anteilFix}"></span>`}</div>
-            <div class="teile">${teil('Fix', sum(fix), anteilFix)}${teil('Flexibel', sum(flexibel), anteilFix === null ? null : 100 - anteilFix)}</div>
+            ${teile('fix', sum(fix), 'flexibel', sum(flexibel), -1)}
           </div>
           <div class="bilanz-zeile bilanz-saldo"><span>Saldo</span><span class="bilanz-wert">${money0(income + spend)}</span></div>
         </details>
@@ -592,8 +606,8 @@
           <div id="rule-list">${regelListe()}</div>
         `)}
         ${einstKachel('kategorien', 'Kategorien', 'Anlegen, umbenennen, löschen', S.kategorienPlan() ? warnung('prüfen') : S.categories().length, `
-          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ' <span class="muted small">Einnahme</span>' : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
-          <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
+          ${S.kategorienPlan() ? umstellHinweis() : `<ul class="rule-list">${S.categories().map((c) => `<li><span><b>${esc(c)}</b>${K.istEinnahme(c) ? ` <span class="muted small">Einnahme, ${K.istFixeEinnahme(c) ? 'fix' : 'flexibel'}</span>` : ''}</span>${c === K.UMBUCHUNG ? '<span class="muted small">fest, zählt nicht mit</span>' : `<span class="rule-actions"><button class="link link-edit" type="button" data-edit-cat="${esc(c)}">Umbenennen</button><button class="link" type="button" data-del-cat="${esc(c)}">Löschen</button></span>`}</li>`).join('')}</ul>
+          <p class="muted small">Beginnt der Name mit „Einnahme“, zählen Geldeingänge als Einnahme, mit „fix“ im Namen als fixe, sonst als flexible. Bei allen anderen mindern sie die Ausgaben, z. B. Rückerstattungen.</p>
           <button class="btn" id="add-cat">+ Kategorie</button>`}
         `)}
         ${kontenKarte()}
@@ -651,8 +665,10 @@
     const werte = (m) => {
       const txs = jeMonat.get(m) || [];
       const aus = txs.filter((t) => K.istAusgabe(t));
-      const ein = sum(txs.filter((t) => !K.istAusgabe(t)));
-      return { ein, aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs), um: sum(umbuchungen.get(m) || []) };
+      const ein = txs.filter((t) => !K.istAusgabe(t));
+      const einFix = ein.filter((t) => K.istFixeEinnahme(t.category));
+      const einFlexibel = ein.filter((t) => !K.istFixeEinnahme(t.category));
+      return { ein: sum(ein), einFix: sum(einFix), einFlexibel: sum(einFlexibel), aus: ausgabenSumme(aus), fix: ausgabenSumme(aus.filter((t) => t.turnus)), flexibel: ausgabenSumme(aus.filter((t) => !t.turnus)), saldo: sum(txs), um: sum(umbuchungen.get(m) || []) };
     };
     return { alle, konten, konto, stand, ...fenster, jeMonat, werte };
   }
@@ -698,7 +714,7 @@
   // Farben wie im Diagramm: Einnahmen grün, Ausgaben rot, Saldo nach Vorzeichen, 0 € bleibt neutral
   function wertFarbe(k, wert) {
     if (!Math.round(wert) || k === 'um') return '';
-    return k === 'ein' || (k === 'saldo' && wert > 0) ? 'pos' : 'neg';
+    return k.startsWith('ein') || (k === 'saldo' && wert > 0) ? 'pos' : 'neg';
   }
 
   // Unter den Gesamtzahlen: dieselben Werte je Konto. Antippen zeigt das Konto mit seinen Diagrammen.
@@ -735,35 +751,39 @@
       ]
       : [{ titel: monthLabel(monatNr), zeit: a.stand.luecke(monatNr) || 'ganzer Monat', wert: (k) => a.werte(monatNr)[k] }];
     // Die Zahlen eines Monats führen zu den Umsätzen, aus denen sie bestehen.
-    const zelle = (name, k, text) => {
+    const arten = { ein: 'einnahmen', einFix: 'einfix', einFlexibel: 'einflexibel', aus: 'ausgaben', fix: 'fix', flexibel: 'flexibel', um: 'umbuchung' };
+    const zelle = (k, text) => {
       // Der Saldo eines Kontos hat keine eigene Liste: Die Umsätze des Kontos enthalten auch Umbuchungen.
       if (gesamt || (a.konto && k === 'saldo')) return text;
-      const ziel = a.konto ? umsatzLink(monatNr, a.konto, k === 'um' ? 'umbuchung' : name.toLowerCase()) : k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${name.toLowerCase()}`;
-      return `<a class="zahl-link" href="${ziel}" aria-label="${name} ${text}, Umsätze zeigen">${text}</a>`;
+      const ziel = a.konto ? umsatzLink(monatNr, a.konto, arten[k]) : k === 'saldo' ? umsatzLink(monatNr) : `#/dashboard?m=${monatNr}&amp;a=${arten[k]}`;
+      return `<a class="zahl-link" href="${ziel}" aria-label="${k === 'saldo' ? 'Saldo' : ARTEN[arten[k]][0]} ${text}, Umsätze zeigen">${text}</a>`;
     };
-    const feld = (name, k, wert) => `<td class="${wertFarbe(k, wert)}">${zelle(name, k, wert === null ? '–' : money0(wert))}</td>`;
-    const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => feld(name, k, x.wert(k))).join('')}</tr>`;
+    const feld = (k, wert) => `<td class="${wertFarbe(k, wert)}">${zelle(k, wert === null ? '–' : money0(wert))}</td>`;
+    const zeile = (name, k, klasse = '') => `<tr class="${klasse}"><th scope="row">${name}</th>${spalten.map((x) => feld(k, x.wert(k))).join('')}</tr>`;
     return `<div id="verlauf-werte" data-monat="${m || ''}">
         <table class="zeitraum-werte">
           <thead><tr><td></td>${spalten.map((x) => `<th scope="col">${esc(x.titel)}<span>${esc(x.zeit)}</span></th>`).join('')}</tr></thead>
-          <tbody>${zeile('Einnahmen', 'ein')}${zeile('Ausgaben', 'aus')}${zeile('Fix', 'fix', 'davon')}${zeile('Flexibel', 'flexibel', 'davon')}${zeile('Saldo', 'saldo', 'saldo')}${a.konto ? zeile('Umbuchungen', 'um', 'umbuchungen') : ''}</tbody>
+          <tbody>${zeile('Einnahmen', 'ein')}${zeile('Fix', 'einFix', 'davon')}${zeile('Flexibel', 'einFlexibel', 'davon')}${zeile('Ausgaben', 'aus')}${zeile('Fix', 'fix', 'davon')}${zeile('Flexibel', 'flexibel', 'davon')}${zeile('Saldo', 'saldo', 'saldo')}${a.konto ? zeile('Umbuchungen', 'um', 'umbuchungen') : ''}</tbody>
         </table>
         <div class="verlauf-fuss">${gesamt ? '<span class="muted small">Monat antippen, um seine Werte zu sehen.</span>' : a.konto ? `<a class="fix-link" href="${umsatzLink(monatNr, a.konto)}">Umsätze dieses Kontos &rsaquo;</a>` : `<a class="fix-link" href="#/dashboard?m=${monatNr}">Zur Übersicht &rsaquo;</a><a class="fix-link" href="${umsatzLink(monatNr)}">Alle Umsätze &rsaquo;</a>`}</div>
       </div>`;
   }
 
-  // Oben Einnahmen neben Ausgaben (fix und flexibel gestapelt), darunter der Saldo mit dem Betrag an jedem Balken.
+  // Oben Einnahmen neben Ausgaben (beide fix und flexibel gestapelt), darunter der Saldo mit dem Betrag an jedem Balken.
   // Größen stehen in data-stil, render() setzt sie, denn style="…" verbietet die CSP.
   function verlauf(a) {
     const daten = a.monate.map((m) => ({ m, ...a.werte(m), luecke: a.stand.luecke(m) }));
     // Der höchste Balken im gezeigten Zeitraum bestimmt die Skala
-    const skala = Z.skala(Math.max(...daten.map((d) => Math.max(d.ein, Math.max(0, d.fix) + Math.max(0, d.flexibel)))));
+    const skala = Z.skala(Math.max(...daten.map((d) => Math.max(Math.max(0, d.einFix) + Math.max(0, d.einFlexibel), Math.max(0, d.fix) + Math.max(0, d.flexibel)))));
     const max = skala[skala.length - 1];
     const hoch = Math.max(0, ...daten.map((d) => d.saldo));
     const tief = Math.min(0, ...daten.map((d) => d.saldo));
     const spann = hoch - tief || 1;
     const null0 = (-tief / spann) * 100;
     const hoehe = (v, von) => `height:${((Math.max(0, v) / von) * 100).toFixed(2)}%`;
+    // Flexibel steht über Fix. Ohne Betrag fehlt das Stück ganz, sonst bliebe oben eine Lücke.
+    const saeule = (...stuecke) => `<span class="v-saeule">${stuecke.map(([klasse, v]) => (v > 0 ? `<span class="${klasse}" data-stil="${hoehe(v, max)}"></span>` : '')).join('')}</span>`;
+    const legende = (name, fix, flexibel) => `<span>${name}<span class="teil-punkt ${fix}"></span>Fix<span class="teil-punkt ${flexibel}"></span>Flexibel</span>`;
     const linie = (prozent, wert, text = money0(wert)) => `<div class="v-linie ${wert ? '' : 'v-null'}" data-stil="bottom:${prozent.toFixed(2)}%"><span>${text}</span></div>`;
     // Betrag mit Vorzeichen, ohne €, damit er auf dem Handy über den Balken passt
     const saldoText = (v) => { const n = Math.round(v); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('de-DE')}`; };
@@ -784,12 +804,12 @@
       a.monate.length < (typeof zeitraum === 'string' ? 0 : zeitraum) ? `Umsätze gibt es erst ab ${monthLabel(a.stand.erster)}.` : ''
     ].filter(Boolean).join(' ');
     return `
-      <div class="wisch-feld">${auswKachel('verlauf', '', 'Einnahmen und Ausgaben', `<div class="v-legende"><span><span class="teil-punkt v-ein"></span>Einnahmen</span><span><span class="teil-punkt v-fix"></span>Fix</span><span><span class="teil-punkt v-flexibel"></span>Flexibel</span></div>
+      <div class="wisch-feld">${auswKachel('verlauf', '', 'Einnahmen und Ausgaben', `<div class="v-legende">${legende('Einnahmen', 'v-ein', 'v-ein-flexibel')}${legende('Ausgaben', 'v-fix', 'v-flexibel')}</div>
         <div class="v-diagramm">
           <div class="v-achse v-haupt" aria-hidden="true">${skala.map((w) => linie((w / max) * 100, w)).join('')}</div>
           <div class="v-achse v-unten" aria-hidden="true">${linie(null0, 0, '<b>Saldo</b> €')}</div>
           <div class="v-monate">${daten.map((d) => `<button type="button" class="v-monat ${d.luecke ? 'v-teil' : ''}" data-verlauf="${d.m}" aria-pressed="${d.m === verlaufMonat}" aria-label="${esc(beschreibung(d))}">
-            <span class="v-haupt"><span class="v-saeule"><span class="v-ein" data-stil="${hoehe(d.ein, max)}"></span></span><span class="v-saeule"><span class="v-flexibel" data-stil="${hoehe(d.flexibel, max)}"></span><span class="v-fix" data-stil="${hoehe(d.fix, max)}"></span></span></span>
+            <span class="v-haupt">${saeule(['v-ein-flexibel', d.einFlexibel], ['v-ein', d.einFix])}${saeule(['v-flexibel', d.flexibel], ['v-fix', d.fix])}</span>
             <span class="v-unten">${saldo(d)}</span>
             <span class="v-name">${esc(monatKurz(d.m))}</span></button>`).join('')}</div>
         </div>
@@ -1049,22 +1069,22 @@
     const luecken = a.monate.map((m) => a.stand.luecke(m));
     const monate = a.monate.map(monthLabel);
     const text = (v) => (Math.round(v) ? zahl0.format(Math.round(v)).replace('-', '−') : v ? '0' : '–');
-    const reihe = (name, zahlen, link, { klasse = '', farbe = () => '', balken = false } = {}) => {
+    const reihe = (name, zahlen, link, { klasse = '', farbe = () => '', balken = false, lang = name } = {}) => {
       const gesamt = Math.round(zahlen.reduce((x, y) => x + y, 0) * 100) / 100;
       const max = Math.max(1, ...zahlen);
-      const ziel = (v, zeit, inhalt, m, bis) => (v ? `<a href="${link(m, bis)}" aria-label="${esc(`${name}, ${zeit}: ${money(v)}, Umsätze zeigen`)}">${inhalt}</a>` : inhalt);
+      const ziel = (v, zeit, inhalt, m, bis) => (v ? `<a href="${link(m, bis)}" aria-label="${esc(`${lang}, ${zeit}: ${money(v)}, Umsätze zeigen`)}">${inhalt}</a>` : inhalt);
       const summe = (inhalt) => ziel(gesamt, spanne(a.monate), inhalt, a.monate[0], a.monate[a.monate.length - 1]);
-      const zelle = (v, i) => `<td class="${farbe(v)} ${luecken[i] ? 'v-teil' : ''}"${v ? ` title="${esc(`${name}, ${monate[i]}: ${money(v)}`)}"` : ''}>${ziel(v, monate[i], text(v), a.monate[i])}${balken ? `<span class="mt-balken" aria-hidden="true">${v > 0 ? `<span data-stil="height:${((v / max) * 100).toFixed(1)}%"></span>` : ''}</span>` : ''}</td>`;
+      const zelle = (v, i) => `<td class="${farbe(v)} ${luecken[i] ? 'v-teil' : ''}"${v ? ` title="${esc(`${lang}, ${monate[i]}: ${money(v)}`)}"` : ''}>${ziel(v, monate[i], text(v), a.monate[i])}${balken ? `<span class="mt-balken" aria-hidden="true">${v > 0 ? `<span data-stil="height:${((v / max) * 100).toFixed(1)}%"></span>` : ''}</span>` : ''}</td>`;
       return `<tr class="${klasse}"><th scope="row">${esc(name)}<span class="mt-schmal ${farbe(gesamt)}">${summe(money0(gesamt))}</span></th>${zahlen.map(zelle).join('')}<td class="mt-breit ${farbe(gesamt)}" title="${money(gesamt)}">${summe(text(gesamt))}</td></tr>`;
     };
     // Die Jahreszahl steht nur, wo ein Jahr anfängt.
     const kopf = (m, i) => `<th scope="col">${esc(monatKurz(m))}<span>${!i || m.endsWith('-01') ? m.slice(0, 4) : ''}</span>${luecken[i] ? `<span>${esc(luecken[i])}</span>` : ''}</th>`;
-    const summen = [['Einnahmen', 'ein', 'einnahmen'], ['Ausgaben', 'aus', 'ausgaben'], ['davon fix', 'fix', 'fix'], ['davon flexibel', 'flexibel', 'flexibel'], ['Saldo', 'saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um', 'umbuchung']] : [])];
+    const summen = [['Einnahmen', 'ein', 'einnahmen'], ['davon fix', 'einFix', 'einfix'], ['davon flexibel', 'einFlexibel', 'einflexibel'], ['Ausgaben', 'aus', 'ausgaben'], ['davon fix', 'fix', 'fix'], ['davon flexibel', 'flexibel', 'flexibel'], ['Saldo', 'saldo', 'saldo'], ...(a.konto ? [['Umbuchungen', 'um', 'umbuchung']] : [])];
     return `<p class="muted small">Zahl antippen zeigt die Umsätze.</p>
       <div class="table-wrap">
         <table class="monats-tabelle">
           <thead><tr><th scope="col">in €<span class="mt-schmal">mit Summe</span></th>${a.monate.map(kopf).join('')}<th scope="col" class="mt-breit">Summe</th></tr></thead>
-          <tbody class="mt-summen">${summen.map(([name, k, art]) => reihe(name, werte.map((w) => w[k]), (m, bis) => umsatzLink(m, a.konto, art, '', '', bis), { klasse: `mt-${k}`, farbe: (v) => (k === 'fix' || k === 'flexibel' ? '' : wertFarbe(k, v)) })).join('')}</tbody>
+          <tbody class="mt-summen">${summen.map(([name, k, art]) => reihe(name, werte.map((w) => w[k]), (m, bis) => umsatzLink(m, a.konto, art, '', '', bis), { klasse: name.startsWith('davon') ? 'mt-davon' : `mt-${k}`, farbe: (v) => (name.startsWith('davon') ? '' : wertFarbe(k, v)), lang: k === 'saldo' ? name : ARTEN[art][0] })).join('')}</tbody>
           ${zeilen.length ? `<tbody><tr class="mt-titel"><th scope="rowgroup" colspan="${a.monate.length + 2}"><span>Ausgaben nach ${nachHaendler ? 'Händler / Beschreibung' : 'Kategorie'}</span></th></tr>
           ${zeilen.map((z) => reihe(z.name, z.jeMonat, (m, bis) => zeilenLink(z.k, m, bis), { balken: true })).join('')}</tbody>` : ''}
         </table>
@@ -1859,7 +1879,7 @@
 
   async function renameCategory(c) {
     const n = nutzung(c);
-    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}${K.istEinnahme(c) ? '<p class="muted small">Der Name muss mit „Einnahme“ beginnen, sonst zählen die Geldeingänge als Rückerstattung.</p>' : ''}`, 'Speichern');
+    const fd = await dialog('Kategorie umbenennen', `${katFeld(c)}${n.benutzt ? `<p class="muted small">Gilt auch für ${n.text}.</p>` : ''}${K.istEinnahme(c) ? '<p class="muted small">Der Name muss mit „Einnahme“ beginnen, sonst zählen die Geldeingänge als Rückerstattung. Mit „fix“ im Namen sind es fixe Einnahmen, sonst flexible.</p>' : ''}`, 'Speichern');
     if (fd) tun(null, async () => { await S.kategorieUmbenennen(c, fd.get('name').trim()); toast('Kategorie umbenannt.'); });
   }
 
@@ -2162,7 +2182,7 @@
     const zeile = vorher && { k: zeileOffen, oben: vorher.getBoundingClientRect().top, alle: alleZeilen, tabelle: tabelleOffen, links: seitwaerts().scrollLeft };
     zuruecksetzen();
     // Links aus der Auswertung: #/dashboard?m=2026-11, mit &a=… samt Kachel
-    const [, m, art] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|ausgaben|fix|flexibel))?$/) || [];
+    const [, m, art] = location.hash.match(/dashboard\?m=(\d{4}-\d{2})(?:&a=(einnahmen|einfix|einflexibel|ausgaben|fix|flexibel))?$/) || [];
     monat = m || '';
     artFilter = art || '';
     // Umsätze eines Monats: #/transactions?m=2026-11, auch mit &konto=…, &art=…, &kategorie=…, &haendler=…. Füllt den Filter vor.
